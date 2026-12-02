@@ -8,6 +8,10 @@ services:
         VERSION: ${SOURCE_COMMIT:-dev}
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DB_PATH: /data/scc.db
+      SESSION_TENANT: loreal
+    volumes:
+      - scc-data:/data
     expose:
       - "8080"
     healthcheck:
@@ -31,3 +35,6 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
+
+volumes:
+  scc-data:
