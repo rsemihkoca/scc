@@ -90,13 +90,16 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
   - ✅ Context'ler: Müşteri verisi (salt okunur), İzin (izin servisi sahibi), Kampanya (brief, kural, onay; bizim), Gönderim (kuyruk, provider, durumlar).
   - ✅ Hücre = bir markanın kendi backend kopyası ve kendi verisi. Hücreler aynı image'ı çalıştırır; volume ve ağ hücreye özel.
   - ✅ Her markanın kendi kullanıcıları var; Ayşe sadece L'Oréal pazarlamacısı. Marka başına ayrı adres yok: tek giriş noktası (gateway), kullanıcıyı kendi markasının hücresine yönlendirir. (sen) v0'da tek kullanıcı Ayşe → `cell-loreal`.
-  - 🟡 Tek compose, tek Coolify uygulaması; hücreler içinde ayrı servisler (`cell-loreal`, `cell-esteelauder`, `cell-avon`) + `gateway`. Sen marka başına ayrı Coolify uygulamasından emin değildin. (sen + öneri)
+  - ✅ Coolify'da aynı proje (`insider-scc/production`) içinde ayrı resource'lar: `scc-loreal`, `scc-esteelauder`, `scc-avon` (aynı `docker-compose.cell.yml`, sadece `CELL_BRAND` farklı) ve `scc-gateway` (`docker-compose.gateway.yml`). Her hücrenin kendi ağı (`<uuid>_cell`), volume'u ve deploy'u var; gateway hücre ağlarına katılır, hücreler birbirine katılmaz. Eski tek `scc` resource'u silindi. (sen)
+  - ✅ Kökteki `docker-compose.yml` yerel kurulum içindir (case şartı), hepsini tek komutla kaldırır.
+  - ✅ **Gateway** küçük bir Go servisi: arayüzü sunar, oturumdan kullanıcıyı ve markasını bulur (Kimlik context'i, `internal/identity`), `/api`'yi o markanın hücresine iletir. Tek arayüz, tek login; marka adreste değil oturumda. `/avon` gibi adresler elendi (SSOT, güvenlik). (sen)
+  - ⏳ Login ekranı ayrı adımda. v0'da oturum sabit: Ayşe → L'Oréal.
   - ✅ Hücre içinde ayrı dosyalar: `customers.db` (veri platformu; kampanya kodu salt okunur açar), `consents.db` (sadece izin servisi yazar). Kampanya verisi ileride `campaigns.db`.
   - ✅ Provider hesabı marka başına ayrı, rate limit de: her marka kanal başına kendi 100/sn'si. (sen)
   - ✅ Tek Anthropic key. Not: gerçek hayatta marka başına ayrı key olurdu (ayrı iptal, ayrı maliyet takibi). (sen)
   - ⏳ Mock provider tasarımı: şimdilik düşünülmüyor. (sen)
   - ✅ Hücreli yapı canlıda (2 Aralık, `1329b67`): gateway → `cell-loreal`, seed'li veri volume'da.
-  - 🟡 Açık risk: Coolify, compose uygulamasındaki servisleri proxy için kendi uygulama ağına da bağlıyor (deploy logunda bu ağ oluşturuluyor). Öyleyse Coolify'da hücreler birbirinin ağına erişebilir; veri ayrımı yine sağlam (her hücrede sadece kendi dosyaları), ama ağ ayrımı sadece yerel `docker compose up`'ta tam. Doğrulanmadı. Seçenekler: marka başına ayrı Coolify uygulaması, ya da gateway ile hücre arasında hücreye özel token.
+  - ✅ Coolify'daki ağ riski hücreleri ayrı resource yaparak kapandı. ⏳ Ek savunma (gateway ↔ hücre arası anahtar) ileride.
 - ✅ Bir kampanya iki kanal içerir: SMS (düz metin, ≤160) ve email (konu ≤80 + gövde). Ton aynı, format farklı.
 - ✅ Hız sınırı kanal başına saniyede 100: SMS 100 + email 100, toplam 200.
 - ✅ Gönderim hatalarını sistem yönetir: geçici hata → retry, kalıcı hata → hata olarak işaretle. Ayşe özeti görür. (soru sendendi)
