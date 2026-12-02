@@ -1,0 +1,25 @@
+# One brand's cell (DECISIONS D03). Coolify runs this file once per brand, as separate resources
+# (scc-loreal, scc-esteelauder, scc-avon), each with its own CELL_BRAND, volume and network.
+services:
+  cell:
+    build:
+      context: ../../scc-backend
+      args:
+        VERSION: ${SOURCE_COMMIT:-dev}
+    environment:
+      CELL_BRAND: ${CELL_BRAND:?CELL_BRAND is required}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    expose:
+      - "8080"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  data:

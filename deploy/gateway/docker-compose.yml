@@ -1,0 +1,33 @@
+# The single entry point (Coolify resource scc-gateway). It joins each cell's network so it can
+# forward to it; cells are never on each other's network.
+# CELLS maps brand → cell URL; the *_NETWORK variables are the cell resources' network names.
+services:
+  gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/gateway/Dockerfile
+      args:
+        VERSION: ${SOURCE_COMMIT:-dev}
+    environment:
+      SERVICE_FQDN_GATEWAY_8080: ""
+      CELLS: ${CELLS:?CELLS is required}
+    expose:
+      - "8080"
+    networks: [loreal, esteelauder, avon]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+networks:
+  loreal:
+    external: true
+    name: ${LOREAL_NETWORK:?LOREAL_NETWORK is required}
+  esteelauder:
+    external: true
+    name: ${ESTEELAUDER_NETWORK:?ESTEELAUDER_NETWORK is required}
+  avon:
+    external: true
+    name: ${AVON_NETWORK:?AVON_NETWORK is required}
