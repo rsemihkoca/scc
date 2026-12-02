@@ -9,35 +9,39 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/rsemihkoca/scc/scc-backend/internal/db"
+	"github.com/rsemihkoca/scc/scc-backend/internal/consent"
+	"github.com/rsemihkoca/scc/scc-backend/internal/customerdata"
 )
 
-// The overview only ever counts the session tenant's rows.
-func TestOverviewIsTenantScoped(t *testing.T) {
-	d, err := db.Open(":memory:")
+func TestOverviewCountsTheCellsOwnData(t *testing.T) {
+	ctx := context.Background()
+	cust, err := customerdata.OpenRW(ctx, ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close()
-	if err := db.Migrate(context.Background(), d); err != nil {
+	defer cust.Close()
+	cons, err := consent.Open(ctx, ":memory:")
+	if err != nil {
 		t.Fatal(err)
 	}
+	defer cons.Close()
 	for _, q := range []string{
-		`INSERT INTO tenants VALUES ('a','A','cosmetics','TRY'),('b','B','cosmetics','TRY')`,
+		`INSERT INTO brand VALUES ('a','A','cosmetics','TRY')`,
 		`INSERT INTO customers VALUES
-		  (1,'a','Ayşe','Y','a1@example.com','+905000000001','İstanbul','TR','1990-01-01','female','2025-01-01T00:00:00Z'),
-		  (2,'b','Can','Z','b1@example.com','+905000000002','Ankara','TR','1990-01-01','male','2025-01-01T00:00:00Z'),
-		  (3,'b','Ece','Z','b2@example.com','+905000000003','Ankara','TR','1990-01-01','female','2025-01-01T00:00:00Z')`,
-		`INSERT INTO consents VALUES ('a',1,'sms','granted','2025-01-01T00:00:00Z'),('b',2,'sms','granted','2025-01-01T00:00:00Z'),('b',3,'sms','granted','2025-01-01T00:00:00Z')`,
-		`INSERT INTO events(tenant_id,customer_id,type,occurred_at) VALUES ('b',2,'page_view','2025-01-02T00:00:00Z')`,
+		  (1,'Ayşe','Y','a1@example.test','+905000000001','tr','TR','İstanbul','x','1990-01-01','female','2025-01-01T00:00:00Z'),
+		  (2,'Can','Z','a2@example.test','+905000000002','tr','TR','Ankara','y','1990-01-01','male','2025-01-01T00:00:00Z')`,
+		`INSERT INTO events(customer_id,type,occurred_at) VALUES (2,'page_view','2025-01-02T00:00:00Z')`,
 	} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := cust.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	h := OverviewHandler(d, func(*http.Request) string { return "a" }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, err := cons.Exec(`INSERT INTO consents VALUES (1,'sms','granted','2025-01-01T00:00:00Z'),(2,'sms','denied','2025-01-01T00:00:00Z'),(2,'email','granted','2025-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+
 	rec := httptest.NewRecorder()
-	h(rec, httptest.NewRequest(http.MethodGet, "/api/overview", nil))
+	OverviewHandler(cust, cons, slog.New(slog.NewTextHandler(io.Discard, nil)))(rec, httptest.NewRequest(http.MethodGet, "/api/overview", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -45,7 +49,7 @@ func TestOverviewIsTenantScoped(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&ov); err != nil {
 		t.Fatal(err)
 	}
-	if ov.Tenant.ID != "a" || ov.Customers != 1 || ov.SMSGranted != 1 || len(ov.Events) != 0 {
-		t.Fatalf("leaked or wrong counts: %+v", ov)
+	if ov.Brand.ID != "a" || ov.Customers != 2 || ov.SMSGranted != 1 || ov.EmailGranted != 1 || ov.Events["page_view"] != 1 {
+		t.Fatalf("wrong counts: %+v", ov)
 	}
 }

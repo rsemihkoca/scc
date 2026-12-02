@@ -1,16 +1,18 @@
-// Package api holds the HTTP handlers.
+// Package api holds the HTTP handlers of a cell. A cell serves exactly one brand (D03),
+// so no handler takes a brand or tenant from the request.
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 )
 
-// Overview is what the marketer's tenant looks like right now.
+// Overview is what the cell's brand looks like right now.
 type Overview struct {
-	Tenant       Tenant         `json:"tenant"`
+	Brand        Brand          `json:"brand"`
 	Customers    int            `json:"customers"`
 	SMSGranted   int            `json:"sms_granted"`
 	EmailGranted int            `json:"email_granted"`
@@ -18,22 +20,17 @@ type Overview struct {
 	SeedAnchorAt string         `json:"seed_anchor_at"`
 }
 
-type Tenant struct {
+type Brand struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Sector   string `json:"sector"`
 	Currency string `json:"currency"`
 }
 
-// OverviewHandler serves GET /api/overview for the session's tenant.
-// tenantOf decides the tenant from the request (the session), never from user input.
-func OverviewHandler(d *sql.DB, tenantOf func(*http.Request) string, log *slog.Logger) http.HandlerFunc {
+// OverviewHandler serves GET /api/overview from the cell's customer data (read-only) and consents.
+func OverviewHandler(customers, consents *sql.DB, log *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ov, err := loadOverview(r, d, tenantOf(r))
-		if err == sql.ErrNoRows {
-			WriteJSON(w, http.StatusNotFound, map[string]string{"error": "tenant not found"})
-			return
-		}
+		ov, err := loadOverview(r.Context(), customers, consents)
 		if err != nil {
 			log.Error("overview", "err", err)
 			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
@@ -43,24 +40,25 @@ func OverviewHandler(d *sql.DB, tenantOf func(*http.Request) string, log *slog.L
 	}
 }
 
-func loadOverview(r *http.Request, d *sql.DB, tenantID string) (*Overview, error) {
-	ctx := r.Context()
+func loadOverview(ctx context.Context, customers, consents *sql.DB) (*Overview, error) {
 	ov := &Overview{Events: map[string]int{}}
-	if err := d.QueryRowContext(ctx,
-		`SELECT id, name, sector, currency FROM tenants WHERE id = ?`, tenantID,
-	).Scan(&ov.Tenant.ID, &ov.Tenant.Name, &ov.Tenant.Sector, &ov.Tenant.Currency); err != nil {
+	if err := customers.QueryRowContext(ctx, `
+		SELECT b.id, b.name, b.sector, b.currency,
+		       (SELECT COUNT(*) FROM customers),
+		       COALESCE((SELECT anchor_at FROM seed_runs ORDER BY created_at DESC LIMIT 1), '')
+		FROM brand b`,
+	).Scan(&ov.Brand.ID, &ov.Brand.Name, &ov.Brand.Sector, &ov.Brand.Currency, &ov.Customers, &ov.SeedAnchorAt); err != nil {
 		return nil, err
 	}
-	if err := d.QueryRowContext(ctx, `
+	if err := consents.QueryRowContext(ctx, `
 		SELECT
-		  (SELECT COUNT(*) FROM customers WHERE tenant_id = ?1),
-		  (SELECT COUNT(*) FROM consents WHERE tenant_id = ?1 AND channel = 'sms' AND status = 'granted'),
-		  (SELECT COUNT(*) FROM consents WHERE tenant_id = ?1 AND channel = 'email' AND status = 'granted'),
-		  COALESCE((SELECT anchor_at FROM seed_runs ORDER BY created_at DESC LIMIT 1), '')`, tenantID,
-	).Scan(&ov.Customers, &ov.SMSGranted, &ov.EmailGranted, &ov.SeedAnchorAt); err != nil {
+		  COUNT(*) FILTER (WHERE channel = 'sms' AND status = 'granted'),
+		  COUNT(*) FILTER (WHERE channel = 'email' AND status = 'granted')
+		FROM consents`,
+	).Scan(&ov.SMSGranted, &ov.EmailGranted); err != nil {
 		return nil, err
 	}
-	rows, err := d.QueryContext(ctx, `SELECT type, COUNT(*) FROM events WHERE tenant_id = ? GROUP BY type`, tenantID)
+	rows, err := customers.QueryContext(ctx, `SELECT type, COUNT(*) FROM events GROUP BY type`)
 	if err != nil {
 		return nil, err
 	}

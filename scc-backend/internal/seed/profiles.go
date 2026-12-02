@@ -2,7 +2,7 @@ package seed
 
 // Brand profiles. Every number here is a modelling choice, documented in README.md.
 
-// Canonical event categories, shared by all tenants (the segment compiler maps
+// Canonical event categories, shared by all brands (the segment compiler maps
 // "cilt bakımı" -> skin_care etc.).
 const (
 	catSkin      = "skin_care"
@@ -30,7 +30,10 @@ type wv[T any] struct {
 	w float64
 }
 
-type place struct{ city, country string }
+type place struct {
+	city, country string
+	langs         []wv[string] // preferred languages; diaspora customers often keep Turkish
+}
 
 type product struct {
 	name  string
@@ -47,6 +50,8 @@ type profile struct {
 	cities     []wv[string] // Turkey
 	abroad     float64      // share living outside TR
 	abroadAt   []wv[place]
+	trEnglish  float64 // share of TR residents preferring English (expats)
+	household  float64 // chance a customer joins an existing household address in their city
 	archetypes []wv[archetype]
 	categories []wv[string]
 	catalog    map[string][]product
@@ -61,7 +66,19 @@ type profile struct {
 	discount float64 // share of purchases paid with a campaign discount
 }
 
-var tenants = []profile{loreal, esteeLauder, avon}
+var brands = []profile{loreal, esteeLauder, avon}
+
+// deLangs: Turkish diaspora in Germany is large; many keep Turkish as preferred language.
+var deLangs = []wv[string]{{"de", 50}, {"tr", 50}}
+
+func profileByID(id string) *profile {
+	for i := range brands {
+		if brands[i].id == id {
+			return &brands[i]
+		}
+	}
+	return nil
+}
 
 var loreal = profile{
 	id: "loreal", name: "L'Oréal", customers: 10000, seed: 1,
@@ -74,8 +91,8 @@ var loreal = profile{
 		{"Diyarbakır", 1.5}, {"Aydın", 1.5}, {"Manisa", 1.5}, {"Balıkesir", 1.5}, {"Şanlıurfa", 1}, {"Malatya", 1},
 		{"Erzurum", 1}, {"Çanakkale", 1}, {"Hatay", 1}, {"Kahramanmaraş", 0.8}, {"Van", 0.7}, {"Kütahya", 0.5},
 	},
-	abroad:   0.015,
-	abroadAt: []wv[place]{{place{"Berlin", "DE"}, 4}, {place{"Köln", "DE"}, 2}, {place{"Amsterdam", "NL"}, 2}, {place{"Bakü", "AZ"}, 2}},
+	abroad: 0.015, trEnglish: 0.02, household: 0.06,
+	abroadAt: []wv[place]{{place{"Berlin", "DE", deLangs}, 4}, {place{"Köln", "DE", deLangs}, 2}, {place{"Amsterdam", "NL", []wv[string]{{"nl", 40}, {"tr", 50}, {"en", 10}}}, 2}, {place{"Bakü", "AZ", []wv[string]{{"az", 70}, {"tr", 20}, {"en", 10}}}, 2}},
 	archetypes: []wv[archetype]{
 		{arDormant, 5}, {arBrowser, 12}, {arLoyal, 11}, {arOccasional, 30}, {arLapsed, 20}, {arAbandoner, 15}, {arNew, 7},
 	},
@@ -141,8 +158,8 @@ var esteeLauder = profile{
 		{"Kocaeli", 3}, {"Eskişehir", 2}, {"Adana", 2}, {"Mersin", 2}, {"Tekirdağ", 1.5}, {"Konya", 1.5},
 		{"Gaziantep", 1.5}, {"Kayseri", 1}, {"Samsun", 1}, {"Trabzon", 1}, {"Çanakkale", 1}, {"Denizli", 1},
 	},
-	abroad:   0.03,
-	abroadAt: []wv[place]{{place{"Londra", "GB"}, 3}, {place{"Dubai", "AE"}, 3}, {place{"Berlin", "DE"}, 2}, {place{"Paris", "FR"}, 2}},
+	abroad: 0.03, trEnglish: 0.04, household: 0.04,
+	abroadAt: []wv[place]{{place{"Londra", "GB", []wv[string]{{"en", 70}, {"tr", 30}}}, 3}, {place{"Dubai", "AE", []wv[string]{{"en", 60}, {"ar", 25}, {"tr", 15}}}, 3}, {place{"Berlin", "DE", deLangs}, 2}, {place{"Paris", "FR", []wv[string]{{"fr", 60}, {"tr", 40}}}, 2}},
 	archetypes: []wv[archetype]{
 		{arDormant, 5}, {arBrowser, 10}, {arLoyal, 16}, {arOccasional, 31}, {arLapsed, 18}, {arAbandoner, 14}, {arNew, 6},
 	},
@@ -201,8 +218,8 @@ var avon = profile{
 		{"Elazığ", 2}, {"Tokat", 2}, {"Kütahya", 1.5}, {"Afyonkarahisar", 1.5}, {"Aksaray", 1.5}, {"Yozgat", 1.5},
 		{"Çorum", 1.5}, {"Batman", 1.5}, {"Mardin", 1.5}, {"Adıyaman", 1.5}, {"Ağrı", 1},
 	},
-	abroad:   0.005,
-	abroadAt: []wv[place]{{place{"Berlin", "DE"}, 1}},
+	abroad: 0.005, trEnglish: 0.005, household: 0.10, // family members share one catalogue
+	abroadAt: []wv[place]{{place{"Berlin", "DE", deLangs}, 1}},
 	archetypes: []wv[archetype]{
 		{arDormant, 6}, {arBrowser, 6}, {arLoyal, 22}, {arOccasional, 30}, {arLapsed, 22}, {arAbandoner, 8}, {arNew, 6},
 	},

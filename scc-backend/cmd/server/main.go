@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/rsemihkoca/scc/scc-backend/internal/api"
-	"github.com/rsemihkoca/scc/scc-backend/internal/db"
+	"github.com/rsemihkoca/scc/scc-backend/internal/consent"
+	"github.com/rsemihkoca/scc/scc-backend/internal/customerdata"
 	"github.com/rsemihkoca/scc/scc-backend/internal/seed"
 )
 
@@ -30,28 +32,43 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	dbPath := envOr("DB_PATH", "/data/scc.db")
-	d, err := db.Open(dbPath)
+	// A cell serves exactly one brand (D03). The brand comes from the cell's config, never from a request.
+	brand := os.Getenv("CELL_BRAND")
+	if brand == "" {
+		return errors.New("CELL_BRAND is required")
+	}
+	dataDir := envOr("DATA_DIR", "/data")
+	logger = logger.With("brand", brand)
+
+	consents, err := consent.Open(ctx, filepath.Join(dataDir, consent.FileName))
 	if err != nil {
 		return err
 	}
-	defer d.Close()
-	if err := db.Migrate(ctx, d); err != nil {
+	defer consents.Close()
+
+	// The seed stands in for the data platform: it is the only writer of customer data.
+	custPath := filepath.Join(dataDir, customerdata.FileName)
+	custRW, err := customerdata.OpenRW(ctx, custPath)
+	if err != nil {
 		return err
 	}
 	start := time.Now()
-	if err := seed.Run(ctx, d, time.Now().UTC()); err != nil {
+	err = seed.Run(ctx, custRW, consents, brand, time.Now().UTC())
+	custRW.Close()
+	if err != nil {
 		return err
 	}
-	logger.Info("db ready", "path", dbPath, "seed_ms", time.Since(start).Milliseconds())
+	logger.Info("data ready", "dir", dataDir, "seed_ms", time.Since(start).Milliseconds())
 
-	// v0: no login yet. The session's tenant is fixed by config, never taken from the request body.
-	sessionTenant := envOr("SESSION_TENANT", "loreal")
-	tenantOf := func(*http.Request) string { return sessionTenant }
+	customers, err := customerdata.OpenRO(custPath)
+	if err != nil {
+		return err
+	}
+	defer customers.Close()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", health)
-	mux.HandleFunc("GET /api/overview", api.OverviewHandler(d, tenantOf, logger))
+	mux.HandleFunc("GET /api/overview", api.OverviewHandler(customers, consents, logger))
 
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
