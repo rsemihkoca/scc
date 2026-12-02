@@ -95,7 +95,8 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
   - ✅ Provider hesabı marka başına ayrı, rate limit de: her marka kanal başına kendi 100/sn'si. (sen)
   - ✅ Tek Anthropic key. Not: gerçek hayatta marka başına ayrı key olurdu (ayrı iptal, ayrı maliyet takibi). (sen)
   - ⏳ Mock provider tasarımı: şimdilik düşünülmüyor. (sen)
-  - ⏳ Kontrol edilecek: Coolify compose uygulamalarında servisleri kendi ağına da bağlayabiliyor; bu hücreler arası ağ ayrımını deler mi, deploy sonrası bakılacak.
+  - ✅ Hücreli yapı canlıda (2 Aralık, `1329b67`): gateway → `cell-loreal`, seed'li veri volume'da.
+  - 🟡 Açık risk: Coolify, compose uygulamasındaki servisleri proxy için kendi uygulama ağına da bağlıyor (deploy logunda bu ağ oluşturuluyor). Öyleyse Coolify'da hücreler birbirinin ağına erişebilir; veri ayrımı yine sağlam (her hücrede sadece kendi dosyaları), ama ağ ayrımı sadece yerel `docker compose up`'ta tam. Doğrulanmadı. Seçenekler: marka başına ayrı Coolify uygulaması, ya da gateway ile hücre arasında hücreye özel token.
 - ✅ Bir kampanya iki kanal içerir: SMS (düz metin, ≤160) ve email (konu ≤80 + gövde). Ton aynı, format farklı.
 - ✅ Hız sınırı kanal başına saniyede 100: SMS 100 + email 100, toplam 200.
 - ✅ Gönderim hatalarını sistem yönetir: geçici hata → retry, kalıcı hata → hata olarak işaretle. Ayşe özeti görür. (soru sendendi)
