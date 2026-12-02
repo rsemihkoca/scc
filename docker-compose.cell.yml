@@ -3,7 +3,7 @@
 services:
   cell:
     build:
-      context: ../../scc-backend
+      context: ./scc-backend
       args:
         VERSION: ${SOURCE_COMMIT:-dev}
     environment:

@@ -4,8 +4,8 @@
 services:
   gateway:
     build:
-      context: ../..
-      dockerfile: deploy/gateway/Dockerfile
+      context: .
+      dockerfile: scc-backend/Dockerfile.gateway
       args:
         VERSION: ${SOURCE_COMMIT:-dev}
     environment:
