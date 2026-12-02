@@ -5,6 +5,7 @@
 # has its own data volume and its own network, created at t0. A cell only has its own brand's data,
 # and cells cannot reach each other. The gateway is the single entry point and routes a user to
 # the cell of their brand.
+# On Coolify the same pieces run as separate resources: deploy/cell (once per brand) and deploy/gateway.
 
 x-cell: &cell
   build:
@@ -49,19 +50,19 @@ services:
       - avon-data:/data
     networks: [avon]
 
-  # Serves the Vue app and routes /api to the cell of the signed-in user's brand.
-  # v0: the only user is Ayşe (L'Oréal), so /api goes to cell-loreal.
+  # Serves the Vue app; forwards /api to the cell of the signed-in user's brand.
+  # v0: the only user is Ayşe (L'Oréal).
   gateway:
     build:
-      context: ./scc-client
+      context: .
+      dockerfile: deploy/gateway/Dockerfile
     environment:
-      SERVICE_FQDN_GATEWAY_80: ""
+      CELLS: loreal=http://cell-loreal:8080,esteelauder=http://cell-esteelauder:8080,avon=http://cell-avon:8080
+    ports:
+      - "8080:8080"
     networks: [loreal, esteelauder, avon]
-    depends_on:
-      cell-loreal:
-        condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 10s
       timeout: 3s
       retries: 5

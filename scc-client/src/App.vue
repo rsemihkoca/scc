@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 
 type Health = { status: string; version: string; time: string }
+type Me = { id: string; name: string; brand: string }
 type Overview = {
   brand: { id: string; name: string; sector: string; currency: string }
   customers: number
@@ -12,6 +13,7 @@ type Overview = {
 }
 
 const health = ref<Health | null>(null)
+const me = ref<Me | null>(null)
 const overview = ref<Overview | null>(null)
 const error = ref<string | null>(null)
 
@@ -26,7 +28,8 @@ const fmt = (n: number) => n.toLocaleString('tr-TR')
 
 onMounted(async () => {
   try {
-    ;[health.value, overview.value] = await Promise.all([
+    ;[me.value, health.value, overview.value] = await Promise.all([
+      getJSON<Me>('/api/me'),
       getJSON<Health>('/api/health'),
       getJSON<Overview>('/api/overview'),
     ])
@@ -38,7 +41,10 @@ onMounted(async () => {
 
 <template>
   <main>
-    <h1>Smart Campaign Composer</h1>
+    <header>
+      <h1>Smart Campaign Composer</h1>
+      <span v-if="me && overview" class="muted">{{ me.name }} · {{ overview.brand.name }}</span>
+    </header>
     <p v-if="error" class="error">Backend'e ulaşılamadı: {{ error }}</p>
     <p v-else-if="!overview">Yükleniyor…</p>
 
@@ -66,6 +72,7 @@ onMounted(async () => {
 <style>
 body { margin: 0; font-family: system-ui, sans-serif; background: #f5f6f8; color: #141922; }
 main { max-width: 720px; margin: 0 auto; padding: 48px 16px; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .card { background: #fff; border: 1px solid #e3e6eb; border-radius: 8px; padding: 16px 20px; }
 .card h2 { margin: 0 0 12px; }
 dl { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; margin: 0; }
