@@ -85,11 +85,10 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - ✅ Amaç retention ve conversion, yani mevcut müşteri. Acquisition değil. AI entegre müşteri etkileşimi.
 - ✅ AI iki çeviri yapar: niyet → segment kuralı, niyet → mesaj. Saymak, izin kontrolü ve gönderim deterministik kodun işi.
 - ✅ Sahte kullanıcı ve davranış verisini biz üretiriz, "Insider'da var" gibi davranırız. Kitle sayısını kendi DB'miz hesaplar.
-- 🟡 **Müşteri verisi nerede duruyor?** (sen: "her müşterinin DB'si ayrı mı, yoksa biz erişen bir entegrasyon muyuz?")
-  - Öneri: müşteri verisi (profil + event) bizim değil, "Insider veri platformu"nun. Kampanya aracı ona bir port (arayüz) üzerinden erişir: kural ver → sayı / alıcı listesi al. Sadece okur.
-  - Fiziksel olarak marka başına ayrı SQLite dosyası (`loreal.db`, `esteelauder.db`, `avon.db`). Oturum hangi dosyanın açılacağını belirler; bir sorgu yapısı gereği başka markayı göremez.
-  - Context'ler: Müşteri verisi (salt okunur), İzin (izin servisi sahibi), Kampanya (brief, kural, onay; bizim), Gönderim (kuyruk, provider, durumlar).
-  - Şu anki kod tek DB + `tenant_id`. Karar sonrası değişir.
+- 🔒 **Marka bazında mutlak izolasyon, hücre (cell) mimarisi → DECISIONS D03.** Her marka için aynı servisler ayrı ayağa kalkar; veri, volume, ağ t0 anında ayrılır. Faydaları: başka markanın verisi yapı gereği erişilemez; bir markadaki hata diğerlerini etkilemez. "Benim için çok önemli bir problem." (sen)
+  - ✅ Müşteri verisi bizim değil, "Insider veri platformu"nun; kampanya aracı ona port üzerinden, salt okunur erişir. (öneri, sen onayladın)
+  - ✅ Context'ler: Müşteri verisi (salt okunur), İzin (izin servisi sahibi), Kampanya (brief, kural, onay; bizim), Gönderim (kuyruk, provider, durumlar).
+  - ⏳ Hücre yerleşiminin detayları (adres, ortak servisler) sorularda.
 - ✅ Bir kampanya iki kanal içerir: SMS (düz metin, ≤160) ve email (konu ≤80 + gövde). Ton aynı, format farklı.
 - ✅ Hız sınırı kanal başına saniyede 100: SMS 100 + email 100, toplam 200.
 - ✅ Gönderim hatalarını sistem yönetir: geçici hata → retry, kalıcı hata → hata olarak işaretle. Ayşe özeti görür. (soru sendendi)
@@ -207,7 +206,7 @@ Hedef: seed DB'de olsun; arayüzde "L'Oréal: N müşteri, SMS izinli X, email i
 - ✅ Seed üreticisi: `scc-backend/internal/seed/` (tasarım README'de). Deterministik; L'Oréal 10.000 / Estée Lauder 5.000 / Avon 2.500 müşteri, toplam ~295k event. İzin oranları markaya göre değişir (Estée Lauder SMS %61, Avon SMS %82). Diskte ~2.7 sn.
 - ✅ Örnek brief (L'Oréal): **618 kişi / 438 SMS / 497 email.** İkinci okuma ("son sepetten sonra alışveriş yok") 635 / 447 / 511 veriyor; bu belirsizlik Ayşe'ye geri bildirim olarak gösterilmeli.
 - ✅ Değerlendirme setinin tohumu: 35 örnek brief ve gerçek sayıları README'de, testle sabitlenmiş.
-- 🟡 Agent'ın kendi kararları: %0.5–3 yurt dışı müşteri; şehirler Türkçe yazımla; kategori kodları İngilizce (`skin_care`, `makeup`, `hair_care`, `fragrance`, `body_care`); her markada 13 uç durum müşterisi ve 2–6 düşmanca isim.
+- ✅ Yurt dışı müşteri (%0.5–3) kalıyor. (sen) 🟡 Agent'ın diğer kararları: şehirler Türkçe yazımla; kategori kodları İngilizce (`skin_care`, `makeup`, `hair_care`, `fragrance`, `body_care`); her markada 13 uç durum müşterisi ve 2–6 düşmanca isim.
 - ⏳ Agent'ın şema notları:
   - Event ve izin satırındaki `tenant_id` müşterininkiyle tutarlılık için zorlanmıyor (marka başına ayrı DB kararıyla çözülebilir).
   - Zaman karşılaştırması metin formatına bağlı.
