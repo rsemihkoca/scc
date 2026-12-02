@@ -183,3 +183,14 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - Çok rollü onay akışı. (öneri)
 - Frequency cap ("günde en fazla 1 SMS"). (öneri) ❓ Kapsam dışı mı?
 - Case bonusları: zamanlanmış gönderim, A/B, CI. Kullanıcının diline göre içerik bonusu yerine dili brief belirliyor.
+
+## Adım 2: veri katmanı + seed (2 Aralık, sorular açık)
+Hedef: L'Oréal seed'i DB'de olsun; deploy sonrası arayüzde "L'Oréal: N kullanıcı, SMS izinli X, email izinli Y" görünsün. LLM ve segment bu adımda yok.
+- ❓ Veritabanı: Postgres (öneri), PocketBase veya SQLite?
+- ❓ Seed boyutu: L'Oréal 5.000; diğer markalar şimdi mi (birer küçük set), sonra mı?
+- ❓ Müşteri alanları: mevcut listeye (şehir, yaş, cinsiyet, kayıt tarihi, kanal izinleri) ad, email, telefon eklensin mi?
+- ❓ Event alanları: sadece tip + zaman mı, yoksa `purchase`/`cart_add` için tutar ve ürün kategorisi (cilt, makyaj, saç) de mi?
+- ❓ Seed sabit rastgelelik tohumuyla (her kurulumda aynı veri) üretilsin, örnek brief anlamlı bir kitle döndürecek şekilde dağıtılsın mı?
+- ❓ Zaman çapası: event'ler sabit bir tarihe göre mi, seed anındaki "şimdi"ye göre mi üretilsin?
+- ❓ İzin oranları: SMS ~%70, email ~%80; izinler ayrı `consents` tablosunda (izin servisi kararıyla uyumlu).
+- ❓ Seed ne zaman çalışır: backend açılışında, DB boşsa (migration + seed, idempotent)?
