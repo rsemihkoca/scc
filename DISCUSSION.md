@@ -76,7 +76,7 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - 🟡 Öneri: kökteki tek `docker-compose.yml` bütün stack'i tanımlar (case'in `docker compose up` şartı). Coolify'da tek bir Docker Compose uygulaması olarak deploy edilir. scc-infra manifest'indeki `backend` uygulaması buna göre güncellenir.
   - Uygulandı (2 Aralık): Coolify'da `scc` uygulaması (`h3lz1ir6nvnstrxhpxlotogt`), Docker Compose, localhost sunucusu. scc-infra manifest'inde `backend` → `scc` oldu. Kilit senin onayında.
 - ✅ Dış erişim: `scc.rsemihkoca.com`. `elitebook` cloudflared tunnel'ına ingress kuralı + proxied CNAME eklendi. (sen)
-- ⏳ **Engel:** tunnel 502 dönüyor. Host'ta 80/443'te dinleyen yok; Traefik "Running" görünüyor ama proxy logları 30 Kasım'da kesilmiş ve "configuration changed, please restart the proxy" uyarısı var. Proxy restart'ı senin yapman gerekiyor.
+- ✅ Tunnel çalışıyor (2 Aralık). Host'ta 443'ü Tailscale Funnel / crawl4ai köprüsü kullanıyordu; Traefik `8880:80` ve `8443:443` portlarına taşındı, tunnel `https://127.0.0.1:8443`'e gidiyor. Funnel'a dokunulmadı. (sen)
 
 ## Domain
 - ✅ Kullanıcı (Ayşe): Insider müşterisi bir markanın CRM pazarlamacısı. Müşteri verisi (profil + davranış) Insider'da; segmentleme ve hedefleme Insider aracında yapılır. (sen + öneri)
