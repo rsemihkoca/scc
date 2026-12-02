@@ -19,6 +19,7 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - ✅ **Gözlemlenebilirlik ve izlenebilirlik:** "bağlam çok önemli". (sen)
 - ✅ **Kontrollü ve öngörülebilir:** "yalnızca gereksinimleri karşılayan değil, beklenmeyen durumlarda da kontrollü ve öngörülebilir davranan bir sistem". "Bu çok önemli gerçekten." (mail md.3, sen)
 - ✅ **Güvenlik en kritik konu:** prompt injection ve markalar arası izolasyon. (sen)
+- ✅ **Domain-driven design:** kod domain sınırlarına (bounded context) göre bölünür; her context'in verisinin tek sahibi var. SSOT ve single responsibility ile birlikte. (sen)
 - ✅ Yol gösteren cümle: AI öneriyor, kod doğruluyor, insan karar veriyor. (öneri, itiraz yok)
 - 🟡 Bu prensiplerden hangileri şimdi kilitlenecek? Sen "kritik kararlar" dedin.
 
@@ -73,8 +74,8 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - ✅ Docker compose sadece Coolify'da çalışır; agent compose'u yerelde çalıştırmaz. (sen) Yerelde sadece derleme ve birim test (`go test`, `bun`) çalıştırılır.
 - ✅ `scc` public kalır. (sen; önceki "önce private" fikrinin yerini aldı)
 - ✅ Coolify kaynakları, Chrome'da açık olan Coolify arayüzünden claude-in-chrome ile oluşturulabilir. (sen)
-- 🟡 Öneri: kökteki tek `docker-compose.yml` bütün stack'i tanımlar (case'in `docker compose up` şartı). Coolify'da tek bir Docker Compose uygulaması olarak deploy edilir. scc-infra manifest'indeki `backend` uygulaması buna göre güncellenir.
-  - Uygulandı (2 Aralık): Coolify'da `scc` uygulaması (`h3lz1ir6nvnstrxhpxlotogt`), Docker Compose, localhost sunucusu. scc-infra manifest'inde `backend` → `scc` oldu. Kilit senin onayında.
+- ✅ Kökteki tek `docker-compose.yml` bütün stack'i tanımlar (case'in `docker compose up` şartı). Coolify'da tek bir Docker Compose uygulaması olarak deploy edilir. scc-infra manifest'indeki `backend` uygulaması buna göre güncellenir.
+  - Uygulandı (2 Aralık): Coolify'da `scc` uygulaması (`h3lz1ir6nvnstrxhpxlotogt`), Docker Compose, localhost sunucusu. scc-infra manifest'inde `backend` → `scc` oldu.
 - ✅ Dış erişim: `scc.rsemihkoca.com`. `elitebook` cloudflared tunnel'ına ingress kuralı + proxied CNAME eklendi. (sen)
 - ✅ Tunnel çalışıyor (2 Aralık). Host'ta 443'ü Tailscale Funnel / crawl4ai köprüsü kullanıyordu; Traefik `8880:80` ve `8443:443` portlarına taşındı, tunnel `https://127.0.0.1:8443`'e gidiyor. Funnel'a dokunulmadı. (sen)
 
@@ -84,6 +85,11 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - ✅ Amaç retention ve conversion, yani mevcut müşteri. Acquisition değil. AI entegre müşteri etkileşimi.
 - ✅ AI iki çeviri yapar: niyet → segment kuralı, niyet → mesaj. Saymak, izin kontrolü ve gönderim deterministik kodun işi.
 - ✅ Sahte kullanıcı ve davranış verisini biz üretiriz, "Insider'da var" gibi davranırız. Kitle sayısını kendi DB'miz hesaplar.
+- 🟡 **Müşteri verisi nerede duruyor?** (sen: "her müşterinin DB'si ayrı mı, yoksa biz erişen bir entegrasyon muyuz?")
+  - Öneri: müşteri verisi (profil + event) bizim değil, "Insider veri platformu"nun. Kampanya aracı ona bir port (arayüz) üzerinden erişir: kural ver → sayı / alıcı listesi al. Sadece okur.
+  - Fiziksel olarak marka başına ayrı SQLite dosyası (`loreal.db`, `esteelauder.db`, `avon.db`). Oturum hangi dosyanın açılacağını belirler; bir sorgu yapısı gereği başka markayı göremez.
+  - Context'ler: Müşteri verisi (salt okunur), İzin (izin servisi sahibi), Kampanya (brief, kural, onay; bizim), Gönderim (kuyruk, provider, durumlar).
+  - Şu anki kod tek DB + `tenant_id`. Karar sonrası değişir.
 - ✅ Bir kampanya iki kanal içerir: SMS (düz metin, ≤160) ve email (konu ≤80 + gövde). Ton aynı, format farklı.
 - ✅ Hız sınırı kanal başına saniyede 100: SMS 100 + email 100, toplam 200.
 - ✅ Gönderim hatalarını sistem yönetir: geçici hata → retry, kalıcı hata → hata olarak işaretle. Ayşe özeti görür. (soru sendendi)
@@ -91,16 +97,24 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 
 ## Markalar (tenant) ve seed
 - ✅ Birden çok marka. Insider'ın gerçek müşteri listesinden, sektör başına ~2, TR ve global karışık. (sen)
-- 🟡 Liste önerisi:
+- ❌ Sektörlere yayılan liste önerisi (yerine aşağıdaki üç kozmetik markası geldi):
   - Perakende: LC Waikiki, Adidas
   - Kozmetik: Sephora, L'Oréal
   - Finans: Garanti BBVA, ING
   - Seyahat: Singapore Airlines
   - Telekom/Otomotiv: Vodafone, Toyota
 - ✅ Bütün markalar t0 anında hazır (seed). (sen)
+- ✅ **v0 markaları: L'Oréal ve iki rakibi, Estée Lauder ve Avon.** Üçü de Insider müşterisi. Sektör kozmetik, para birimi TRY. (sen)
+- 🟡 Boyutlar pazar büyüklüğüne göre: L'Oréal 10.000, Estée Lauder 5.000, Avon 2.500. ("sırayla 2.5k 5k 10k, büyüklüklerine göre" → büyüklük sırası olarak yorumladım; ters ise söyle.)
+- ✅ Müşteri alanları case'in listelediklerinin hepsini kapsar, case'in altına düşülmez: ad, email, telefon, şehir, alışveriş geçmişi (event), kanal izinleri; ek olarak doğum tarihi, cinsiyet, kayıt tarihi, ülke. (sen)
+- ✅ Veri dağılımı ve test senaryoları ayrı bir agent'a tasarlatılır: her markanın kitlesi gerçekçi, farklı segmentler kurulabilir, uç durumlar ve düşmanca isimler var. Tasarım `scc-backend/internal/seed/README.md`'de. (sen)
+- ✅ Veri bir kez üretilir ve hep o kullanılır: ilk açılışta DB boşsa seed çalışır, SQLite dosyası volume'da kalır; sonraki açılışlarda aynı veri. Üretim sabit tohumla deterministik. (sen)
+- ✅ Event zamanları seed anındaki "şimdi"ye göre. (sen)
+- ✅ İzin oranları ~SMS %70, email ~%80; izinler ayrı `consents` tablosunda. (sen)
+- ✅ Seed backend açılışında çalışır: migration + seed, idempotent. `docker compose up` tek başına kurar. (sen)
 - ✅ v0'da tek kullanıcı: Ayşe, **L'Oréal** pazarlamacısı. Diğer kullanıcılar sonra eklenir. (sen; önce Garanti BBVA idi)
 - ✅ Event'ler her markaya özel olabilir (banka ≠ kozmetik). Tasarım bana bırakıldı. (sen)
-- ✅ Başlangıçta basit tutulur. L'Oréal için: `page_view`, `cart_add`, `purchase` + profil alanları (şehir, yaş, cinsiyet, kayıt tarihi, kanal izinleri). (sen: "basit yapalım")
+- ✅ Başlangıçta basit tutulur. Event tipleri: `page_view`, `cart_add`, `purchase` + profil alanları (şehir, yaş, cinsiyet, kayıt tarihi, kanal izinleri). (sen: "basit yapalım")
 - ❓ Seed'e "veriler kurgusaldır" notu eklensin mi? (gerçek marka adı, sahte müşteri verisi)
 - ❓ Giriş ekranı veya auth olacak mı, yoksa v0'da Ayşe sabit mi?
 
@@ -148,6 +162,7 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 
 ## AI / LLM
 - ✅ Model Anthropic Claude (case şartı). Model ve effort seçimi değerlendirmeyle yapılır.
+- ✅ **Model: Claude Haiku 5.5** (`claude-haiku-5-5`). API key scc-infra'da (SOPS). (sen)
 - ✅ Geliştirmede gerçek model kullanılır, maliyet minimumda tutulur (prompt cache vb.). (sen)
 - ✅ Case şartı olarak `make test` mock LLM ile çalışır. Gerçek modelle değerlendirme ayrı bir komut olur.
 - ✅ Mock SMS/email provider şart: hata, gecikme, 429 ve teslim raporu döner. (case)
@@ -165,7 +180,8 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 ## Teknik (sonraya)
 - 🔒 Backend Go.
 - 🔒 Frontend Vue (case şartı) + TypeScript + Bun.
-- ⏳ PocketBase işe yarar mı? (sen)
+- ✅ **Veritabanı SQLite.** Parametreli SQL'i çalıştırır, Postgres bu ölçek için fazla. Sürücü `modernc.org/sqlite` (saf Go). (sen)
+- ❌ PocketBase: SQLite kararıyla gerek kalmadı.
 - ⏳ Kafka gerekli mi? Ön görüş: bu ölçek için fazla. (sen)
 - ⏳ Restate / durable execution. (sen)
 - ⏳ Third-party araştırması: prod'da kullanılmış, topluluğu olan all-in-one araçlar. (sen)
@@ -184,13 +200,18 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - Frequency cap ("günde en fazla 1 SMS"). (öneri) ❓ Kapsam dışı mı?
 - Case bonusları: zamanlanmış gönderim, A/B, CI. Kullanıcının diline göre içerik bonusu yerine dili brief belirliyor.
 
-## Adım 2: veri katmanı + seed (2 Aralık, sorular açık)
-Hedef: L'Oréal seed'i DB'de olsun; deploy sonrası arayüzde "L'Oréal: N kullanıcı, SMS izinli X, email izinli Y" görünsün. LLM ve segment bu adımda yok.
-- ❓ Veritabanı: Postgres (öneri), PocketBase veya SQLite?
-- ❓ Seed boyutu: L'Oréal 5.000; diğer markalar şimdi mi (birer küçük set), sonra mı?
-- ❓ Müşteri alanları: mevcut listeye (şehir, yaş, cinsiyet, kayıt tarihi, kanal izinleri) ad, email, telefon eklensin mi?
-- ❓ Event alanları: sadece tip + zaman mı, yoksa `purchase`/`cart_add` için tutar ve ürün kategorisi (cilt, makyaj, saç) de mi?
-- ❓ Seed sabit rastgelelik tohumuyla (her kurulumda aynı veri) üretilsin, örnek brief anlamlı bir kitle döndürecek şekilde dağıtılsın mı?
-- ❓ Zaman çapası: event'ler sabit bir tarihe göre mi, seed anındaki "şimdi"ye göre mi üretilsin?
-- ❓ İzin oranları: SMS ~%70, email ~%80; izinler ayrı `consents` tablosunda (izin servisi kararıyla uyumlu).
-- ❓ Seed ne zaman çalışır: backend açılışında, DB boşsa (migration + seed, idempotent)?
+## Adım 2: veri katmanı + seed (2 Aralık)
+Hedef: seed DB'de olsun; arayüzde "L'Oréal: N müşteri, SMS izinli X, email izinli Y" görünsün. LLM ve segment bu adımda yok.
+- ✅ Şema: `tenants`, `customers`, `consents`, `events`, `seed_runs`; her satırda `tenant_id`. Migration'lar monorepoda, `scc-backend/internal/db/migrations/`, açılışta uygulanır.
+- ✅ `GET /api/overview`: sadece oturumun markası. v0'da giriş yok; marka config'ten gelir (`SESSION_TENANT=loreal`), istekten asla. Tenant izolasyon testi var.
+- ✅ Seed üreticisi: `scc-backend/internal/seed/` (tasarım README'de). Deterministik; L'Oréal 10.000 / Estée Lauder 5.000 / Avon 2.500 müşteri, toplam ~295k event. İzin oranları markaya göre değişir (Estée Lauder SMS %61, Avon SMS %82). Diskte ~2.7 sn.
+- ✅ Örnek brief (L'Oréal): **618 kişi / 438 SMS / 497 email.** İkinci okuma ("son sepetten sonra alışveriş yok") 635 / 447 / 511 veriyor; bu belirsizlik Ayşe'ye geri bildirim olarak gösterilmeli.
+- ✅ Değerlendirme setinin tohumu: 35 örnek brief ve gerçek sayıları README'de, testle sabitlenmiş.
+- 🟡 Agent'ın kendi kararları: %0.5–3 yurt dışı müşteri; şehirler Türkçe yazımla; kategori kodları İngilizce (`skin_care`, `makeup`, `hair_care`, `fragrance`, `body_care`); her markada 13 uç durum müşterisi ve 2–6 düşmanca isim.
+- ⏳ Agent'ın şema notları:
+  - Event ve izin satırındaki `tenant_id` müşterininkiyle tutarlılık için zorlanmıyor (marka başına ayrı DB kararıyla çözülebilir).
+  - Zaman karşılaştırması metin formatına bağlı.
+  - SQLite `lower()` Türkçe `İ`'yi bilmiyor: validator şehir listesini LLM'e verip birebir eşleştirmeli.
+  - Sipariş id yok.
+  - İsim uzunluğu sınırsız (76 karakterlik düşmanca isim SMS limitini etkiler).
+  - Seed v2 mevcut DB'de çalışmaz.
