@@ -1,29 +1,30 @@
-// Package db opens the SQLite database and applies embedded migrations.
+// Package db opens SQLite files and applies migrations. Each store owns its own file and migrations.
 package db
 
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"fmt"
 	"io/fs"
 	"sort"
-	"strings"
 
 	_ "modernc.org/sqlite"
 )
 
-//go:embed migrations/*.sql
-var migrations embed.FS
-
-// Open opens (or creates) the SQLite database at path. Use ":memory:" in tests.
-func Open(path string) (*sql.DB, error) {
-	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+// Open opens (or, unless readOnly, creates) the SQLite file at path. Use ":memory:" in tests.
+// readOnly makes every write fail at the SQLite level, not just by convention.
+func Open(path string, readOnly bool) (*sql.DB, error) {
+	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
+	if readOnly {
+		dsn += "&mode=ro&_pragma=query_only(1)"
+	} else if path != ":memory:" {
+		dsn += "&_pragma=journal_mode(WAL)"
+	}
 	d, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
-	// One writer at a time; SQLite serialises writes anyway, this avoids SQLITE_BUSY churn.
+	// One connection: SQLite serialises writes anyway, and ":memory:" must stay one database.
 	d.SetMaxOpenConns(1)
 	if err := d.Ping(); err != nil {
 		d.Close()
@@ -32,19 +33,18 @@ func Open(path string) (*sql.DB, error) {
 	return d, nil
 }
 
-// Migrate applies every migrations/NNNN_*.sql file not yet recorded in schema_migrations, in order.
-func Migrate(ctx context.Context, d *sql.DB) error {
+// Migrate applies every *.sql file in fsys (root) not yet recorded in schema_migrations, in name order.
+func Migrate(ctx context.Context, d *sql.DB, fsys fs.FS) error {
 	if _, err := d.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')))`); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
 	}
-	names, err := fs.Glob(migrations, "migrations/*.sql")
+	names, err := fs.Glob(fsys, "*.sql")
 	if err != nil {
 		return err
 	}
 	sort.Strings(names)
-	for _, path := range names {
-		name := strings.TrimPrefix(path, "migrations/")
+	for _, name := range names {
 		var exists int
 		if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations WHERE name = ?`, name).Scan(&exists); err != nil {
 			return err
@@ -52,7 +52,7 @@ func Migrate(ctx context.Context, d *sql.DB) error {
 		if exists > 0 {
 			continue
 		}
-		body, err := migrations.ReadFile(path)
+		body, err := fs.ReadFile(fsys, name)
 		if err != nil {
 			return err
 		}

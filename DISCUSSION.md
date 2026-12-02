@@ -88,7 +88,14 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - 🔒 **Marka bazında mutlak izolasyon, hücre (cell) mimarisi → DECISIONS D03.** Her marka için aynı servisler ayrı ayağa kalkar; veri, volume, ağ t0 anında ayrılır. Faydaları: başka markanın verisi yapı gereği erişilemez; bir markadaki hata diğerlerini etkilemez. "Benim için çok önemli bir problem." (sen)
   - ✅ Müşteri verisi bizim değil, "Insider veri platformu"nun; kampanya aracı ona port üzerinden, salt okunur erişir. (öneri, sen onayladın)
   - ✅ Context'ler: Müşteri verisi (salt okunur), İzin (izin servisi sahibi), Kampanya (brief, kural, onay; bizim), Gönderim (kuyruk, provider, durumlar).
-  - ⏳ Hücre yerleşiminin detayları (adres, ortak servisler) sorularda.
+  - ✅ Hücre = bir markanın kendi backend kopyası ve kendi verisi. Hücreler aynı image'ı çalıştırır; volume ve ağ hücreye özel.
+  - ✅ Her markanın kendi kullanıcıları var; Ayşe sadece L'Oréal pazarlamacısı. Marka başına ayrı adres yok: tek giriş noktası (gateway), kullanıcıyı kendi markasının hücresine yönlendirir. (sen) v0'da tek kullanıcı Ayşe → `cell-loreal`.
+  - 🟡 Tek compose, tek Coolify uygulaması; hücreler içinde ayrı servisler (`cell-loreal`, `cell-esteelauder`, `cell-avon`) + `gateway`. Sen marka başına ayrı Coolify uygulamasından emin değildin. (sen + öneri)
+  - ✅ Hücre içinde ayrı dosyalar: `customers.db` (veri platformu; kampanya kodu salt okunur açar), `consents.db` (sadece izin servisi yazar). Kampanya verisi ileride `campaigns.db`.
+  - ✅ Provider hesabı marka başına ayrı, rate limit de: her marka kanal başına kendi 100/sn'si. (sen)
+  - ✅ Tek Anthropic key. Not: gerçek hayatta marka başına ayrı key olurdu (ayrı iptal, ayrı maliyet takibi). (sen)
+  - ⏳ Mock provider tasarımı: şimdilik düşünülmüyor. (sen)
+  - ⏳ Kontrol edilecek: Coolify compose uygulamalarında servisleri kendi ağına da bağlayabiliyor; bu hücreler arası ağ ayrımını deler mi, deploy sonrası bakılacak.
 - ✅ Bir kampanya iki kanal içerir: SMS (düz metin, ≤160) ve email (konu ≤80 + gövde). Ton aynı, format farklı.
 - ✅ Hız sınırı kanal başına saniyede 100: SMS 100 + email 100, toplam 200.
 - ✅ Gönderim hatalarını sistem yönetir: geçici hata → retry, kalıcı hata → hata olarak işaretle. Ayşe özeti görür. (soru sendendi)
@@ -138,7 +145,7 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - ✅ Karakter limiti en kötü durumla (en uzun gerçek değer) hesaplanır. (sen: "güzel bir bakış") ❓ Limit aşılırsa onay engellensin mi, yoksa kısa alternatif mi üretilsin?
 - ❓ **SMS karakter sayımı:** Türkçe karakter (ş, ğ, ı) SMS'i GSM-7'den UCS-2'ye düşürür, limit 70'e iner. Sayım değişken doldurulmadan önce mi yapılır, sonra mı? (sen: "güzel soru", cevap yok)
 - ✅ Kupon hesabı yok; mesajın siteye yönlendirmesi yeterli "gibi". (sen) AI kupon kodu uydurmaz. (öneri)
-- ✅ İçerik dilini brief belirler; kullanıcı bazlı dil yok. (sen)
+- ✅ İçerik dilini brief belirler; kullanıcı bazlı dil yok. (sen) Seed'e yine de `language` alanı eklenir, dil bonusunun kapısı açık kalır. (sen)
 - 🟡 Yasal ek: SMS'te ret talimatı, email'de abonelikten çık linki. Sistem ekler, limite dahildir. Sen: "süper nokta, İstanbul dediği için kesinlikle kullanalım". ❓ Yorumum (TR kitlede İYS kuralları, global markada ülkeye göre) doğru mu?
 - ✅ Mesaj metni düzenlenebilir (case "gerekirse düzenler" diyor). Her düzenleme yeni sürüm olarak saklanır, önceki korunur, limit kontrolü yeniden yapılır. "Sürüm kaydı güzel kalsın." (sen)
 - ❓ Email gövdesi düz metin mi, basit HTML mi?
@@ -204,9 +211,13 @@ Hedef: seed DB'de olsun; arayüzde "L'Oréal: N müşteri, SMS izinli X, email i
 - ✅ Şema: `tenants`, `customers`, `consents`, `events`, `seed_runs`; her satırda `tenant_id`. Migration'lar monorepoda, `scc-backend/internal/db/migrations/`, açılışta uygulanır.
 - ✅ `GET /api/overview`: sadece oturumun markası. v0'da giriş yok; marka config'ten gelir (`SESSION_TENANT=loreal`), istekten asla. Tenant izolasyon testi var.
 - ✅ Seed üreticisi: `scc-backend/internal/seed/` (tasarım README'de). Deterministik; L'Oréal 10.000 / Estée Lauder 5.000 / Avon 2.500 müşteri, toplam ~295k event. İzin oranları markaya göre değişir (Estée Lauder SMS %61, Avon SMS %82). Diskte ~2.7 sn.
-- ✅ Örnek brief (L'Oréal): **618 kişi / 438 SMS / 497 email.** İkinci okuma ("son sepetten sonra alışveriş yok") 635 / 447 / 511 veriyor; bu belirsizlik Ayşe'ye geri bildirim olarak gösterilmeli.
+- ✅ Örnek brief (L'Oréal): **628 kişi / 448 SMS / 507 email** (hücre yapısı ve yeni sabit müşterilerle). İkinci okuma ("son sepetten sonra alışveriş yok") biraz daha fazla kişi veriyor; bu belirsizlik Ayşe'ye geri bildirim olarak gösterilmeli.
 - ✅ Değerlendirme setinin tohumu: 35 örnek brief ve gerçek sayıları README'de, testle sabitlenmiş.
-- ✅ Yurt dışı müşteri (%0.5–3) kalıyor. (sen) 🟡 Agent'ın diğer kararları: şehirler Türkçe yazımla; kategori kodları İngilizce (`skin_care`, `makeup`, `hair_care`, `fragrance`, `body_care`); her markada 13 uç durum müşterisi ve 2–6 düşmanca isim.
+- ✅ Yurt dışı müşteri (%0.5–3) kalıyor. (sen)
+- ✅ Seed eklemeleri: `language`, posta adresi (bazı haneler aynı adresi paylaşır), birkaç bozuk telefon/email (provider kalıcı hata döner). (sen)
+  - Uygulandı: marka başına 7 bozuk iletişim bilgisi (`email LIKE 'broken-%'`), hepsi örnek brief kitlesinde. Hane: L'Oréal'de 1.142 müşteri ortak adreste (Avon oransal olarak en yüksek). Dil: çoğunluk `tr`, yurt dışında ve azınlıkta `en/de/az/nl/ar/fr`.
+  - Seed her marka için bağımsız üretilir; L'Oréal verisi diğer markalar olsa da olmasa da aynı. Yarım kalan seed bir sonraki açılışta temizlenip baştan yapılır.
+- ❌ Aynı telefon/email'i paylaşan kayıtlar: gerçek hayatta email ve telefon tekil. Tekrar gönderim idempotency, kuyruk, retry ve fallback tarafında kontrol edilir; seed konusu değil. (sen) 🟡 Agent'ın diğer kararları: şehirler Türkçe yazımla; kategori kodları İngilizce (`skin_care`, `makeup`, `hair_care`, `fragrance`, `body_care`); her markada 13 uç durum müşterisi ve 2–6 düşmanca isim.
 - ⏳ Agent'ın şema notları:
   - Event ve izin satırındaki `tenant_id` müşterininkiyle tutarlılık için zorlanmıyor (marka başına ayrı DB kararıyla çözülebilir).
   - Zaman karşılaştırması metin formatına bağlı.

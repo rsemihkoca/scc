@@ -22,56 +22,56 @@ type event struct {
 	amount   int64  // 0 -> NULL (never 0 for cart_add / purchase)
 }
 
-type consent struct {
+type permission struct {
 	granted bool
 	at      time.Time
 }
 
 type customer struct {
 	first, last, email, phone string
-	city, country             string
+	language                  string
+	city, country, address    string
 	birthDate, gender         string
 	signupAt                  time.Time
-	sms, mail                 consent
+	sms, mail                 permission
 	events                    []event
 }
 
-type tenantData struct {
-	p         *profile
-	customers []customer
+// generateBrand builds one brand's data in memory. It is a pure function of (brand, now):
+// the brand has its own fixed PCG streams and never looks at other brands, and every time
+// is now minus a duration, so audience counts for relative windows ("last 30 days") do
+// not depend on when it runs.
+func generateBrand(p *profile, now time.Time) []customer {
+	g := &gen{
+		r:          rand.New(rand.NewPCG(0x5CC5EED, p.seed)),
+		ra:         rand.New(rand.NewPCG(0xADD7E55, p.seed)),
+		p:          p,
+		now:        now,
+		emails:     map[string]bool{},
+		phones:     map[string]bool{},
+		households: map[string][]*household{},
+	}
+	fixed := g.fixedCustomers()
+	cs := make([]customer, 0, p.customers)
+	for len(cs) < p.customers-len(fixed) {
+		cs = append(cs, g.randomCustomer())
+	}
+	return append(cs, fixed...)
 }
 
-// generate builds the whole data set in memory. It is a pure function of now:
-// every tenant has its own fixed PCG stream, and every time is now minus a duration,
-// so audience counts for relative windows ("last 30 days") do not depend on when it runs.
-func generate(now time.Time) []tenantData {
-	out := make([]tenantData, 0, len(tenants))
-	for i := range tenants {
-		p := &tenants[i]
-		g := &gen{
-			r:      rand.New(rand.NewPCG(0x5CC5EED, p.seed)),
-			p:      p,
-			now:    now,
-			emails: map[string]bool{},
-			phones: map[string]bool{},
-		}
-		fixed := g.fixedCustomers()
-		cs := make([]customer, 0, p.customers)
-		for len(cs) < p.customers-len(fixed) {
-			cs = append(cs, g.randomCustomer())
-		}
-		cs = append(cs, fixed...)
-		out = append(out, tenantData{p: p, customers: cs})
-	}
-	return out
+type household struct {
+	address, last string
+	size          int
 }
 
 type gen struct {
-	r      *rand.Rand
-	p      *profile
-	now    time.Time
-	emails map[string]bool
-	phones map[string]bool
+	r          *rand.Rand // behaviour and profile stream
+	ra         *rand.Rand // language, address and household stream (kept apart so adding them did not reshuffle behaviour)
+	p          *profile
+	now        time.Time
+	emails     map[string]bool
+	phones     map[string]bool
+	households map[string][]*household // by city
 
 	c       *customer
 	primary string // the customer's favourite category
@@ -145,8 +145,8 @@ func (g *gen) birthDate(age int) string {
 	return g.now.AddDate(-age, 0, -g.r.IntN(365)).Format("2006-01-02")
 }
 
-func (g *gen) consent(rate float64, signup time.Time) consent {
-	return consent{granted: g.r.Float64() < rate, at: g.between(signup, g.now)}
+func (g *gen) consent(rate float64, signup time.Time) permission {
+	return permission{granted: g.r.Float64() < rate, at: g.between(signup, g.now)}
 }
 
 func (g *gen) randomCustomer() customer {
@@ -171,8 +171,15 @@ func (g *gen) randomCustomer() customer {
 	if r.Float64() < p.abroad {
 		pl := pick(r, p.abroadAt)
 		c.city, c.country = pl.city, pl.country
+		c.language = pick(g.ra, pl.langs)
+		c.address = abroadAddress(g.ra, c.city)
 	} else {
 		c.city = pick(r, p.cities)
+		c.language = "tr"
+		if g.ra.Float64() < p.trEnglish {
+			c.language = "en"
+		}
+		g.homeAddress(&c)
 	}
 	c.email = g.email(c.first, c.last, g.now.Year()-age)
 	c.phone = g.phone()
@@ -193,6 +200,32 @@ func (g *gen) randomCustomer() customer {
 	g.behave(ar)
 	g.c = nil
 	return c
+}
+
+// homeAddress gives c a new address, or with p.household chance moves c into a recent
+// household of the same city (2-4 people; most share the family name). Email and phone
+// stay personal.
+func (g *gen) homeAddress(c *customer) {
+	hs := g.households[c.city]
+	if g.ra.Float64() < g.p.household {
+		var open []*household
+		for i := len(hs) - 1; i >= 0 && len(open) < 20; i-- {
+			if hs[i].size < 4 {
+				open = append(open, hs[i])
+			}
+		}
+		if len(open) > 0 {
+			h := open[g.ra.IntN(len(open))]
+			h.size++
+			c.address = h.address
+			if g.ra.Float64() < 0.75 {
+				c.last = h.last
+			}
+			return
+		}
+	}
+	c.address = turkishAddress(g.ra, c.city)
+	g.households[c.city] = append(hs, &household{address: c.address, last: c.last, size: 1})
 }
 
 // behave appends the archetype's events to g.c, in time order.

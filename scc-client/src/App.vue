@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 
 type Health = { status: string; version: string; time: string }
 type Overview = {
-  tenant: { id: string; name: string; sector: string; currency: string }
+  brand: { id: string; name: string; sector: string; currency: string }
   customers: number
   sms_granted: number
   email_granted: number
@@ -43,7 +43,7 @@ onMounted(async () => {
     <p v-else-if="!overview">Yükleniyor…</p>
 
     <section v-if="overview" class="card">
-      <h2>{{ overview.tenant.name }}</h2>
+      <h2>{{ overview.brand.name }}</h2>
       <dl>
         <dt>Müşteri</dt>
         <dd>{{ fmt(overview.customers) }}</dd>

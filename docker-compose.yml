@@ -1,33 +1,64 @@
-# Coolify Docker Compose app (insider-scc / production).
-# Compose only runs on Coolify; there is no local environment.
-services:
-  backend:
-    build:
-      context: ./scc-backend
-      args:
-        VERSION: ${SOURCE_COMMIT:-dev}
-    environment:
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      DB_PATH: /data/scc.db
-      SESSION_TENANT: loreal
-    volumes:
-      - scc-data:/data
-    expose:
-      - "8080"
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-    restart: unless-stopped
+# One command brings up the whole system (case requirement): `docker compose up`.
+# On elitebook it runs only on Coolify (insider-scc / production); there is no local environment.
+#
+# Isolation (DECISIONS D03): every brand runs in its own cell. Cells run the same image, but each
+# has its own data volume and its own network, created at t0. A cell only has its own brand's data,
+# and cells cannot reach each other. The gateway is the single entry point and routes a user to
+# the cell of their brand.
 
-  client:
+x-cell: &cell
+  build:
+    context: ./scc-backend
+    args:
+      VERSION: ${SOURCE_COMMIT:-dev}
+  expose:
+    - "8080"
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+    interval: 10s
+    timeout: 3s
+    retries: 5
+    start_period: 30s
+  restart: unless-stopped
+
+services:
+  cell-loreal:
+    <<: *cell
+    environment:
+      CELL_BRAND: loreal
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - loreal-data:/data
+    networks: [loreal]
+
+  cell-esteelauder:
+    <<: *cell
+    environment:
+      CELL_BRAND: esteelauder
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - esteelauder-data:/data
+    networks: [esteelauder]
+
+  cell-avon:
+    <<: *cell
+    environment:
+      CELL_BRAND: avon
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - avon-data:/data
+    networks: [avon]
+
+  # Serves the Vue app and routes /api to the cell of the signed-in user's brand.
+  # v0: the only user is Ayşe (L'Oréal), so /api goes to cell-loreal.
+  gateway:
     build:
       context: ./scc-client
     environment:
-      SERVICE_FQDN_CLIENT_80: ""
+      SERVICE_FQDN_GATEWAY_80: ""
+    networks: [loreal, esteelauder, avon]
     depends_on:
-      backend:
+      cell-loreal:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
@@ -36,5 +67,12 @@ services:
       retries: 5
     restart: unless-stopped
 
+networks:
+  loreal:
+  esteelauder:
+  avon:
+
 volumes:
-  scc-data:
+  loreal-data:
+  esteelauder-data:
+  avon-data:
