@@ -32,23 +32,7 @@ services:
       - loreal-data:/data
     networks: [loreal]
 
-  cell-esteelauder:
-    <<: *cell
-    environment:
-      CELL_BRAND: esteelauder
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-    volumes:
-      - esteelauder-data:/data
-    networks: [esteelauder]
 
-  cell-avon:
-    <<: *cell
-    environment:
-      CELL_BRAND: avon
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-    volumes:
-      - avon-data:/data
-    networks: [avon]
 
   # Serves the Vue app; forwards /api to the cell of the signed-in user's brand.
   # v0: the only user is Ayşe (L'Oréal).
@@ -57,10 +41,10 @@ services:
       context: .
       dockerfile: scc-backend/Dockerfile.gateway
     environment:
-      CELLS: loreal=http://cell-loreal:8080,esteelauder=http://cell-esteelauder:8080,avon=http://cell-avon:8080
+      CELLS: loreal=http://cell-loreal:8080
     ports:
       - "8080:8080"
-    networks: [loreal, esteelauder, avon]
+    networks: [loreal]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 10s
@@ -70,10 +54,6 @@ services:
 
 networks:
   loreal:
-  esteelauder:
-  avon:
 
 volumes:
   loreal-data:
-  esteelauder-data:
-  avon-data:

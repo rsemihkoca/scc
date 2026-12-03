@@ -13,7 +13,7 @@ services:
       CELLS: ${CELLS:?CELLS is required}
     expose:
       - "8080"
-    networks: [loreal, esteelauder, avon]
+    networks: [loreal]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 10s
@@ -25,9 +25,3 @@ networks:
   loreal:
     external: true
     name: ${LOREAL_NETWORK:?LOREAL_NETWORK is required}
-  esteelauder:
-    external: true
-    name: ${ESTEELAUDER_NETWORK:?ESTEELAUDER_NETWORK is required}
-  avon:
-    external: true
-    name: ${AVON_NETWORK:?AVON_NETWORK is required}

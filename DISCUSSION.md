@@ -203,7 +203,8 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 
 ## İlk dilim (öneri, açıkça onaylanmadı)
 - ✅ L'Oréal + seed. Brief ekranı (Vue) → Go → Claude → doğrulanmış kural + kitle sayısı + karşılığı var/yok geri bildirimi. (3 Aralık, b1994db) DSL 34 referans brief'in sayılarını birebir veriyor. ⏳ LLM'in bu brief'lerdeki isabeti (eval) anahtar gelince ölçülecek.
-- ✅ Lokal dev (Mac): `docker compose -f docker-compose.dev.yml up`. Hücreler + gateway Go/air ile hot reload, UI Vite HMR; dışarı sadece UI açık (localhost:5173). Topoloji prod ile aynı: hücre başına container, volume, ağ. (sen)
+- ✅ Lokal dev (Mac): `make dev` (anahtar scc-infra'dan sops exec-env ile, dosyaya yazılmadan) / `make dev-nokey`. Hücre + gateway Go/air hot reload, UI Vite HMR; dışarı sadece UI açık (localhost:5173). (sen)
+- ✅ Şimdilik sadece L'Oréal hücresi çalışır (lokal + prod); Estée Lauder ve Avon kodda/seed'de duruyor, kaynakları yok. Başka marka = bir hücre servisi daha. (sen)
 
 ## v0 dışı (fikir havuzu)
 - ⏳ Başlangıç ekranında AI'ın ürettiği örnek brief önerileri (ChatGPT'deki gibi). DSL ve şema elde olduğu için markanın verisine uygun öneri üretilebilir. (sen)
