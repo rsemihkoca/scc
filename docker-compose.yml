@@ -1,59 +1,74 @@
-# One command brings up the whole system (case requirement): `docker compose up`.
-# On elitebook it runs only on Coolify (insider-scc / production); there is no local environment.
-#
-# Isolation (DECISIONS D03): every brand runs in its own cell. Cells run the same image, but each
-# has its own data volume and its own network, created at t0. A cell only has its own brand's data,
-# and cells cannot reach each other. The gateway is the single entry point and routes a user to
-# the cell of their brand.
-# On Coolify the same pieces run as separate resources: docker-compose.cell.yml (once per brand) and docker-compose.gateway.yml.
+# The whole system: `docker compose up` (or `make dev`, which injects ANTHROPIC_API_KEY via sops).
+# Single environment: this machine. Hot reload everywhere.
+# Topology (D03: one cell per brand, own volume, own network; the
+# gateway is the only thing that reaches cells). Only L'Oréal runs for now; another brand is
+# one more cell service with its own CELL_BRAND, volume and network. Only the UI is published: http://localhost:5173
+#   client (Vite HMR) --/api--> gateway --> cell-<brand>
+# Go services run under air: saving a .go/.sql file rebuilds and restarts that service in seconds.
+# Without ANTHROPIC_API_KEY briefs are not read by an LLM (the UI says so).
 
-x-cell: &cell
+x-go: &go
   build:
     context: ./scc-backend
-    args:
-      VERSION: ${SOURCE_COMMIT:-dev}
-  expose:
-    - "8080"
-  healthcheck:
-    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
-    interval: 10s
-    timeout: 3s
-    retries: 5
-    start_period: 30s
+  volumes:
+    - ./scc-backend:/src/scc-backend
+    - gomod:/go/pkg/mod
+    - gocache:/root/.cache/go-build
   restart: unless-stopped
+
+x-cell: &cell
+  <<: *go
+  command: >
+    air --build.cmd "go build -o /tmp/bin ./cmd/server" --build.bin /tmp/bin
+        --build.include_ext go,sql --build.exclude_dir tmp --tmp_dir /tmp/air
+        --build.poll true --build.poll_interval 500
 
 services:
   cell-loreal:
     <<: *cell
-    environment:
-      CELL_BRAND: loreal
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    environment: { CELL_BRAND: loreal, ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}" }
     volumes:
+      - ./scc-backend:/src/scc-backend
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
       - loreal-data:/data
     networks: [loreal]
 
 
 
-  # Serves the Vue app; forwards /api to the cell of the signed-in user's brand.
-  # v0: the only user is Ayşe (L'Oréal).
   gateway:
-    build:
-      context: .
-      dockerfile: scc-backend/Dockerfile.gateway
+    <<: *go
+    command: >
+      air --build.cmd "go build -o /tmp/bin ./cmd/gateway" --build.bin /tmp/bin
+          --build.include_ext go --build.exclude_dir tmp --tmp_dir /tmp/air
+          --build.poll true --build.poll_interval 500
     environment:
       CELLS: loreal=http://cell-loreal:8080
+      SESSION_KEY: dev-only-not-a-secret # fixed so a gateway reload does not sign you out
+      STATIC_DIR: /nonexistent           # the client container serves the UI in dev
+    networks: [loreal, edge]
+
+  client:
+    image: oven/bun:1.4
+    working_dir: /app
+    command: sh -c "bun install --frozen-lockfile && bun run dev"
+    environment:
+      API_TARGET: http://gateway:8080
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./scc-client:/app
+      - client-node-modules:/app/node_modules
     ports:
-      - "8080:8080"
-    networks: [loreal]
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
+      - "5173:5173"
+    networks: [edge]
     restart: unless-stopped
 
 networks:
   loreal:
+  edge:
 
 volumes:
   loreal-data:
+  gomod:
+  gocache:
+  client-node-modules:

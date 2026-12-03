@@ -2,7 +2,7 @@
 # straight into docker compose's environment: it is never written to a file.
 INFRA ?= ../scc-infra
 SECRETS := $(INFRA)/coolify-sops/production/scc/secrets.env
-DEV := docker compose -f docker-compose.dev.yml
+DEV := docker compose
 
 .PHONY: dev dev-nokey down logs test
 
