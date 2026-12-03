@@ -9,7 +9,7 @@ export default defineConfig({
       ui: { colors: { primary: 'violet', neutral: 'zinc' } },
     }),
   ],
-  // Dev only (docker-compose.dev.yml): /api goes to the gateway.
+  // docker-compose.yml: /api goes to the gateway.
   server: {
     host: '0.0.0.0',
     port: 5173,
