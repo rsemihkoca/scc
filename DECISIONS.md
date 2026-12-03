@@ -29,3 +29,31 @@ Kullanıcının kararı.
 - Karar: LLM kitle kuralını JSON DSL olarak üretir (structured output). Kural doğrulanır, sonra parametreli SQL'e derlenir. LLM ham sorgu yazmaz, müşteri verisi görmez; sadece şemayı görür.
 - Gerekçe: structured output JSON şemasını üretim anında garanti eder. GraphQL metnine böyle bir garanti yok, standart bir filtre dili de yok; onu yine biz tasarlardık.
 - Alternatif: GraphQL. Elendi.
+
+## D05 · Testler ayrı klasörde, senaryo odaklı
+Kullanıcının kararı.
+- Karar: Her bileşenin testleri kendi `tests/` klasöründe (ör. `scc-backend-brief/tests/`). Testler sadece dışa açık davranışı, gerçek senaryolarla test eder. Amaç coverage değil: ilgili senaryoda yanlış çıktıyı ve bozulmayı yakalamak.
+- Gerekçe: SSOT ve single responsibility. Kod klasöründe sadece kod durur; test, bileşenin dış sözleşmesini doğrular. Dışarıdan tetiklenemeyen iç kodun ayrıca test edilmesi gerekmez.
+- Ödünleşim: Go'da paket klasördür; ayrı klasördeki test unexported koda erişemez. Go geleneği testi kodun yanına koymaktır; bilerek ayrıldık.
+
+## D06 · Veri: PostgreSQL, seed init container ile
+Kullanıcının kararı.
+- Karar: Veritabanı ayrı bir server (PostgreSQL container'ı). Şemalar sahiplerine göre ayrı: `customer` ve `consent` veri platformunun (seed yazar), `brief` brief servisinin. Brief servisi kendi rolüyle bağlanır: müşteri verisini sadece okuyabilir, yazamaz (DB yetkisiyle zorlanır, `scc-infra/postgres/init.sql`).
+- Seed bir init container: DB hazır olunca bir kez çalışır, marka tanımından (`scc-seed/<marka>/brand.json`, sadece veri) müşteri, olay ve izinleri tek transaction'da yazar; veri varsa hiçbir şey yapmaz. Tarihler çalıştığı ana göredir, "son 30 gün" kaymaz.
+- Şimdilik tek marka (L'Oréal). Marka başına ayrı stack (D03) marka eklendiğinde kurulur.
+- Alternatifler: SQLite dosyası (sunucusuz, dosya paylaşımı; kullanıcı istemedi), DB'nin kendi init SQL'i (büyük statik dosya, tarihler sabitlenir).
+
+## D07 · Kod yapısı: parçalı ve sade
+- Karar: Repo kökünde sadece sistemi kaldıran şeyler (docker-compose.yml, Makefile) ve dokümanlar. Her parça kendi klasöründe, kendi Dockerfile'ı ve kendi `go.mod`'u ile: `scc-backend-brief`, `scc-seed`, `scc-client`, `scc-infra`, `scc-docs`.
+- Go servisi içinde: `main.go` sadece config + elle bağlama (DI container yok), tüm endpoint'ler tek dosyada (`api/routes.go`), paketler özelliğe göre (`brief`, `branddata`), statüler typed sabit (`brief.Status`) ve geçiş kuralları tek yerde.
+- Gerekçe: Hızlı okunur, hızlı review edilir; az kod, net sorumluluk. Kaynak: go.dev "Organizing a Go module", Mat Ryer "How I write HTTP services in Go after 13 years", Ben Johnson "Standard Package Layout".
+- Alternatif: `cmd/` + `internal/` katmanları, tek go.mod. Elendi: küçük bir servis için fazla katman.
+
+## D08 · GitOps
+Kullanıcının kararı.
+- Karar: Her şey git'te yazılı. Manuel operasyon yok; her işlem script'li (Makefile, compose). Her şey bir agent tarafından okunabilir, denetlenebilir, çalıştırılabilir ve gözlemlenebilir olmalı. Secret'lar da git'te, sops (age) ile şifreli (`scc-infra/`); değerleri sadece sahibinin Mac'i çözer.
+- Gerekçe: Tekrarlanabilirlik ve denetlenebilirlik; ortam bilgisi kimsenin kafasında ya da elle yapılmış bir ayarda kalmaz.
+
+## D09 · Tek ortam, tek repo
+Kullanıcının kararı.
+- Karar: Tek ortam bu Mac (docker compose, hot reload). Coolify ve uzak ortamlar kullanılmıyor. Tek repo `rsemihkoca/scc`; altyapı (`scc-infra`) da bu repoda.

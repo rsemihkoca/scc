@@ -1,0 +1,105 @@
+package tests
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rsemihkoca/scc/scc-backend-brief/brief"
+)
+
+func newStore(t *testing.T) *brief.Store {
+	t.Helper()
+	s, err := brief.NewStore(context.Background(), freshDB(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestBriefText(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+		ok             bool
+	}{
+		{"case example", "Son 30 günde sepete ekleyip almayanlara hatırlatma", "Son 30 günde sepete ekleyip almayanlara hatırlatma", true},
+		{"surrounding spaces are trimmed", "  hello \n", "hello", true},
+		{"empty", "", "", false},
+		{"only spaces", "   \n\t ", "", false},
+		{"exactly the limit (runes, not bytes)", strings.Repeat("ş", 2000), strings.Repeat("ş", 2000), true},
+		{"one over the limit", strings.Repeat("a", 2001), "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := brief.CleanText(c.in)
+			if c.ok && (err != nil || got != c.want) {
+				t.Fatalf("got %q, %v", got, err)
+			}
+			if !c.ok && !errors.Is(err, brief.ErrInvalidText) {
+				t.Fatalf("got %v, want ErrInvalidText", err)
+			}
+		})
+	}
+}
+
+func TestDraftCannotMoveAnywhereYet(t *testing.T) {
+	for _, next := range []brief.Status{brief.Draft, "approved", "sent", ""} {
+		if brief.Draft.CanMoveTo(next) {
+			t.Errorf("draft -> %q allowed", next)
+		}
+	}
+}
+
+func TestNewBriefIsAStoredDraft(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+
+	created, err := s.Create(ctx, "  Win back skincare customers  ", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Status != brief.Draft || created.Text != "Win back skincare customers" || !created.CreatedAt.Equal(now) {
+		t.Fatalf("created = %+v", created)
+	}
+	got, err := s.Get(ctx, created.ID)
+	if err != nil || got != created {
+		t.Fatalf("get = %+v, %v; want %+v", got, err, created)
+	}
+}
+
+func TestInvalidBriefIsNotStored(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	if _, err := s.Create(ctx, " ", time.Now()); !errors.Is(err, brief.ErrInvalidText) {
+		t.Fatalf("got %v", err)
+	}
+	if list, _ := s.List(ctx, 10); len(list) != 0 {
+		t.Fatalf("stored %d briefs", len(list))
+	}
+}
+
+func TestListNewestFirst(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	for _, text := range []string{"first", "second", "third"} {
+		if _, err := s.Create(ctx, text, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := s.List(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].Text != "third" || list[1].Text != "second" {
+		t.Fatalf("list = %+v", list)
+	}
+}
+
+func TestUnknownBrief(t *testing.T) {
+	if _, err := newStore(t).Get(context.Background(), 42); !errors.Is(err, brief.ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+}

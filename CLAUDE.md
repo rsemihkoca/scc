@@ -5,12 +5,16 @@
 - `scc-docs/Smart Campaign Composer Case.html`: case dokümanı (gereksinimler, teknoloji tercihleri)
 
 Bu dosyalar orijinal çıkış noktasıdır. Asla değiştirme, taşıma veya yeniden adlandırma. Yorum ve not başka dosyaya yazılır.
-Tek istisna: kullanıcının isteğiyle mail kopyasından Insider/Lever linki kaldırıldı. Linkli orijinal repo dışında, `/workspace/.private/` altında.
+Tek istisna: kullanıcının isteğiyle mail kopyasından Insider/Lever linki kaldırıldı. Linkli orijinal repo dışında, `../.private/` altında.
 
 Teslim: 6 Aralık 2026 dahil.
 
 ## Secret'lar
 Agent secret değerini görmez: `sops -d`, `sops exec-env` çalıştırmaz, `.env` içeriğini okumaz.
+
+## Yapı
+- `scc-backend-brief/` Go servisi · `scc-seed/` veri platformu taklidi (init container) · `scc-client/` Vue · `scc-infra/` sops secrets + Postgres init · `scc-docs/` case + `archive/` (eski kod, derlenmez).
+- Çalıştırma: `make dev` (anahtarla) / `make dev-nokey`, test: `make test`. Sadece http://localhost:5173 açık.
 
 ## Kararlar
 - `DECISIONS.md`: kilitlenmiş kararlar. Bunlarla çelişen bir şey yapılmaz.
