@@ -1,74 +1,53 @@
-# The whole system: `docker compose up` (or `make dev`, which injects ANTHROPIC_API_KEY via sops).
-# Single environment: this machine. Hot reload everywhere.
-# Topology (D03: one cell per brand, own volume, own network; the
-# gateway is the only thing that reaches cells). Only L'Oréal runs for now; another brand is
-# one more cell service with its own CELL_BRAND, volume and network. Only the UI is published: http://localhost:5173
-#   client (Vite HMR) --/api--> gateway --> cell-<brand>
-# Go services run under air: saving a .go/.sql file rebuilds and restarts that service in seconds.
-# Without ANTHROPIC_API_KEY briefs are not read by an LLM (the UI says so).
-
-x-go: &go
-  build:
-    context: ./scc-backend
-  volumes:
-    - ./scc-backend:/src/scc-backend
-    - gomod:/go/pkg/mod
-    - gocache:/root/.cache/go-build
-  restart: unless-stopped
-
-x-cell: &cell
-  <<: *go
-  command: >
-    air --build.cmd "go build -o /tmp/bin ./cmd/server" --build.bin /tmp/bin
-        --build.include_ext go,sql --build.exclude_dir tmp --tmp_dir /tmp/air
-        --build.poll true --build.poll_interval 500
+# The whole system on this machine: `docker compose up` (or `make dev` to add the LLM key via sops).
+# Hot reload: saving a .go/.sql file rebuilds the service in seconds; the web page updates instantly.
+# Only the web UI is published: http://localhost:5173
+#
+#   web (Vite) --/api--> campaign-loreal
+#
+# One campaign service per brand, each with its own data volume and network (DECISIONS D03).
+# Only L'Oréal runs today.
 
 services:
-  cell-loreal:
-    <<: *cell
-    environment: { CELL_BRAND: loreal, ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}" }
-    volumes:
-      - ./scc-backend:/src/scc-backend
-      - gomod:/go/pkg/mod
-      - gocache:/root/.cache/go-build
-      - loreal-data:/data
-    networks: [loreal]
-
-
-
-  gateway:
-    <<: *go
+  campaign-loreal:
+    build: ./services/campaign
+    working_dir: /src
     command: >
-      air --build.cmd "go build -o /tmp/bin ./cmd/gateway" --build.bin /tmp/bin
-          --build.include_ext go --build.exclude_dir tmp --tmp_dir /tmp/air
+      air --build.cmd "go build -o /tmp/bin ./services/campaign" --build.bin /tmp/bin
+          --build.include_ext go,sql --build.include_dir services --tmp_dir /tmp/air
           --build.poll true --build.poll_interval 500
     environment:
-      CELLS: loreal=http://cell-loreal:8080
-      SESSION_KEY: dev-only-not-a-secret # fixed so a gateway reload does not sign you out
-      STATIC_DIR: /nonexistent           # the client container serves the UI in dev
-    networks: [loreal, edge]
+      BRAND: loreal
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ./go.mod:/src/go.mod:ro
+      - ./go.sum:/src/go.sum:ro
+      - ./services:/src/services:ro
+      - loreal-data:/data
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
+    networks: [loreal]
+    restart: unless-stopped
 
-  client:
+  web:
     image: oven/bun:1.4
     working_dir: /app
     command: sh -c "bun install --frozen-lockfile && bun run dev"
     environment:
-      API_TARGET: http://gateway:8080
+      API_TARGET: http://campaign-loreal:8080
       CHOKIDAR_USEPOLLING: "true"
     volumes:
-      - ./scc-client:/app
-      - client-node-modules:/app/node_modules
+      - ./web:/app
+      - web-node-modules:/app/node_modules
     ports:
       - "5173:5173"
-    networks: [edge]
+    networks: [loreal]
     restart: unless-stopped
 
 networks:
   loreal:
-  edge:
 
 volumes:
   loreal-data:
   gomod:
   gocache:
-  client-node-modules:
+  web-node-modules:

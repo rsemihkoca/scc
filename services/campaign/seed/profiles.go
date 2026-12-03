@@ -66,7 +66,8 @@ type profile struct {
 	discount float64 // share of purchases paid with a campaign discount
 }
 
-var brands = []profile{loreal, esteeLauder, avon}
+// Only L'Oréal runs today. Another brand is one more profile here (see the archive for Estée Lauder and Avon).
+var brands = []profile{loreal}
 
 // deLangs: Turkish diaspora in Germany is large; many keep Turkish as preferred language.
 var deLangs = []wv[string]{{"de", 50}, {"tr", 50}}
@@ -147,120 +148,4 @@ var loreal = profile{
 	smsRate:   0.70,
 	emailRate: 0.80,
 	gapMult:   1.0, convMult: 1.0, directP: 0.05, discount: 0.25,
-}
-
-var esteeLauder = profile{
-	id: "esteelauder", name: "Estée Lauder Companies", customers: 5000, seed: 2,
-	genders: []wv[string]{{"female", 78}, {"male", 19}, {"unspecified", 3}},
-	ages:    []wv[[2]int]{{[2]int{18, 24}, 6}, {[2]int{25, 34}, 22}, {[2]int{35, 44}, 32}, {[2]int{45, 54}, 25}, {[2]int{55, 72}, 15}},
-	cities: []wv[string]{
-		{"İstanbul", 42}, {"Ankara", 14}, {"İzmir", 11}, {"Antalya", 6}, {"Bursa", 5}, {"Muğla", 4},
-		{"Kocaeli", 3}, {"Eskişehir", 2}, {"Adana", 2}, {"Mersin", 2}, {"Tekirdağ", 1.5}, {"Konya", 1.5},
-		{"Gaziantep", 1.5}, {"Kayseri", 1}, {"Samsun", 1}, {"Trabzon", 1}, {"Çanakkale", 1}, {"Denizli", 1},
-	},
-	abroad: 0.03, trEnglish: 0.04, household: 0.04,
-	abroadAt: []wv[place]{{place{"Londra", "GB", []wv[string]{{"en", 70}, {"tr", 30}}}, 3}, {place{"Dubai", "AE", []wv[string]{{"en", 60}, {"ar", 25}, {"tr", 15}}}, 3}, {place{"Berlin", "DE", deLangs}, 2}, {place{"Paris", "FR", []wv[string]{{"fr", 60}, {"tr", 40}}}, 2}},
-	archetypes: []wv[archetype]{
-		{arDormant, 5}, {arBrowser, 10}, {arLoyal, 16}, {arOccasional, 31}, {arLapsed, 18}, {arAbandoner, 14}, {arNew, 6},
-	},
-	categories: []wv[string]{{catSkin, 40}, {catMakeup, 25}, {catFragrance, 28}, {catHair, 7}},
-	catalog: map[string][]product{
-		catSkin: {
-			{"Estée Lauder Advanced Night Repair Serum 50 ml", 689990},
-			{"Estée Lauder Revitalizing Supreme+ Krem 50 ml", 549990},
-			{"Clinique Moisture Surge 100H 50 ml", 219990},
-			{"Clinique Dramatically Different Nemlendirici Jel 125 ml", 189990},
-			{"Clinique Take The Day Off Temizleme Balmı 125 ml", 169990},
-			{"Origins GinZing Göz Kremi 15 ml", 139990},
-			{"La Mer Crème de la Mer 30 ml", 1549990},
-			{"La Mer The Concentrate 30 ml", 2299990},
-		},
-		catMakeup: {
-			{"Estée Lauder Double Wear Fondöten 30 ml", 259990},
-			{"MAC Matte Ruj", 129990},
-			{"MAC Studio Fix Fluid SPF15 Fondöten", 219990},
-			{"MAC Prep + Prime Fix+ 100 ml", 149990},
-			{"Bobbi Brown Vitamin Enriched Face Base 50 ml", 289990},
-			{"Too Faced Better Than Sex Maskara", 159990},
-			{"Clinique Almost Lipstick Black Honey", 109990},
-		},
-		catFragrance: {
-			{"Jo Malone London Wood Sage & Sea Salt Cologne 100 ml", 799990},
-			{"Jo Malone London English Pear & Freesia Cologne 30 ml", 379990},
-			{"Tom Ford Black Orchid EDP 50 ml", 949990},
-			{"Tom Ford Oud Wood EDP 50 ml", 1499990},
-			{"Le Labo Santal 33 EDP 50 ml", 1349990},
-			{"Estée Lauder Beautiful Belle EDP 50 ml", 459990},
-			{"Kilian Paris Love, Don't Be Shy EDP 50 ml", 1699990},
-		},
-		catHair: {
-			{"Aveda Invati Advanced Şampuan 200 ml", 159990},
-			{"Aveda Botanical Repair Saç Maskesi 150 ml", 219990},
-			{"Bumble and bumble Hairdresser's Invisible Oil 100 ml", 189990},
-		},
-	},
-	qty:       []wv[int]{{1, 92}, {2, 7}, {3, 1}},
-	domains:   []wv[string]{{"example.com", 50}, {"example.net", 25}, {"example.org", 25}},
-	smsRate:   0.60, // luxury customers guard their phone number
-	emailRate: 0.85,
-	gapMult:   1.5, convMult: 0.85, directP: 0.04, discount: 0.10,
-}
-
-var avon = profile{
-	id: "avon", name: "Avon", customers: 2500, seed: 3,
-	genders: []wv[string]{{"female", 90}, {"male", 7}, {"unspecified", 3}},
-	ages:    []wv[[2]int]{{[2]int{18, 24}, 12}, {[2]int{25, 34}, 26}, {[2]int{35, 44}, 28}, {[2]int{45, 54}, 22}, {[2]int{55, 70}, 12}},
-	cities: []wv[string]{
-		{"İstanbul", 16}, {"Ankara", 7}, {"İzmir", 5}, {"Konya", 5}, {"Bursa", 4.5}, {"Adana", 4},
-		{"Gaziantep", 4}, {"Şanlıurfa", 4}, {"Diyarbakır", 4}, {"Kayseri", 3.5}, {"Mersin", 3.5}, {"Hatay", 3},
-		{"Kahramanmaraş", 3}, {"Samsun", 3}, {"Malatya", 3}, {"Erzurum", 3}, {"Van", 3}, {"Antalya", 3},
-		{"Trabzon", 2.5}, {"Ordu", 2.5}, {"Sivas", 2.5}, {"Manisa", 2.5}, {"Balıkesir", 2}, {"Denizli", 2},
-		{"Elazığ", 2}, {"Tokat", 2}, {"Kütahya", 1.5}, {"Afyonkarahisar", 1.5}, {"Aksaray", 1.5}, {"Yozgat", 1.5},
-		{"Çorum", 1.5}, {"Batman", 1.5}, {"Mardin", 1.5}, {"Adıyaman", 1.5}, {"Ağrı", 1},
-	},
-	abroad: 0.005, trEnglish: 0.005, household: 0.10, // family members share one catalogue
-	abroadAt: []wv[place]{{place{"Berlin", "DE", deLangs}, 1}},
-	archetypes: []wv[archetype]{
-		{arDormant, 6}, {arBrowser, 6}, {arLoyal, 22}, {arOccasional, 30}, {arLapsed, 22}, {arAbandoner, 8}, {arNew, 6},
-	},
-	categories: []wv[string]{{catSkin, 20}, {catMakeup, 25}, {catFragrance, 25}, {catBody, 20}, {catHair, 10}},
-	catalog: map[string][]product{
-		catSkin: {
-			{"Avon Anew Renewal Power Serum 30 ml", 64990},
-			{"Avon Anew Ultimate Gece Kremi 50 ml", 54990},
-			{"Avon Nutra Effects Nemlendirici 50 ml", 22990},
-			{"Avon Clearskin Yüz Yıkama Jeli 150 ml", 13990},
-		},
-		catMakeup: {
-			{"Avon True Colour Ruj", 16990},
-			{"Avon Mark Big & False Lash Maskara", 19990},
-			{"Avon Power Stay 24H Fondöten", 29990},
-			{"Avon Glimmerstick Göz Kalemi", 11990},
-			{"Avon Hydramatic Mat Ruj", 22990},
-		},
-		catFragrance: {
-			{"Avon Far Away EDP 50 ml", 44990},
-			{"Avon Little Black Dress EDP 50 ml", 39990},
-			{"Avon Today Tomorrow Always EDP 50 ml", 49990},
-			{"Avon Black Suede Erkek EDT 75 ml", 34990},
-			{"Avon Imari EDT 50 ml", 29990},
-		},
-		catBody: {
-			{"Avon Care El Kremi 75 ml", 6990},
-			{"Avon Skin So Soft Kuru Yağ Spreyi 150 ml", 18990},
-			{"Avon Senses Duş Jeli 500 ml", 12990},
-			{"Avon Care Vücut Losyonu 400 ml", 14990},
-			{"Avon Roll-on Deodorant 50 ml", 7990},
-		},
-		catHair: {
-			{"Avon Advance Techniques Şampuan 400 ml", 12990},
-			{"Avon Advance Techniques Saç Kremi 250 ml", 11990},
-			{"Avon Advance Techniques Saç Serumu 30 ml", 15990},
-		},
-	},
-	qty:       []wv[int]{{1, 60}, {2, 25}, {3, 10}, {4, 5}}, // catalogue orders, multiples are common
-	domains:   []wv[string]{{"example.com", 50}, {"example.net", 25}, {"example.org", 25}},
-	smsRate:   0.82, // direct-sales brand, SMS is the main channel
-	emailRate: 0.65,
-	gapMult:   1.1, convMult: 1.1, directP: 0.30, discount: 0.40, // orders via representative skip the web cart
 }
