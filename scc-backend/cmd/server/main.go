@@ -10,11 +10,13 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+	_ "time/tzdata" // the user's zone must resolve in a minimal image
 
 	"github.com/rsemihkoca/scc/scc-backend/internal/api"
 	"github.com/rsemihkoca/scc/scc-backend/internal/campaign"
 	"github.com/rsemihkoca/scc/scc-backend/internal/consent"
 	"github.com/rsemihkoca/scc/scc-backend/internal/customerdata"
+	"github.com/rsemihkoca/scc/scc-backend/internal/planner"
 	"github.com/rsemihkoca/scc/scc-backend/internal/seed"
 )
 
@@ -76,7 +78,19 @@ func run(logger *slog.Logger) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", health)
 	mux.HandleFunc("GET /api/overview", api.OverviewHandler(customers, consents, logger))
-	api.Campaigns(mux, campaigns, logger)
+	vocab, err := api.LoadVocabulary(ctx, customers)
+	if err != nil {
+		return err
+	}
+	var pl planner.Planner = planner.Unconfigured{}
+	if key := os.Getenv("ANTHROPIC_API_KEY"); key != "" {
+		pl = planner.NewClaude(key, envOr("LLM_MODEL", "claude-haiku-5-5"))
+	} else {
+		logger.Warn("ANTHROPIC_API_KEY not set: briefs are not read by an LLM")
+	}
+	composer := &api.Composer{Planner: pl, Customers: customers, Consents: consents, Store: campaigns,
+		Vocab: vocab, Log: logger, Timeout: 60 * time.Second}
+	api.Campaigns(mux, campaigns, composer, logger)
 
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}

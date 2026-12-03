@@ -25,7 +25,7 @@ async function submit() {
     await refreshCampaigns()
     await router.push(`/c/${c.id}`)
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : 'Kaydedilemedi, tekrar dene'
+    error.value = err instanceof ApiError ? err.message : 'Could not save, please try again'
   } finally {
     loading.value = false
   }
@@ -62,6 +62,7 @@ const fmt = (n: number) => n.toLocaleString('en-US')
           <UChatPromptSubmit :status="loading ? 'submitted' : 'ready'" />
         </UChatPrompt>
 
+        <p v-if="loading" class="text-sm text-muted">Reading your brief and counting the audience…</p>
         <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="error" />
 
         <div class="flex flex-wrap gap-2">
