@@ -1,0 +1,95 @@
+# Local dev with hot reload: `docker compose -f docker-compose.dev.yml up`
+# Same topology as docker-compose.yml (D03: one cell per brand, own volume, own network; the
+# gateway is the only thing that reaches cells). Only the UI is published: http://localhost:5173
+#   client (Vite HMR) --/api--> gateway --> cell-<brand>
+# Go services run under air: saving a .go/.sql file rebuilds and restarts that service in seconds.
+# ANTHROPIC_API_KEY comes from your shell (e.g. via sops exec-env); without it briefs are not read by an LLM.
+
+x-go: &go
+  build:
+    context: ./scc-backend
+    dockerfile: Dockerfile.dev
+  volumes:
+    - ./scc-backend:/src/scc-backend
+    - gomod:/go/pkg/mod
+    - gocache:/root/.cache/go-build
+  restart: unless-stopped
+
+x-cell: &cell
+  <<: *go
+  command: >
+    air --build.cmd "go build -o /tmp/bin ./cmd/server" --build.bin /tmp/bin
+        --build.include_ext go,sql --build.exclude_dir tmp --tmp_dir /tmp/air
+        --build.poll true --build.poll_interval 500
+
+services:
+  cell-loreal:
+    <<: *cell
+    environment: { CELL_BRAND: loreal, ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}" }
+    volumes:
+      - ./scc-backend:/src/scc-backend
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
+      - loreal-data:/data
+    networks: [loreal]
+
+  cell-esteelauder:
+    <<: *cell
+    environment: { CELL_BRAND: esteelauder, ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}" }
+    volumes:
+      - ./scc-backend:/src/scc-backend
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
+      - esteelauder-data:/data
+    networks: [esteelauder]
+
+  cell-avon:
+    <<: *cell
+    environment: { CELL_BRAND: avon, ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}" }
+    volumes:
+      - ./scc-backend:/src/scc-backend
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
+      - avon-data:/data
+    networks: [avon]
+
+  gateway:
+    <<: *go
+    command: >
+      air --build.cmd "go build -o /tmp/bin ./cmd/gateway" --build.bin /tmp/bin
+          --build.include_ext go --build.exclude_dir tmp --tmp_dir /tmp/air
+          --build.poll true --build.poll_interval 500
+    environment:
+      CELLS: loreal=http://cell-loreal:8080,esteelauder=http://cell-esteelauder:8080,avon=http://cell-avon:8080
+      SESSION_KEY: dev-only-not-a-secret # fixed so a gateway reload does not sign you out
+      STATIC_DIR: /nonexistent           # the client container serves the UI in dev
+    networks: [loreal, esteelauder, avon, edge]
+
+  client:
+    image: oven/bun:1.4
+    working_dir: /app
+    command: sh -c "bun install --frozen-lockfile && bun run dev"
+    environment:
+      API_TARGET: http://gateway:8080
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./scc-client:/app
+      - client-node-modules:/app/node_modules
+    ports:
+      - "5173:5173"
+    networks: [edge]
+    restart: unless-stopped
+
+networks:
+  loreal:
+  esteelauder:
+  avon:
+  edge:
+
+volumes:
+  loreal-data:
+  esteelauder-data:
+  avon-data:
+  gomod:
+  gocache:
+  client-node-modules:
