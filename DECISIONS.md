@@ -23,3 +23,9 @@ Kullanıcının kararı.
   - Hata izolasyonu: bir markada çıkan hata, yük ya da çökme diğer markaları etkilemez.
 - Sonuç: her markanın müşteri verisi kendi SQLite dosyasında ve kendi volume'unda durur. Hücreler birbirinin ağına erişemez. Uygulamada marka kimliği hücrenin konfigürasyonundan gelir, istekten asla.
 - Alternatif: tek veritabanı ve her tabloda `tenant_id` sütunu. Elendi; izolasyon her sorgunun doğruluğuna bağlı kalıyordu ve hata izolasyonu yoktu.
+
+## D04 · Kitle kuralı formatı: JSON DSL
+Kullanıcının kararı.
+- Karar: LLM kitle kuralını JSON DSL olarak üretir (structured output). Kural doğrulanır, sonra parametreli SQL'e derlenir. LLM ham sorgu yazmaz, müşteri verisi görmez; sadece şemayı görür.
+- Gerekçe: structured output JSON şemasını üretim anında garanti eder. GraphQL metnine böyle bir garanti yok, standart bir filtre dili de yok; onu yine biz tasarlardık.
+- Alternatif: GraphQL. Elendi.

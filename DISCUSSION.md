@@ -28,6 +28,8 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - 🟡 Bu prensiplerden hangileri şimdi kilitlenecek? Sen "kritik kararlar" dedin.
 
 ## Çalışma şekli
+- ✅ Strateji: SLC çıkar, en kısa sürede farklı case'ler ve max iterasyonla olgunlaştır. Max hız, fail fast, sağlam olması şart. "Done is better than perfect." (sen)
+- ✅ Ürün dili İngilizce. (sen) ❓ Dokümanlar (README, DECISIONS) da mı?
 - ✅ Önce isteri ve domaini anla, teknik sonra. (sen)
 - ✅ Adım adım ilerlenir, asla büyük plan yapılmaz. (sen)
 - ✅ Önce çekirdek; temel tamamlanmadan üstüne ekleme yok. Backlog orijinal isterlerden çıkar. (sen)
@@ -136,17 +138,15 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 ## Kitle / segment
 - ✅ LLM çıktısı asla ham sorgu olarak çalışmaz; şemaya bağlı ve doğrulanan bir kural olur.
 - 🟡/❌ MCP: "MCP'den uzaklaştım gibi". Kontrolü protokol değil şema ve doğrulama sağlar. (sen + öneri)
-- 🟡 **Kural formatı: JSON DSL mi, GraphQL mi?**
-  - Senin argümanların: GraphQL çalıştırılabilir, alanlar ve tipler sabit, DB'den bağımsız, validasyonda avantajlı.
-  - Benimkiler: structured output JSON şemasını üretim anında garanti eder, GraphQL metnine böyle bir garanti yok. GraphQL'in standart filtre dili yok, onu yine biz tasarlarız. GraphQL veri de seçer/döndürür.
-  - Ara yol: GraphQL ön yüz ile backend arasındaki API için düşünülebilir.
+- 🔒 Kural formatı: JSON DSL. → DECISIONS D04. (sen)
 - ✅ SSOT: segment sadece brief düzeltilerek değişir. Brief düzeltmeleri ürün sinyali, ileride ticket. (sen)
 - ✅ Brief'in karşılığı olmayan kısmı (ör. "VIP") Ayşe'ye geri bildirim olarak gösterilir: karşılığı olan, olmayan, varsayım. Senin "confidence / confounder" fikrin bu şekilde. LLM'in sayısal güven skoru kullanılmaz. "Tool'un çalışıp çalışmadığını gösteren en önemli yer." (sen + öneri)
 - ✅ v0'da Ayşe'ye netleştirme sorusu sorulmaz, sadece inputu hakkında geri bildirim verilir. (sen)
 - ✅ Çıktıda tarih aralığı açıkça (mutlak tarih olarak) yazar. (sen)
-- 🟡 "Son 30 gün"ün referans anı: oluşturma mı, gönderim mi? Sen bunun Ayşe'ye sorulabilecek bir netleştirme sorusu olduğunu söyledin. ❓ Saat dilimi Europe/Istanbul mu?
+- ✅ "Son 30 gün"ün referans anı: kuralın oluştuğu an. (sen)
+- ✅ Saat dilimi kullanıcının seçtiği dilimdir; Ayşe için GMT+3 (Europe/Istanbul). (sen)
 - ✅ Kitle sayısı toplam ve kanal bazında gösterilir. (sen)
-- 🟡 Tüm kullanıcılar çıkarsa: "emin olamadım, inputa sadık kalalım". ❓ Kitle 0 çıkarsa onay kapalı mı?
+- 🟡 Tüm kullanıcılar çıkarsa: "emin olamadım, inputa sadık kalalım". ✅ Kitle 0 çıkarsa 0 gösterilir, sorun değil. (sen)
 - ⏳ Öneri: Claude'a `count_audience` aracı verip kuralı test ettirmek, sonuca göre kendini düzeltmesi. Teknik turda.
 
 ## İçerik
@@ -205,6 +205,7 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - 🟡 L'Oréal + küçük seed. Brief ekranı (Vue) → Go → Claude → doğrulanmış kural + kitle sayısı + karşılığı var/yok geri bildirimi. Gönderim, kuyruk ve mesaj üretimi bu dilimde yok.
 
 ## v0 dışı (fikir havuzu)
+- ⏳ Başlangıç ekranında AI'ın ürettiği örnek brief önerileri (ChatGPT'deki gibi). DSL ve şema elde olduğu için markanın verisine uygun öneri üretilebilir. (sen)
 - Toplu gönderim öncesi kendi telefonuna test ya da önizleme gönderimi. (sen)
 - SMS/email şablonları, AI ile içerik veya şablon önerisi. (sen)
 - Ayşe'ye ton ve niyet netleştirme soruları; ne istediğini bilen ve bilmeyen kullanıcıyı farklı yönlendirmek. (sen)
