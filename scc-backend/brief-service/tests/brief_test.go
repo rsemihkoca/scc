@@ -7,16 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend-brief/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
 )
 
 func newStore(t *testing.T) *brief.Store {
 	t.Helper()
-	s, err := brief.NewStore(context.Background(), freshDB(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
+	return brief.NewStore(freshDB(t, "brief/init/01-schema.sql"))
 }
 
 func TestBriefText(t *testing.T) {

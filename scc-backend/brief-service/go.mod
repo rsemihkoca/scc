@@ -1,4 +1,4 @@
-module github.com/rsemihkoca/scc/scc-backend-brief
+module github.com/rsemihkoca/scc/scc-backend/brief-service
 
 go 1.27.4
 

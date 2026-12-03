@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,18 +14,28 @@ import (
 )
 
 // Tests run against a real PostgreSQL (`make test` starts it). Each test gets its own new
-// database, dropped at the end, so tests never see each other's data.
+// database, dropped at the end, built from the same init SQL the real databases use
+// (scc-db/<db>/init/01-schema.sql), so the schema has one source.
+
 var dbCounter atomic.Int64
 
-// freshDB creates an empty database with the brief, customer and consent schemas.
-func freshDB(t *testing.T) *pgxpool.Pool {
+// schemaDir is scc-db; `make test` mounts it at /scc-db.
+func schemaDir() string {
+	if d := os.Getenv("SCC_DB_DIR"); d != "" {
+		return d
+	}
+	return "../../../scc-db"
+}
+
+// freshDB creates an empty database and applies the given init files, e.g. "brief/init/01-schema.sql".
+func freshDB(t *testing.T, initFiles ...string) *pgxpool.Pool {
 	t.Helper()
 	admin := os.Getenv("TEST_DATABASE_URL")
 	if admin == "" {
 		t.Fatal("TEST_DATABASE_URL is not set: run the tests with `make test`")
 	}
 	ctx := context.Background()
-	name := fmt.Sprintf("brief_test_%d_%d", time.Now().UnixNano(), dbCounter.Add(1))
+	name := fmt.Sprintf("test_%d_%d", time.Now().UnixNano(), dbCounter.Add(1))
 
 	conn, err := pgx.Connect(ctx, admin)
 	if err != nil {
@@ -47,24 +57,25 @@ func freshDB(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(func() {
 		pool.Close()
-		c, err := pgx.Connect(ctx, admin)
-		if err == nil {
+		if c, err := pgx.Connect(ctx, admin); err == nil {
 			c.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
 			c.Close(ctx)
 		}
 	})
-	exec(t, pool, `CREATE SCHEMA brief; CREATE SCHEMA customer; CREATE SCHEMA consent;`)
+
+	for _, f := range initFiles {
+		sql, err := os.ReadFile(filepath.Join(schemaDir(), f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(t, pool, string(sql))
+	}
 	return pool
 }
 
 func exec(t *testing.T, db *pgxpool.Pool, sql string) {
 	t.Helper()
-	for _, stmt := range strings.Split(sql, ";") {
-		if strings.TrimSpace(stmt) == "" {
-			continue
-		}
-		if _, err := db.Exec(context.Background(), stmt); err != nil {
-			t.Fatalf("%v\n%s", err, stmt)
-		}
+	if _, err := db.Exec(context.Background(), sql); err != nil {
+		t.Fatalf("%v\n%s", err, sql)
 	}
 }

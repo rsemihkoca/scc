@@ -1,10 +1,10 @@
-// Types mirror the Go structs of services/brief. Keep them in step.
+// Types mirror the Go structs of scc-backend/brief-service. Keep them in step.
 
-export type Brand = { id: string; name: string; sector: string; currency: string }
+export type Tenant = { id: string; name: string; sector: string; currency: string }
 
 export type Overview = {
-  brand: Brand
-  customers: number
+  tenant: Tenant
+  contacts: number
   sms_granted: number
   email_granted: number
   events: { page_view: number; cart_add: number; purchase: number }
