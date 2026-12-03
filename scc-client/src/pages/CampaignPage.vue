@@ -1,0 +1,46 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { api, type Campaign } from '../api'
+
+const props = defineProps<{ id: number }>()
+const campaign = ref<Campaign | null>(null)
+const error = ref<string | null>(null)
+
+watch(
+  () => props.id,
+  async (id) => {
+    campaign.value = null
+    error.value = null
+    try {
+      campaign.value = await api.campaign(id)
+    } catch {
+      error.value = 'Kampanya bulunamadı'
+    }
+  },
+  { immediate: true },
+)
+
+const when = (iso: string) => new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })
+</script>
+
+<template>
+  <UDashboardPanel :id="`campaign-${id}`" class="min-h-0">
+    <template #header>
+      <UDashboardNavbar :title="`Kampanya #${id}`">
+        <template #leading><UDashboardSidebarCollapse /></template>
+      </UDashboardNavbar>
+    </template>
+    <template #body>
+      <UContainer class="max-w-3xl py-6 flex flex-col gap-4">
+        <UAlert v-if="error" color="error" variant="subtle" :title="error" />
+        <template v-if="campaign">
+          <UPageCard title="Brief" :description="`${campaign.created_by} · ${when(campaign.created_at)}`">
+            <p class="whitespace-pre-wrap text-highlighted">{{ campaign.brief }}</p>
+          </UPageCard>
+          <UPageCard title="Kitle" icon="i-lucide-users" description="Segment kuralı ve kitle sayısı bir sonraki adımda.">
+          </UPageCard>
+        </template>
+      </UContainer>
+    </template>
+  </UDashboardPanel>
+</template>

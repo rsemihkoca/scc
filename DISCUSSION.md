@@ -21,6 +21,10 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - ✅ **Güvenlik en kritik konu:** prompt injection ve markalar arası izolasyon. (sen)
 - ✅ **Domain-driven design:** kod domain sınırlarına (bounded context) göre bölünür; her context'in verisinin tek sahibi var. SSOT ve single responsibility ile birlikte. (sen)
 - ✅ Yol gösteren cümle: AI öneriyor, kod doğruluyor, insan karar veriyor. (öneri, itiraz yok)
+- ✅ **Case stratejisi: SLC (simple, lovable, complete) çıkar, sonra maksimum iterasyon.** Maksimum hız, fail fast, en kısa sürede farklı case'leri dene, ürünü iterasyonla olgunlaştır. Sağlamlık şart. (sen)
+- ✅ Frontend Vue (case şartı) + TypeScript + Bun. UI bileşenleri Nuxt UI (Vue + Vite'ta çalışır; login formu, kenar çubuklu panel, chat prompt hazır). (sen + öneri)
+- ✅ İlk hedef L'Oréal için sistemi uçtan uca ayağa kaldırmak; diğer hücreler çalışır ama üzerlerine iş yapılmaz. (sen)
+- ✅ v0 login: kullanıcı adı `ayse`, şifre `ayse.123`. (sen)
 - 🟡 Bu prensiplerden hangileri şimdi kilitlenecek? Sen "kritik kararlar" dedin.
 
 ## Çalışma şekli

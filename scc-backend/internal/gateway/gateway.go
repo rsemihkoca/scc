@@ -40,8 +40,12 @@ func ParseCells(s string) (map[string]*url.URL, error) {
 	return cells, nil
 }
 
+// UserHeader carries the signed-in user's id from the gateway to the cell (audit: who created/approved).
+// The gateway always overwrites it; cells are reachable only from the gateway.
+const UserHeader = "X-SCC-User"
+
 // New returns the gateway handler.
-func New(cells map[string]*url.URL, session identity.Session, staticDir string, log *slog.Logger) http.Handler {
+func New(cells map[string]*url.URL, sessions *identity.Sessions, staticDir string, log *slog.Logger) http.Handler {
 	proxies := map[string]*httputil.ReverseProxy{}
 	for brand, target := range cells {
 		p := httputil.NewSingleHostReverseProxy(target)
@@ -56,8 +60,31 @@ func New(cells map[string]*url.URL, session identity.Session, staticDir string, 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Username string `json:"username"`
+			Password string `json:"password"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request"})
+			return
+		}
+		u, ok := identity.Authenticate(strings.TrimSpace(body.Username), body.Password)
+		if !ok {
+			log.Info("login failed", "username", body.Username)
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Kullanıcı adı veya şifre hatalı"})
+			return
+		}
+		sessions.Start(w, r, u)
+		log.Info("login", "user", u.ID, "brand", u.Brand)
+		writeJSON(w, http.StatusOK, u)
+	})
+	mux.HandleFunc("POST /api/logout", func(w http.ResponseWriter, r *http.Request) {
+		sessions.End(w, r)
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
-		u, ok := session(r)
+		u, ok := sessions.User(r)
 		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not signed in"})
 			return
@@ -65,7 +92,7 @@ func New(cells map[string]*url.URL, session identity.Session, staticDir string, 
 		writeJSON(w, http.StatusOK, u)
 	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		u, ok := session(r)
+		u, ok := sessions.User(r)
 		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not signed in"})
 			return
@@ -76,6 +103,8 @@ func New(cells map[string]*url.URL, session identity.Session, staticDir string, 
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "brand service unavailable"})
 			return
 		}
+		r.Header.Set(UserHeader, u.ID)
+		r.Header.Del("Cookie") // the cell has no use for the session
 		p.ServeHTTP(w, r)
 	})
 	mux.Handle("/", spa(staticDir))

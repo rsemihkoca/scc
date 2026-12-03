@@ -1,19 +1,26 @@
-// Package identity owns users and which brand each user belongs to. It is the only source of that mapping (SSOT).
+// Package identity owns users, their credentials and which brand each user belongs to (SSOT for that mapping).
 package identity
 
-import "net/http"
+import "golang.org/x/crypto/bcrypt"
 
 // User is a marketer. A user belongs to exactly one brand and can only ever reach that brand's cell.
 type User struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Brand string `json:"brand"`
+
+	passwordHash string
 }
 
 // users is the v0 user list. Each brand will have its own users; for now only Ayşe exists.
+// Demo credentials (README): ayse / ayse.123. Only the bcrypt hash is stored.
 var users = map[string]User{
-	"ayse": {ID: "ayse", Name: "Ayşe", Brand: "loreal"},
+	"ayse": {ID: "ayse", Name: "Ayşe", Brand: "loreal",
+		passwordHash: "$2a$12$o64PmTKwJCRp8tiqlMbWh.cJT15V7rG5LjJsZ/stDHM4/4NJnYxTS"},
 }
+
+// dummyHash keeps the response time the same for unknown usernames.
+const dummyHash = "$2a$12$o64PmTKwJCRp8tiqlMbWh.cJT15V7rG5LjJsZ/stDHM4/4NJnYxTS"
 
 // Lookup returns the user with the given id.
 func Lookup(id string) (User, bool) {
@@ -21,10 +28,16 @@ func Lookup(id string) (User, bool) {
 	return u, ok
 }
 
-// Session resolves the signed-in user of a request.
-type Session func(*http.Request) (User, bool)
-
-// FixedSession is the v0 session: there is no login screen yet, every request is the given user.
-func FixedSession(userID string) Session {
-	return func(*http.Request) (User, bool) { return Lookup(userID) }
+// Authenticate checks a username and password.
+func Authenticate(username, password string) (User, bool) {
+	u, ok := users[username]
+	hash := dummyHash
+	if ok {
+		hash = u.passwordHash
+	}
+	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+	if !ok || err != nil {
+		return User{}, false
+	}
+	return u, true
 }

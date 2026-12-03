@@ -28,12 +28,12 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	// v0: no login screen yet; every request is this user.
-	session := identity.FixedSession(envOr("V0_USER", "ayse"))
+	// Without SESSION_KEY a random key is used: sessions end when the gateway restarts.
+	sessions := identity.NewSessions(os.Getenv("SESSION_KEY"), 12*time.Hour)
 
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),
-		Handler:           gateway.New(cells, session, envOr("STATIC_DIR", "/srv/www"), log),
+		Handler:           gateway.New(cells, sessions, envOr("STATIC_DIR", "/srv/www"), log),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
