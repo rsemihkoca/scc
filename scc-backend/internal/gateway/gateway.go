@@ -72,7 +72,7 @@ func New(cells map[string]*url.URL, sessions *identity.Sessions, staticDir strin
 		u, ok := identity.Authenticate(strings.TrimSpace(body.Username), body.Password)
 		if !ok {
 			log.Info("login failed", "username", body.Username)
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Kullanıcı adı veya şifre hatalı"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "wrong username or password"})
 			return
 		}
 		sessions.Start(w, r, u)

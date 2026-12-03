@@ -14,19 +14,19 @@ watch(
     try {
       campaign.value = await api.campaign(id)
     } catch {
-      error.value = 'Kampanya bulunamadı'
+      error.value = 'Campaign not found'
     }
   },
   { immediate: true },
 )
 
-const when = (iso: string) => new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })
+const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/Istanbul', timeZoneName: 'short' })
 </script>
 
 <template>
   <UDashboardPanel :id="`campaign-${id}`" class="min-h-0">
     <template #header>
-      <UDashboardNavbar :title="`Kampanya #${id}`">
+      <UDashboardNavbar :title="`Campaign #${id}`">
         <template #leading><UDashboardSidebarCollapse /></template>
       </UDashboardNavbar>
     </template>
@@ -37,7 +37,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('tr-TR', { timeZone: 
           <UPageCard title="Brief" :description="`${campaign.created_by} · ${when(campaign.created_at)}`">
             <p class="whitespace-pre-wrap text-highlighted">{{ campaign.brief }}</p>
           </UPageCard>
-          <UPageCard title="Kitle" icon="i-lucide-users" description="Segment kuralı ve kitle sayısı bir sonraki adımda.">
+          <UPageCard title="Audience" icon="i-lucide-users" description="Segment rule and audience size come in the next step.">
           </UPageCard>
         </template>
       </UContainer>
