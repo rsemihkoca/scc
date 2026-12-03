@@ -29,7 +29,7 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 
 ## Çalışma şekli
 - ✅ Strateji: SLC çıkar, en kısa sürede farklı case'ler ve max iterasyonla olgunlaştır. Max hız, fail fast, sağlam olması şart. "Done is better than perfect." (sen)
-- ✅ Ürün dili İngilizce. (sen) ❓ Dokümanlar (README, DECISIONS) da mı?
+- ✅ Ürün dili İngilizce (arayüz + API hata mesajları). (sen) ❓ Dokümanlar (README, DECISIONS) da mı?
 - ✅ Önce isteri ve domaini anla, teknik sonra. (sen)
 - ✅ Adım adım ilerlenir, asla büyük plan yapılmaz. (sen)
 - ✅ Önce çekirdek; temel tamamlanmadan üstüne ekleme yok. Backlog orijinal isterlerden çıkar. (sen)

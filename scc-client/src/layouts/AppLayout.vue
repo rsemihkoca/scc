@@ -14,7 +14,7 @@ onMounted(async () => {
 })
 
 const history = computed<NavigationMenuItem[]>(() => [
-  { label: 'Geçmiş kampanyalar', type: 'label' },
+  { label: 'Past campaigns', type: 'label' },
   ...campaigns.value.map((c) => ({
     label: c.brief.length > 48 ? c.brief.slice(0, 48) + '…' : c.brief,
     to: `/c/${c.id}`,
@@ -42,17 +42,17 @@ async function logout() {
 
       <template #default="{ collapsed }">
         <UNavigationMenu
-          :items="[{ label: 'Yeni kampanya', icon: 'i-lucide-circle-plus', to: '/' }]"
+          :items="[{ label: 'New campaign', icon: 'i-lucide-circle-plus', to: '/' }]"
           :collapsed="collapsed"
           orientation="vertical"
         />
         <UNavigationMenu v-if="!collapsed" :items="history" orientation="vertical" />
-        <p v-if="!collapsed && campaigns.length === 0" class="px-2.5 text-sm text-muted">Henüz kampanya yok.</p>
+        <p v-if="!collapsed && campaigns.length === 0" class="px-2.5 text-sm text-muted">No campaigns yet.</p>
       </template>
 
       <template #footer="{ collapsed }">
         <UButton
-          :label="collapsed ? undefined : `${me?.name} · Çıkış`"
+          :label="collapsed ? undefined : `${me?.name} · Sign out`"
           icon="i-lucide-log-out"
           color="neutral"
           variant="ghost"

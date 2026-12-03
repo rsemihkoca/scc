@@ -59,7 +59,7 @@ func Campaigns(mux *http.ServeMux, store *campaign.Store, log *slog.Logger) {
 		}
 		c, err := store.Create(r.Context(), body.Brief, user, time.Now())
 		if errors.Is(err, campaign.ErrInvalidBrief) {
-			WriteJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "Brief 1–2000 karakter olmalı"})
+			WriteJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "Brief must be 1–2000 characters"})
 			return
 		}
 		if err != nil {

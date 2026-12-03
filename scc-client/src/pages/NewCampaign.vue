@@ -11,9 +11,9 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 
 const examples = [
-  "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun.",
-  'Son 90 gündür alışveriş yapmayan cilt bakımı müşterilerini geri kazan.',
-  'Son 7 günde kayıt olan yeni üyelere hoş geldin mesajı.',
+  'Send a 30% discount reminder to users in Istanbul who added items to their cart in the last 30 days but did not purchase. Friendly but short.',
+  'Win back skincare customers who have not purchased in the last 90 days.',
+  'Welcome message for new members who signed up in the last 7 days.',
 ]
 
 async function submit() {
@@ -31,23 +31,23 @@ async function submit() {
   }
 }
 
-const fmt = (n: number) => n.toLocaleString('tr-TR')
+const fmt = (n: number) => n.toLocaleString('en-US')
 </script>
 
 <template>
   <UDashboardPanel id="new" class="min-h-0" :ui="{ body: 'p-0 sm:p-0' }">
     <template #header>
-      <UDashboardNavbar title="Yeni kampanya">
+      <UDashboardNavbar title="New campaign">
         <template #leading><UDashboardSidebarCollapse /></template>
       </UDashboardNavbar>
     </template>
     <template #body>
       <UContainer class="flex-1 flex flex-col justify-center gap-6 py-8 max-w-3xl">
         <div>
-          <h1 class="text-2xl sm:text-3xl text-highlighted font-bold">Merhaba {{ me?.name }}, ne göndermek istiyorsun?</h1>
+          <h1 class="text-2xl sm:text-3xl text-highlighted font-bold">Hi {{ me?.name }}, what would you like to send?</h1>
           <p v-if="overview" class="mt-2 text-sm text-muted">
-            {{ overview.brand.name }} · {{ fmt(overview.customers) }} müşteri ·
-            SMS izni {{ fmt(overview.sms_granted) }} · email izni {{ fmt(overview.email_granted) }}
+            {{ overview.brand.name }} · {{ fmt(overview.customers) }} customers ·
+            SMS opt-in {{ fmt(overview.sms_granted) }} · email opt-in {{ fmt(overview.email_granted) }}
           </p>
         </div>
 
@@ -55,7 +55,7 @@ const fmt = (n: number) => n.toLocaleString('tr-TR')
           v-model="brief"
           :status="loading ? 'submitted' : 'ready'"
           :maxlength="2000"
-          placeholder="Kimlere, ne göndermek istediğini yaz…"
+          placeholder="Describe who you want to reach and what to send…"
           variant="subtle"
           @submit="submit"
         >
