@@ -1,0 +1,30 @@
+version: 1
+# Same shape as h28-infra/coolify-sops: every application owns one plaintext config.env and one
+# SOPS-encrypted secrets.env. ONE environment only.
+# Coolify project: insider-scc (om4pfbgpsctsap6mv6utd4oa), environment production (fttxmnkdexwjd9sykpsm3vml),
+# deployed on the Coolify host itself = elitebook (server "localhost").
+# `coolify_profile: elitebook` = local coolify CLI context for https://coolify.rsemihkoca.com.
+environments:
+  production:
+    coolify_profile: elitebook
+    applications:
+      # One cell per brand (DECISIONS D03 in rsemihkoca/scc): same image, separate resource, volume, network.
+      # Only L'Oréal runs for now; another brand = one more scc-<brand> entry + cells/<brand>.env.
+      # All cells read the same scc/ sources (one Anthropic key today; per-brand keys in real life).
+      scc-loreal:
+        uuid: tguhzsavtggpjfnfllsnkjea
+        ownership: exact
+        sources:
+          - path: production/scc/config.env
+          - path: production/scc/secrets.env
+          - path: production/cells/loreal.env
+        platform_owned_keys: [NODE_ENV, PORT]
+        platform_owned_prefixes: [SERVICE_FQDN_, SERVICE_URL_]
+      # Single entry point. Joins each cell's <uuid>_cell network.
+      scc-gateway:
+        uuid: 4fenurulpds4s5q5ldq6zedn
+        ownership: exact
+        sources:
+          - path: production/gateway/config.env
+        platform_owned_keys: [NODE_ENV, PORT]
+        platform_owned_prefixes: [SERVICE_FQDN_, SERVICE_URL_]

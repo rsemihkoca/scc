@@ -1,53 +1,81 @@
-# The whole system on this machine: `docker compose up` (or `make dev` to add the LLM key via sops).
-# Hot reload: saving a .go/.sql file rebuilds the service in seconds; the web page updates instantly.
+# The whole system on this machine: `docker compose up` (or `make dev`).
 # Only the web UI is published: http://localhost:5173
 #
-#   web (Vite) --/api--> campaign-loreal
+#   client --/api--> brief --(role brief: read customer/consent, own brief)--> db (PostgreSQL)
+#   seed runs once after db is up: it fills the customer and consent schemas from
+#   scc-seed/loreal/brand.json, and does nothing if the data is already there.
 #
-# One campaign service per brand, each with its own data volume and network (DECISIONS D03).
-# Only L'Oréal runs today.
+# Hot reload: saving a .go file rebuilds brief in seconds; the web page updates instantly.
+# Database credentials below are local development values: the database is never published.
 
 services:
-  campaign-loreal:
-    build: ./services/campaign
-    working_dir: /src
-    command: >
-      air --build.cmd "go build -o /tmp/bin ./services/campaign" --build.bin /tmp/bin
-          --build.include_ext go,sql --build.include_dir services --tmp_dir /tmp/air
-          --build.poll true --build.poll_interval 500
+  db:
+    image: postgres:18-alpine
     environment:
-      BRAND: loreal
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      POSTGRES_DB: scc
+      POSTGRES_USER: scc
+      POSTGRES_PASSWORD: scc-local-dev
     volumes:
-      - ./go.mod:/src/go.mod:ro
-      - ./go.sum:/src/go.sum:ro
-      - ./services:/src/services:ro
-      - loreal-data:/data
-      - gomod:/go/pkg/mod
-      - gocache:/root/.cache/go-build
-    networks: [loreal]
+      - db-data:/var/lib/postgresql
+      - ./scc-infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "scc", "-d", "scc"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [data]
     restart: unless-stopped
 
-  web:
-    image: oven/bun:1.4
-    working_dir: /app
-    command: sh -c "bun install --frozen-lockfile && bun run dev"
+  seed:
+    build: ./scc-seed
     environment:
-      API_TARGET: http://campaign-loreal:8080
+      BRAND_FILE: /brand/brand.json
+      DATABASE_URL: postgres://scc:scc-local-dev@db:5432/scc?sslmode=disable
+    volumes:
+      - ./scc-seed:/src:ro
+      - ./scc-seed/loreal:/brand:ro
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+    restart: "no"
+
+  brief:
+    build: ./scc-backend-brief
+    environment:
+      DATABASE_URL: postgres://brief:brief-local-dev@db:5432/scc?sslmode=disable
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ./scc-backend-brief:/src
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    networks: [data, edge]
+    restart: unless-stopped
+
+  client:
+    build: ./scc-client
+    environment:
+      API_TARGET: http://brief:8080
       CHOKIDAR_USEPOLLING: "true"
     volumes:
-      - ./web:/app
-      - web-node-modules:/app/node_modules
+      - ./scc-client:/app
+      - client-node-modules:/app/node_modules
     ports:
       - "5173:5173"
-    networks: [loreal]
+    networks: [edge]
     restart: unless-stopped
 
 networks:
-  loreal:
+  data:  # db, seed, brief
+  edge:  # brief, client
 
 volumes:
-  loreal-data:
+  db-data:
   gomod:
   gocache:
-  web-node-modules:
+  client-node-modules:

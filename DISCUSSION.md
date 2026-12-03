@@ -125,7 +125,7 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - 🟡 Boyutlar pazar büyüklüğüne göre: L'Oréal 10.000, Estée Lauder 5.000, Avon 2.500. ("sırayla 2.5k 5k 10k, büyüklüklerine göre" → büyüklük sırası olarak yorumladım; ters ise söyle.)
 - ✅ Müşteri alanları case'in listelediklerinin hepsini kapsar, case'in altına düşülmez: ad, email, telefon, şehir, alışveriş geçmişi (event), kanal izinleri; ek olarak doğum tarihi, cinsiyet, kayıt tarihi, ülke. (sen)
 - ✅ Veri dağılımı ve test senaryoları ayrı bir agent'a tasarlatılır: her markanın kitlesi gerçekçi, farklı segmentler kurulabilir, uç durumlar ve düşmanca isimler var. Tasarım `scc-backend/internal/seed/README.md`'de. (sen)
-- ✅ Veri bir kez üretilir ve hep o kullanılır: ilk açılışta DB boşsa seed çalışır, SQLite dosyası volume'da kalır; sonraki açılışlarda aynı veri. Üretim sabit tohumla deterministik. (sen)
+- ✅ Veri bir kez üretilir ve hep o kullanılır: ilk açılışta DB boşsa seed (init container) çalışır, veri Postgres volume'unda kalır; sonraki açılışlarda aynı veri. Üretim sabit tohumla deterministik. (sen)
 - ✅ Event zamanları seed anındaki "şimdi"ye göre. (sen)
 - ✅ İzin oranları ~SMS %70, email ~%80; izinler ayrı `consents` tablosunda. (sen)
 - ✅ Seed backend açılışında çalışır: migration + seed, idempotent. `docker compose up` tek başına kurar. (sen)
@@ -195,7 +195,7 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 ## Teknik (sonraya)
 - 🔒 Backend Go.
 - 🔒 Frontend Vue (case şartı) + TypeScript + Bun.
-- ✅ **Veritabanı SQLite.** Parametreli SQL'i çalıştırır, Postgres bu ölçek için fazla. Sürücü `modernc.org/sqlite` (saf Go). (sen)
+- 🔒 ~~Veritabanı SQLite~~ → **PostgreSQL server**, ayrı container (D06). (sen, 3 Aralık)
 - ❌ PocketBase: SQLite kararıyla gerek kalmadı.
 - ⏳ Kafka gerekli mi? Ön görüş: bu ölçek için fazla. (sen)
 - ⏳ Restate / durable execution. (sen)

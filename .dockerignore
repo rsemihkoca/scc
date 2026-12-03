@@ -1,5 +1,3 @@
 .git
-**/node_modules
-**/dist
-scc-docs
-archive
+node_modules
+dist
