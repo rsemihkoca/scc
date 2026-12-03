@@ -97,7 +97,8 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
   - ✅ Coolify'da aynı proje (`insider-scc/production`) içinde ayrı resource'lar: `scc-loreal`, `scc-esteelauder`, `scc-avon` (aynı `docker-compose.cell.yml`, sadece `CELL_BRAND` farklı) ve `scc-gateway` (`docker-compose.gateway.yml`). Her hücrenin kendi ağı (`<uuid>_cell`), volume'u ve deploy'u var; gateway hücre ağlarına katılır, hücreler birbirine katılmaz. Eski tek `scc` resource'u silindi. (sen)
   - ✅ Kökteki `docker-compose.yml` yerel kurulum içindir (case şartı), hepsini tek komutla kaldırır.
   - ✅ **Gateway** küçük bir Go servisi: arayüzü sunar, oturumdan kullanıcıyı ve markasını bulur (Kimlik context'i, `internal/identity`), `/api`'yi o markanın hücresine iletir. Tek arayüz, tek login; marka adreste değil oturumda. `/avon` gibi adresler elendi (SSOT, güvenlik). (sen)
-  - ⏳ Login ekranı ayrı adımda. v0'da oturum sabit: Ayşe → L'Oréal.
+  - ✅ Login (3 Aralık): `ayse` / `ayse.123`. Şifre bcrypt hash olarak kodda; oturum HMAC imzalı, HttpOnly cookie. `SESSION_KEY` yoksa gateway her açılışta rastgele anahtar üretir (restart'ta oturum düşer). Gateway hücreye sadece kullanıcı id'sini iletir (`X-SCC-User`), cookie'yi iletmez.
+  - ✅ Ekran: solda geçmiş kampanyalar, ortada brief girişi (Nuxt UI dashboard + chat prompt). Brief hücrenin `campaigns.db`'sine kaydedilir; kampanya sayfasında brief görünür, kitle bir sonraki adımda.
   - ✅ Hücre içinde ayrı dosyalar: `customers.db` (veri platformu; kampanya kodu salt okunur açar), `consents.db` (sadece izin servisi yazar). Kampanya verisi ileride `campaigns.db`.
   - ✅ Provider hesabı marka başına ayrı, rate limit de: her marka kanal başına kendi 100/sn'si. (sen)
   - ✅ Tek Anthropic key. Not: gerçek hayatta marka başına ayrı key olurdu (ayrı iptal, ayrı maliyet takibi). (sen)
@@ -130,7 +131,7 @@ Tartışma notları. Kilitlenen madde `DECISIONS.md`'ye taşınır ve burada �
 - ✅ Event'ler her markaya özel olabilir (banka ≠ kozmetik). Tasarım bana bırakıldı. (sen)
 - ✅ Başlangıçta basit tutulur. Event tipleri: `page_view`, `cart_add`, `purchase` + profil alanları (şehir, yaş, cinsiyet, kayıt tarihi, kanal izinleri). (sen: "basit yapalım")
 - ❓ Seed'e "veriler kurgusaldır" notu eklensin mi? (gerçek marka adı, sahte müşteri verisi)
-- ❓ Giriş ekranı veya auth olacak mı, yoksa v0'da Ayşe sabit mi?
+- ✅ Giriş ekranı var: kullanıcı adı + şifre, her kullanıcı tek markaya bağlı. (sen)
 
 ## Kitle / segment
 - ✅ LLM çıktısı asla ham sorgu olarak çalışmaz; şemaya bağlı ve doğrulanan bir kural olur.
