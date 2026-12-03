@@ -65,3 +65,19 @@ Kullanıcının kararı.
 ## D09 · Tek ortam, tek repo
 Kullanıcının kararı.
 - Karar: Tek ortam bu Mac (docker compose, hot reload). Coolify ve uzak ortamlar kullanılmıyor. Tek repo `rsemihkoca/scc`; altyapı (`scc-infra`) da bu repoda.
+
+## D10 · Hazır, güvenilir açık kaynak bileşen > kendi yazdığımız
+Kullanıcının kararı. Mimari ilke.
+- Karar: Bir iş için güvenilir, bakımı süren bir açık kaynak bileşen varsa onu kullanırız; kendimiz yazmayız. Kendi kodumuz sadece bize özgü iş kuralı (domain) içindir.
+- Gerekçe: Hız (yazılmış ve test edilmiş), güvenlik (başkalarının bulduğu açıklar kapanmış), sağlamlık (gerçek kullanımda sınanmış).
+- Uygulama: Her bileşen seçiminde güvenilirlik (bakım, sürüm, kullanım), sorumluluğa uyum ve tek kaynak kuralımızla (şema `scc-db`'de) uyum kontrol edilir.
+
+## D11 · Brief servisinin kütüphaneleri
+Kullanıcının kararı (araştırma: 4 Aralık).
+- HTTP + API sözleşmesi: Huma v2 (tipli handler'lar, istek doğrulama, OpenAPI). Canlı durum ve LLM akışı: Huma SSE.
+- Config: caarlos0/env (tek tipli Config struct). Log: slog. Metrics: Prometheus client_golang. Health: /healthz, /readyz.
+- Rate limit: golang.org/x/time/rate.
+- Test: testify/require; LLM için elle yazılmış sahte adapter.
+- Client tipleri: openapi-typescript + openapi-fetch (OpenAPI'den üretilir).
+- Mimari: DDD + hexagonal (domain / app / adapters), main.go'da elle bağlama; DI container yok.
+- Açık: DB erişimi (Jet adayı, DSL araştırmasıyla birlikte karar), kuyruk (River / ayrı kuyruk / Restate tartışılıyor).
