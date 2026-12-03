@@ -1,23 +1,21 @@
-# Dev loop. The Anthropic key is decrypted by sops on the owner's Mac (age key in ~/.config/sops/age)
+# The Anthropic key is decrypted by sops on the owner's Mac (age key in ~/.config/sops/age)
 # straight into docker compose's environment: it is never written to a file.
-INFRA ?= ../scc-infra
-SECRETS := $(INFRA)/coolify-sops/production/scc/secrets.env
-DEV := docker compose
+SECRETS := ../scc-infra/coolify-sops/production/scc/secrets.env
 
 .PHONY: dev dev-nokey down logs test
 
 dev: ## start everything with hot reload; UI at http://localhost:5173
-	sops exec-env $(SECRETS) '$(DEV) up -d --build'
+	sops exec-env $(SECRETS) 'docker compose up -d --build'
 
 dev-nokey: ## same, without the LLM key
-	$(DEV) up -d --build
+	docker compose up -d --build
 
 down:
-	$(DEV) down
+	docker compose down
 
 logs:
-	$(DEV) logs -f --tail 50
+	docker compose logs -f --tail 50
 
 test:
-	cd scc-backend && go test ./...
-	cd scc-client && bun run build
+	go test ./tests/...
+	cd web && bun run build
