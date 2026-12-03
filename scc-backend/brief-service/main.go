@@ -1,4 +1,5 @@
 // The brief service: the marketer's briefs and, later, sending them to the AI.
+// It owns the brief database and reads the CRM database (read-only role).
 // This file only reads config and wires the parts together.
 package main
 
@@ -14,9 +15,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/rsemihkoca/scc/scc-backend-brief/api"
-	"github.com/rsemihkoca/scc/scc-backend-brief/branddata"
-	"github.com/rsemihkoca/scc/scc-backend-brief/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/api"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
 )
 
 func main() {
@@ -31,24 +32,30 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	databaseURL := os.Getenv("DATABASE_URL") // as the "brief" role
-	if databaseURL == "" {
-		return errors.New("DATABASE_URL is required")
+	briefURL := os.Getenv("BRIEF_DATABASE_URL") // owner of the brief database
+	crmURL := os.Getenv("CRM_DATABASE_URL")     // read-only role on the CRM database
+	if briefURL == "" || crmURL == "" {
+		return errors.New("BRIEF_DATABASE_URL and CRM_DATABASE_URL are required")
 	}
 	port := envOr("PORT", "8080")
 
-	db, err := pgxpool.New(ctx, databaseURL)
+	briefDB, err := pgxpool.New(ctx, briefURL)
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer briefDB.Close()
 
-	briefs, err := brief.NewStore(ctx, db)
+	crmDB, err := pgxpool.New(ctx, crmURL)
 	if err != nil {
 		return err
 	}
+	defer crmDB.Close()
 
-	handler := api.NewHandler(api.Deps{Briefs: briefs, BrandData: branddata.NewReader(db), Log: log})
+	handler := api.NewHandler(api.Deps{
+		Briefs: brief.NewStore(briefDB),
+		CRM:    crm.NewReader(crmDB),
+		Log:    log,
+	})
 	srv := &http.Server{Addr: ":" + port, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	go func() {

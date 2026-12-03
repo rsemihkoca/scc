@@ -53,7 +53,7 @@ function onCreated(b: Brief): void {
         <template #header="{ collapsed }">
           <div v-if="!collapsed" class="flex flex-col">
             <span class="font-semibold text-highlighted">Smart Campaign Composer</span>
-            <span class="text-xs text-muted">{{ overview?.brand.name ?? '…' }}</span>
+            <span class="text-xs text-muted">{{ overview?.tenant.name ?? '…' }}</span>
           </div>
           <UDashboardSidebarCollapse class="ms-auto" />
         </template>

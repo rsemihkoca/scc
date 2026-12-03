@@ -31,7 +31,7 @@ const fmt = (n: number): string => n.toLocaleString('en-US')
     <div>
       <h1 class="text-2xl font-bold text-highlighted">What would you like to send?</h1>
       <p v-if="overview" class="text-sm text-muted mt-1">
-        {{ overview.brand.name }} · {{ fmt(overview.customers) }} customers ·
+        {{ overview.tenant.name }} · {{ fmt(overview.contacts) }} contacts ·
         SMS opt-in {{ fmt(overview.sms_granted) }} · email opt-in {{ fmt(overview.email_granted) }}
       </p>
     </div>

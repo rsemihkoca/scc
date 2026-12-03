@@ -6,10 +6,10 @@ import (
 	"os"
 )
 
-// The brand's profile comes from brands/<brand>/brand.json: data only, no code.
-// Every number there is a modelling choice (who the brand's customers are, how they behave).
+// The tenant's profile comes from <tenant>/tenant.json: data only, no code.
+// Every number there is a modelling choice (who the tenant's contacts are, how they behave).
 
-// Event categories, shared by all brands.
+// Event categories, shared by all tenants.
 const (
 	catSkin      = "skin_care"
 	catMakeup    = "makeup"
@@ -66,7 +66,7 @@ type product struct {
 	price int64 // minor units (kuruş)
 }
 
-// profile is a brand, ready for the generator.
+// profile is a tenant, ready for the generator.
 type profile struct {
 	id, name, sector, currency string
 	customers                  int
@@ -94,8 +94,8 @@ type profile struct {
 	hostileNames [][2]string // names that test escaping and prompt-injection defences downstream
 }
 
-// brandFile is brand.json.
-type brandFile struct {
+// tenantFile is tenant.json.
+type tenantFile struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Sector    string `json:"sector"`
@@ -133,7 +133,7 @@ type brandFile struct {
 	HostileNames [][2]string `json:"hostile_names"`
 }
 
-// loadProfile reads brand.json. Unknown fields are an error, so a typo cannot silently become a default.
+// loadProfile reads tenant.json. Unknown fields are an error, so a typo cannot silently become a default.
 func loadProfile(path string) (*profile, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -142,7 +142,7 @@ func loadProfile(path string) (*profile, error) {
 	defer f.Close()
 	dec := json.NewDecoder(f)
 	dec.DisallowUnknownFields()
-	var b brandFile
+	var b tenantFile
 	if err := dec.Decode(&b); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

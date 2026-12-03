@@ -1,7 +1,6 @@
 package tests
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -13,37 +12,34 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/rsemihkoca/scc/scc-backend-brief/api"
-	"github.com/rsemihkoca/scc/scc-backend-brief/branddata"
-	"github.com/rsemihkoca/scc/scc-backend-brief/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/api"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
 )
 
-// tinyBrand fills the customer and consent schemas: 3 customers; sms granted by 2, email by 1; 4 events.
-func tinyBrand(t *testing.T, db *pgxpool.Pool) {
+// tinyCRM is a CRM with the real schema: 3 contacts; sms granted by 2, email by 1; 4 events.
+func tinyCRM(t *testing.T) *pgxpool.Pool {
+	db := freshDB(t, "crm/init/01-schema.sql")
 	exec(t, db, `
-		CREATE TABLE customer.brand (id text, name text, sector text, currency text);
-		INSERT INTO customer.brand VALUES ('loreal', 'L''Oréal', 'cosmetics', 'TRY');
-		CREATE TABLE customer.customers (id bigint PRIMARY KEY);
-		INSERT INTO customer.customers VALUES (1), (2), (3);
-		CREATE TABLE customer.events (customer_id bigint, type text);
-		INSERT INTO customer.events VALUES (1, 'page_view'), (1, 'page_view'), (2, 'cart_add'), (2, 'purchase');
-		CREATE TABLE consent.consents (customer_id bigint, channel text, status text);
-		INSERT INTO consent.consents VALUES (1, 'sms', 'granted'), (2, 'sms', 'granted'), (3, 'sms', 'denied'),
-		                                    (1, 'email', 'granted'), (2, 'email', 'denied'), (3, 'email', 'denied')`)
+		INSERT INTO crm.tenant VALUES ('loreal', 'L''Oréal', 'cosmetics', 'TRY');
+		INSERT INTO crm.contacts (id, first_name, last_name, email, phone, language, country, city, address, birth_date, gender, signup_at)
+		SELECT n, 'F', 'L', n || '@example.test', '+90500000000' || n, 'tr', 'TR', 'İstanbul', 'x', '1990-01-01', 'female', now()
+		FROM generate_series(1, 3) n;
+		INSERT INTO crm.events (contact_id, type, occurred_at, category, amount_minor) VALUES
+		  (1, 'page_view', now(), NULL, NULL), (1, 'page_view', now(), NULL, NULL),
+		  (2, 'cart_add', now(), 'makeup', 100), (2, 'purchase', now(), 'makeup', 100);
+		INSERT INTO crm.consents VALUES
+		  (1, 'sms', 'granted', now()), (2, 'sms', 'granted', now()), (3, 'sms', 'denied', now()),
+		  (1, 'email', 'granted', now()), (2, 'email', 'denied', now()), (3, 'email', 'denied', now())`)
+	return db
 }
 
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	db := freshDB(t)
-	tinyBrand(t, db)
-	briefs, err := brief.NewStore(context.Background(), db)
-	if err != nil {
-		t.Fatal(err)
-	}
 	h := api.NewHandler(api.Deps{
-		Briefs:    briefs,
-		BrandData: branddata.NewReader(db),
-		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Briefs: newStore(t),
+		CRM:    crm.NewReader(tinyCRM(t)),
+		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -67,14 +63,14 @@ func call(t *testing.T, srv *httptest.Server, method, path, body string, out any
 }
 
 func TestOverviewCountsOnlyGrantedConsents(t *testing.T) {
-	var o branddata.Overview
+	var o crm.Overview
 	if code := call(t, newServer(t), "GET", "/api/overview", "", &o); code != 200 {
 		t.Fatalf("status %d", code)
 	}
-	want := branddata.Overview{
-		Brand:     branddata.Brand{ID: "loreal", Name: "L'Oréal", Sector: "cosmetics", Currency: "TRY"},
-		Customers: 3, SMSGranted: 2, EmailGranted: 1,
-		Events: branddata.Events{PageView: 2, CartAdd: 1, Purchase: 1},
+	want := crm.Overview{
+		Tenant:   crm.Tenant{ID: "loreal", Name: "L'Oréal", Sector: "cosmetics", Currency: "TRY"},
+		Contacts: 3, SMSGranted: 2, EmailGranted: 1,
+		Events: crm.Events{PageView: 2, CartAdd: 1, Purchase: 1},
 	}
 	if o != want {
 		t.Fatalf("got %+v\nwant %+v", o, want)

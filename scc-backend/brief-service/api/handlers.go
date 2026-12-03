@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend-brief/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
 )
 
 func health(w http.ResponseWriter, _ *http.Request) {
@@ -16,7 +16,7 @@ func health(w http.ResponseWriter, _ *http.Request) {
 
 func overview(d Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		o, err := d.BrandData.Overview(r.Context())
+		o, err := d.CRM.Overview(r.Context())
 		if err != nil {
 			d.Log.Error("overview", "err", err)
 			writeError(w, http.StatusInternalServerError, "internal error")
