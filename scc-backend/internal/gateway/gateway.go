@@ -44,6 +44,9 @@ func ParseCells(s string) (map[string]*url.URL, error) {
 // The gateway always overwrites it; cells are reachable only from the gateway.
 const UserHeader = "X-SCC-User"
 
+// TimeZoneHeader carries the signed-in user's time zone to the cell. Also always overwritten.
+const TimeZoneHeader = "X-SCC-TZ"
+
 // New returns the gateway handler.
 func New(cells map[string]*url.URL, sessions *identity.Sessions, staticDir string, log *slog.Logger) http.Handler {
 	proxies := map[string]*httputil.ReverseProxy{}
@@ -104,6 +107,7 @@ func New(cells map[string]*url.URL, sessions *identity.Sessions, staticDir strin
 			return
 		}
 		r.Header.Set(UserHeader, u.ID)
+		r.Header.Set(TimeZoneHeader, u.TimeZone)
 		r.Header.Del("Cookie") // the cell has no use for the session
 		p.ServeHTTP(w, r)
 	})

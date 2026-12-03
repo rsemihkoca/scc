@@ -20,7 +20,7 @@ func TestCampaignsCreateAndList(t *testing.T) {
 	}
 	defer store.Close()
 	mux := http.NewServeMux()
-	Campaigns(mux, store, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	Campaigns(mux, store, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	post := func(body, user string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/api/campaigns", strings.NewReader(body))
