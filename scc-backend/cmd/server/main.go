@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rsemihkoca/scc/scc-backend/internal/api"
+	"github.com/rsemihkoca/scc/scc-backend/internal/campaign"
 	"github.com/rsemihkoca/scc/scc-backend/internal/consent"
 	"github.com/rsemihkoca/scc/scc-backend/internal/customerdata"
 	"github.com/rsemihkoca/scc/scc-backend/internal/seed"
@@ -66,9 +67,16 @@ func run(logger *slog.Logger) error {
 	}
 	defer customers.Close()
 
+	campaigns, err := campaign.Open(ctx, filepath.Join(dataDir, campaign.FileName))
+	if err != nil {
+		return err
+	}
+	defer campaigns.Close()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", health)
 	mux.HandleFunc("GET /api/overview", api.OverviewHandler(customers, consents, logger))
+	api.Campaigns(mux, campaigns, logger)
 
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
