@@ -129,23 +129,23 @@ func TestBadRequestsAreRejected(t *testing.T) {
 		{"too long brief", "POST", "/api/briefs", `{"text":"` + strings.Repeat("a", 2001) + `"}`, 422},
 		{"not JSON", "POST", "/api/briefs", `text=hi`, 400},
 		{"unknown id", "GET", "/api/briefs/999", "", 404},
-		{"non-numeric id", "GET", "/api/briefs/abc", "", 404},
+		{"non-numeric id", "GET", "/api/briefs/abc", "", 422},
 		{"wrong method", "DELETE", "/api/briefs/1", "", 405},
 		{"answers for an unknown brief", "POST", "/api/briefs/999/answers", `{"plan_id":1,"answers":[{"question":0,"choice":{"kind":"option","index":0}}]}`, 404},
-		{"answer with an unknown choice kind", "POST", "/api/briefs/1/answers", `{"plan_id":1,"answers":[{"question":0,"choice":{"kind":"maybe"}}]}`, 400},
+		{"answer with an unknown choice kind", "POST", "/api/briefs/1/answers", `{"plan_id":1,"answers":[{"question":0,"choice":{"kind":"maybe"}}]}`, 422},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			var body map[string]string
-			var out any = &body
+			var problem map[string]any // RFC 9457 problem details
+			var out any = &problem
 			if c.want == 405 { // the router answers this one in plain text
 				out = nil
 			}
 			if code := call(t, srv, c.method, c.path, c.body, out); code != c.want {
 				t.Fatalf("status %d, want %d", code, c.want)
 			}
-			if out != nil && body["error"] == "" {
-				t.Fatalf("no error message: %v", body)
+			if out != nil && problem["detail"] == "" {
+				t.Fatalf("no error detail: %v", problem)
 			}
 		})
 	}

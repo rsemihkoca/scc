@@ -209,7 +209,8 @@ func TestClarifyThenAnswerMakesANewVersion(t *testing.T) {
 	require.Equal(t, brief.AudienceReady, v.Brief.Status)
 	require.Len(t, ai.ReadCalls, 2)
 	require.False(t, ai.ReadCalls[1].FinalRound, "round 2 may still ask")
-	require.Len(t, ai.RuleCalls, 3, "one rule per option, then one for the answered brief")
+	require.Len(t, ai.RuleCalls, 2, "one rule per option; the chosen option's rule is reused, not written again")
+	require.Equal(t, r.Questions[0].Options[0].Counts.Total, ready.Audience.Counts.Total, "the marketer gets the audience the option showed")
 	for _, c := range ai.RuleCalls[:2] {
 		require.Contains(t, c.Brief, "(Clarified: VIP müşteri derken kimi kastediyorsunuz? → VIP = ", "an option's rule is written from the brief as it would read")
 	}

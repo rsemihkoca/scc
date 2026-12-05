@@ -30,6 +30,8 @@ onMounted(async () => {
 let request = 0
 watch(openId, async (id) => {
   if (id === 0) return
+  refreshList()
+  if (current.value.kind === 'ready' && current.value.value.brief.id === id) return // already shown
   const mine = ++request
   current.value = { kind: 'loading' }
   try {
@@ -39,6 +41,16 @@ watch(openId, async (id) => {
     if (mine === request) current.value = { kind: 'failed', error: errorText(e) }
   }
 }, { immediate: true })
+
+// The sidebar list, refreshed when the open brief changes (a brief created while the user
+// navigated away still appears).
+async function refreshList(): Promise<void> {
+  try {
+    briefs.value = await api.briefs()
+  } catch {
+    // the list is a convenience; the open brief shows its own errors
+  }
+}
 
 // A brief was created or changed: show it, keep the sidebar in step.
 function show(v: View): void {

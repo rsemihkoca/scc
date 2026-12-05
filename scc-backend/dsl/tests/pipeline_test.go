@@ -48,7 +48,7 @@ func TestRejectedRules(t *testing.T) {
 		{"identifier injection in field", cond(`{"kind":"attribute","field":"city; DROP TABLE crm.contacts","op":"in","values":["x"]}`), issue.StageSchema, issue.BadEnum},
 		{"unknown operator", cond(`{"kind":"attribute","field":"city","op":"like","values":["%"]}`), issue.StageSchema, issue.BadEnum},
 		{"unknown event", cond(`{"kind":"event","event":"refund","category":"any","window":` + last30 + `,"times":` + once + `}`), issue.StageSchema, issue.BadEnum},
-		{"null category", cond(`{"kind":"event","event":"purchase","category":null,"window":` + last30 + `,"times":` + once + `}`), issue.StageSchema, issue.BadEnum},
+		{"null category", cond(`{"kind":"event","event":"purchase","category":null,"window":` + last30 + `,"times":` + once + `}`), issue.StageSchema, issue.BadCondition},
 		{"unknown category", cond(`{"kind":"event","event":"purchase","category":"shoes","window":` + last30 + `,"times":` + once + `}`), issue.StageSchema, issue.BadEnum},
 		{"unknown period", event(`{"kind":"calendar","period":"ramadan"}`, once), issue.StageSchema, issue.BadEnum},
 		{"unknown gender", cond(`{"kind":"attribute","field":"gender","op":"in","values":["robot"]}`), issue.StageSchema, issue.BadEnum},
@@ -78,6 +78,15 @@ func TestRejectedRules(t *testing.T) {
 		{"aged 0 or older (filters nothing)", cond(`{"kind":"age","range":{"kind":"at_least","years":0}}`), issue.StageSemantic, issue.Tautology},
 		{"signed up ever (filters nothing)", cond(`{"kind":"signed_up","window":{"kind":"ever"}}`), issue.StageSemantic, issue.Tautology},
 		{"spent at least 0 TL (filters nothing)", cond(`{"kind":"spend","category":"any","window":{"kind":"ever"},"amount":{"kind":"at_least","value":0}}`), issue.StageSemantic, issue.Tautology},
+		{"two cities that cannot both hold", cond(`{"kind":"attribute","field":"city","op":"in","values":["İstanbul"]},{"kind":"attribute","field":"city","op":"in","values":["Ankara"]}`), issue.StageSemantic, issue.Contradiction},
+		{"3+ purchases, fewer than 2", cond(`{"kind":"event","event":"purchase","category":"any","window":` + last30 + `,"times":{"kind":"at_least","count":3}},` +
+			`{"kind":"event","event":"purchase","category":"any","window":` + last30 + `,"times":{"kind":"fewer_than","count":2}}`), issue.StageSemantic, issue.Contradiction},
+		{"bought, fewer than 1 time", cond(`{"kind":"event","event":"purchase","category":"any","window":` + last30 + `,"times":` + once + `},` +
+			`{"kind":"event","event":"purchase","category":"any","window":{"kind":"ever"},"times":{"kind":"fewer_than","count":1}}`), issue.StageSemantic, issue.Contradiction},
+		{"empty object is not everyone", `{}`, issue.StageSchema, issue.BadCondition},
+		{"missing amount value", cond(`{"kind":"spend","category":"any","window":{"kind":"ever"},"amount":{"kind":"more_than"}}`), issue.StageSchema, issue.BadCondition},
+		{"null amount value", cond(`{"kind":"spend","category":"any","window":{"kind":"ever"},"amount":{"kind":"more_than","value":null}}`), issue.StageSchema, issue.BadCondition},
+		{"age without years", cond(`{"kind":"age","range":{"kind":"at_most"}}`), issue.StageSchema, issue.BadCondition},
 		{"same filter twice", cond(`{"kind":"signed_up","window":{"kind":"last_days","days":7}},{"kind":"signed_up","window":{"kind":"last_days","days":7}}`), issue.StageSemantic, issue.DuplicateFilter},
 	}
 	for _, c := range cases {

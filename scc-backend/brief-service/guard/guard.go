@@ -12,7 +12,7 @@ import (
 
 // Finding is one blocked pattern.
 type Finding struct {
-	Kind   string `json:"kind"` // injection | data_change | consent_bypass
+	Kind   string `json:"kind" enum:"injection,data_change,consent_bypass"`
 	Phrase string `json:"phrase"`
 }
 

@@ -73,7 +73,7 @@ func TestNewBriefIsAStoredDraft(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 
-	created, err := s.Create(ctx, "  Win back skincare customers  ", now)
+	created, err := s.Create(ctx, "  Win back skincare customers  ", now, placeholder())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestNewBriefIsAStoredDraft(t *testing.T) {
 func TestInvalidBriefIsNotStored(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
-	if _, err := s.Create(ctx, " ", time.Now()); !errors.Is(err, brief.ErrInvalidText) {
+	if _, err := s.Create(ctx, " ", time.Now(), placeholder()); !errors.Is(err, brief.ErrInvalidText) {
 		t.Fatalf("got %v", err)
 	}
 	if list, _ := s.List(ctx, 10); len(list) != 0 {
@@ -101,7 +101,7 @@ func TestListNewestFirst(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
 	for _, text := range []string{"first", "second", "third"} {
-		if _, err := s.Create(ctx, text, time.Now()); err != nil {
+		if _, err := s.Create(ctx, text, time.Now(), placeholder()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -117,5 +117,39 @@ func TestListNewestFirst(t *testing.T) {
 func TestUnknownBrief(t *testing.T) {
 	if _, err := newStore(t).Get(context.Background(), 42); !errors.Is(err, brief.ErrNotFound) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// placeholder is a brief's first plan record, as the planning service stores it.
+func placeholder() brief.PlanRecord {
+	return brief.PlanRecord{ReferenceAt: time.Now(), Status: "error", Model: "none", PromptVersion: "test",
+		Result: []byte(`{"status":"error","error":"not planned yet"}`), CreatedAt: time.Now()}
+}
+
+func TestConcurrentVersionsAreRefused(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	b, err := s.Create(ctx, "VIP müşteriler", time.Now(), placeholder())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddVersion(ctx, b.ID, 1, "VIP müşteriler (Clarified: a → b)", brief.FromClarification, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// A second tab still at version 1:
+	if _, err := s.AddVersion(ctx, b.ID, 1, "VIP müşteriler (Clarified: a → c)", brief.FromClarification, time.Now()); !errors.Is(err, brief.ErrStaleVersion) {
+		t.Fatalf("got %v, want ErrStaleVersion", err)
+	}
+}
+
+func TestAnyBriefHasAPlanFromItsCreation(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	b, err := s.Create(ctx, "x", time.Now(), placeholder())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.LatestPlan(ctx, b.ID); err != nil || p.ID == 0 {
+		t.Fatalf("plan %+v, %v", p, err)
 	}
 }

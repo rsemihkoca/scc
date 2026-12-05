@@ -71,7 +71,12 @@ const (
 type Reading interface {
 	Status() Status
 	GetFeedback() Feedback
+	isReading() // sealed: only this package's three types
 }
+
+func (ReadyReading) isReading()   {}
+func (ClarifyReading) isReading() {}
+func (RejectReading) isReading()  {}
 
 // ReadyReading: the brief is clear; the rule is written next.
 type ReadyReading struct {

@@ -131,3 +131,28 @@ Fixed:
 - /healthz (process) and /readyz (both databases) — tested.
 Decisions: the read-only test now proves both layers: writes fail as "read-only transaction" by
 default and as "permission denied" even inside an explicit read-write transaction.
+
+## Round 7 — Huma API contract + Fable review (rounds 2–5) fixes
+
+**Contract**
+- brief-service HTTP layer on Huma v2: OpenAPI generated from typed DTOs; unions (`Outcome` by `status`, `Choice` by `kind`) as oneOf + discriminator; no nullable arrays; enums on status/source/channels/finding kind.
+- Errors are RFC 9457 problem+json. Validation failures are 422 (non-numeric id, unknown choice kind), was 404/400.
+- Client types are generated: `make api-types` → `scc-client/src/api-types.ts` (openapi-typescript); calls through openapi-fetch. Hand-written types removed. `plan.result` → `plan.outcome`.
+
+**Fable review fixes (bugs)**
+1. Replan could store a plan whose transition is refused → plan insert and status move are one transaction (`Store.Record`, `UPDATE … WHERE status = ANY(allowed)`); audience_ready may go back to clarifying on replan.
+2. Concurrent answers: `AddVersion` is optimistic (`WHERE version = expected`) → ErrStale 409; UI reloads the brief on stale.
+3. `reference_at` is now the exact moment the windows were resolved with.
+4. Consent stage respects the rule's channels (SMS-only rule no longer shows "Email only" as kept).
+5. Missing/null fields no longer decode as zero (`{}`, `more_than` without value, age without years) → schema error.
+6. Contradictions: two disjoint `in` lists on one field; `at_least n` vs `fewer_than m ≤ n`; `fewer_than 1` = never.
+7. Option rules: at most 3 AI calls at once (errgroup), an invalid option is dropped instead of failing the plan, and the chosen option's validated rule is **reused** (verified in Chrome: option 616 → answered brief 616).
+8. Leap day: `YearsBefore` (29 Feb → 28 Feb).
+
+**Null removal**: every brief gets a placeholder plan in the same transaction as its creation → `LatestPlan` never returns nil; `Outcome`/`Reading` sealed; `nextStatus` returns no empty status. Sankey: empty stage no longer shows "1"; kept segment always labelled; behaviour stages reuse the previous count (one query less per stage).
+
+**Eval**: `make eval` now runs in a scratch database (created and dropped by the test), never in the dev briefs.
+
+**Decisions taken without asking**: 422 for all request-shape errors (Huma default); dropped options instead of failing; option rule reuse only when exactly one option is answered (free text or several answers → AI writes a new rule).
+
+**Not done (logged)**: kind-string table shared by factory/schema/marshal (simplification, bigger refactor); field labels into the catalog.

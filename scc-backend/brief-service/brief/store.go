@@ -20,8 +20,9 @@ type Store struct {
 
 func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }
 
-// Create stores a new draft brief as version 1.
-func (s *Store) Create(ctx context.Context, text string, now time.Time) (Brief, error) {
+// Create stores a new draft brief as version 1, with its first plan record (normally the
+// "not planned yet" placeholder), in one transaction: a brief never exists without a plan.
+func (s *Store) Create(ctx context.Context, text string, now time.Time, first PlanRecord) (Brief, error) {
 	text, err := CleanText(text)
 	if err != nil {
 		return Brief{}, err
@@ -33,49 +34,87 @@ func (s *Store) Create(ctx context.Context, text string, now time.Time) (Brief, 
 			b.Text, b.Status, b.CreatedAt).Scan(&b.ID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO brief_versions (brief_id, version, text, source, created_at) VALUES ($1, 1, $2, $3, $4)`,
-			b.ID, b.Text, FromUser, b.CreatedAt)
+		if _, err := tx.Exec(ctx, `INSERT INTO brief_versions (brief_id, version, text, source, created_at) VALUES ($1, 1, $2, $3, $4)`,
+			b.ID, b.Text, FromUser, b.CreatedAt); err != nil {
+			return err
+		}
+		first.BriefVersion = 1
+		_, err := insertPlan(ctx, tx, b.ID, first)
 		return err
 	})
 	return b, err
 }
 
-// AddVersion stores a new version and makes it the brief's text.
-func (s *Store) AddVersion(ctx context.Context, id int64, text string, source Source, now time.Time) (Brief, error) {
+// ErrStaleVersion: the brief changed since the caller read it (another tab, a double submit).
+var ErrStaleVersion = errors.New("the brief has changed since it was read")
+
+// AddVersion stores the next version, if the brief is still at version expected.
+func (s *Store) AddVersion(ctx context.Context, id int64, expected int, text string, source Source, now time.Time) (Brief, error) {
 	text, err := CleanText(text)
 	if err != nil {
 		return Brief{}, err
 	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var v int
-		if err := tx.QueryRow(ctx, `UPDATE briefs SET text = $2, version = version + 1 WHERE id = $1 RETURNING version`,
-			id, text).Scan(&v); err != nil {
+		err := tx.QueryRow(ctx, `UPDATE briefs SET text = $3, version = version + 1 WHERE id = $1 AND version = $2 RETURNING version`,
+			id, expected, text).Scan(&v)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrStaleVersion
+		}
+		if err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO brief_versions (brief_id, version, text, source, created_at) VALUES ($1, $2, $3, $4, $5)`,
+		_, err = tx.Exec(ctx, `INSERT INTO brief_versions (brief_id, version, text, source, created_at) VALUES ($1, $2, $3, $4, $5)`,
 			id, v, text, source, now.UTC().Truncate(time.Second))
 		return err
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Brief{}, ErrNotFound
-	}
 	if err != nil {
 		return Brief{}, err
 	}
 	return s.Get(ctx, id)
 }
 
-// SetStatus moves a brief to next, if its lifecycle allows it.
-func (s *Store) SetStatus(ctx context.Context, id int64, next Status) error {
-	b, err := s.Get(ctx, id)
-	if err != nil {
+// Record stores a plan attempt and, if move is set, moves the brief to next, in one transaction,
+// and only if the lifecycle allows the move from the brief's current status. Nothing is stored
+// otherwise (ErrBadTransition).
+func (s *Store) Record(ctx context.Context, briefID int64, p PlanRecord, next Status, move bool) (Brief, error) {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if move {
+			tag, err := tx.Exec(ctx, `UPDATE briefs SET status = $2 WHERE id = $1 AND status = ANY($3)`, briefID, next, allowedFrom(next))
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return fmt.Errorf("%w: to %s", ErrBadTransition, next)
+			}
+		}
+		_, err := insertPlan(ctx, tx, briefID, p)
 		return err
+	})
+	if err != nil {
+		return Brief{}, err
 	}
-	if !b.Status.CanMoveTo(next) {
-		return fmt.Errorf("%w: %s -> %s", ErrBadTransition, b.Status, next)
+	return s.Get(ctx, briefID)
+}
+
+// allowedFrom lists the statuses that may move to next.
+func allowedFrom(next Status) []string {
+	var out []string
+	for from := range transitions {
+		if from.CanMoveTo(next) {
+			out = append(out, string(from))
+		}
 	}
-	_, err = s.db.Exec(ctx, `UPDATE briefs SET status = $2 WHERE id = $1`, id, next)
-	return err
+	return out
+}
+
+func insertPlan(ctx context.Context, tx pgx.Tx, briefID int64, p PlanRecord) (int64, error) {
+	var id int64
+	err := tx.QueryRow(ctx, `INSERT INTO plans (brief_id, brief_version, reference_at, status, model,
+		prompt_version, raw_output, result, duration_ms, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+		briefID, p.BriefVersion, p.ReferenceAt, p.Status, p.Model, p.PromptVersion, p.RawOutput,
+		p.Result, p.DurationMS, p.CreatedAt).Scan(&id)
+	return id, err
 }
 
 // Get returns one brief.
@@ -126,24 +165,15 @@ type PlanRecord struct {
 	CreatedAt     time.Time       `json:"created_at"`
 }
 
-// AddPlan stores a planning attempt. Never updated.
-func (s *Store) AddPlan(ctx context.Context, briefID int64, p PlanRecord) (PlanRecord, error) {
-	err := s.db.QueryRow(ctx, `INSERT INTO plans (brief_id, brief_version, reference_at, status, model,
-		prompt_version, raw_output, result, duration_ms, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-		briefID, p.BriefVersion, p.ReferenceAt, p.Status, p.Model, p.PromptVersion, p.RawOutput,
-		p.Result, p.DurationMS, p.CreatedAt).Scan(&p.ID)
-	return p, err
-}
-
-// LatestPlan returns the newest planning attempt, or nil if there is none.
-func (s *Store) LatestPlan(ctx context.Context, briefID int64) (*PlanRecord, error) {
+// LatestPlan returns the newest planning attempt (every brief has one from its creation).
+func (s *Store) LatestPlan(ctx context.Context, briefID int64) (PlanRecord, error) {
 	var p PlanRecord
 	err := s.db.QueryRow(ctx, `SELECT id, brief_version, reference_at, status, model, prompt_version,
 		raw_output, result, duration_ms, created_at FROM plans WHERE brief_id = $1 ORDER BY id DESC LIMIT 1`, briefID).
 		Scan(&p.ID, &p.BriefVersion, &p.ReferenceAt, &p.Status, &p.Model, &p.PromptVersion,
 			&p.RawOutput, &p.Result, &p.DurationMS, &p.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		return PlanRecord{}, ErrNotFound
 	}
-	return &p, err
+	return p, err
 }

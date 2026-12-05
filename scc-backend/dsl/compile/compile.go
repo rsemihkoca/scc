@@ -95,10 +95,10 @@ func (w conditions) Attribute(a rule.Attribute) pg.BoolExpression {
 func (w conditions) Age(a rule.Age) pg.BoolExpression {
 	today := w.now.In(w.loc)
 	bornOnOrBefore := func(years int) pg.BoolExpression { // at least `years` old
-		return table.Contacts.BirthDate.LT_EQ(pg.DateT(today.AddDate(-years, 0, 0)))
+		return table.Contacts.BirthDate.LT_EQ(pg.DateT(YearsBefore(today, years)))
 	}
 	bornAfter := func(years int) pg.BoolExpression { // younger than years+1
-		return table.Contacts.BirthDate.GT(pg.DateT(today.AddDate(-(years + 1), 0, 0)))
+		return table.Contacts.BirthDate.GT(pg.DateT(YearsBefore(today, years+1)))
 	}
 	switch r := a.Range.(type) {
 	case rule.AgeAtLeast:
@@ -197,4 +197,15 @@ func column(f rule.Field) pg.ColumnString {
 		return table.Contacts.Language
 	}
 	panic(fmt.Sprintf("compile: no column for field %q", f)) // fields are checked in the schema stage
+}
+
+// YearsBefore is the same calendar day n years earlier. On 29 February, in a year without one, it
+// is 28 February (AddDate would give 1 March and count someone as N a day early).
+func YearsBefore(day time.Time, n int) time.Time {
+	y, m, d := day.Date()
+	target := y - n
+	if m == time.February && d == 29 && !(target%4 == 0 && (target%100 != 0 || target%400 == 0)) {
+		d = 28
+	}
+	return time.Date(target, m, d, 0, 0, 0, 0, day.Location())
 }

@@ -20,11 +20,11 @@ type Col = { x: number; label: string; total: number; boxes: Box[]; keptTop: num
 
 const cols = computed<Col[]>(() =>
   props.stages.map((st, i) => {
-    const total = st.segments.reduce((n, s) => n + s.count, 0) || 1
+    const total = st.segments.reduce((n, s) => n + s.count, 0)
     const usable = H - gap * Math.max(0, st.segments.length - 1)
     let y = top
     const boxes = st.segments.map((s) => {
-      const h = Math.max(1, (s.count / total) * usable)
+      const h = total === 0 ? usable / st.segments.length : Math.max(1, (s.count / total) * usable)
       const b = { y, h, label: s.label, count: s.count, kept: s.kept }
       y += h + gap
       return b
@@ -69,7 +69,7 @@ const short = (s: string, n = 22): string => (s.length > n ? s.slice(0, n - 1) +
             :class="b.kept ? 'fill-primary' : 'fill-neutral-300 dark:fill-neutral-700'">
             <title>{{ b.label }}: {{ fmt(b.count) }}</title>
           </rect>
-          <text v-if="b.h >= 11" :x="c.x + colW + 4" :y="b.y + Math.min(b.h / 2, 12) + 3"
+          <text v-if="b.h >= 11 || b.kept" :x="c.x + colW + 4" :y="b.y + Math.min(Math.max(b.h / 2, 4), 12) + 3"
             class="fill-current text-[10px]" :class="b.kept ? '' : 'opacity-60'">
             {{ short(b.label) }} · {{ fmt(b.count) }}
           </text>
