@@ -9,7 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl"
+	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
+	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
+	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
 )
 
 // The DSL is tested against the real CRM database (scc-db/crm, loaded by docker compose) through
@@ -41,7 +43,7 @@ func loadedAt(t *testing.T, db *pgxpool.Pool) time.Time {
 }
 
 // count runs a compiled query the way the service will: in a read-only transaction.
-func count(t *testing.T, db *pgxpool.Pool, q dsl.Query) dsl.AudienceCounts {
+func count(t *testing.T, db *pgxpool.Pool, q pipeline.Result) compile.Counts {
 	t.Helper()
 	ctx := context.Background()
 	sql, args := q.SQL()
@@ -50,15 +52,15 @@ func count(t *testing.T, db *pgxpool.Pool, q dsl.Query) dsl.AudienceCounts {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	var c dsl.AudienceCounts
+	var c compile.Counts
 	if err := tx.QueryRow(ctx, sql, args...).Scan(&c.Total, &c.SMS, &c.Email); err != nil {
 		t.Fatalf("%v\n%s", err, sql)
 	}
 	return c
 }
 
-// vocabulary is the tenant's real values, as the service will load them.
-func vocabulary(t *testing.T, db *pgxpool.Pool) dsl.Vocabulary {
+// tenantCatalog is the tenant's real values, as the service will load them.
+func tenantCatalog(t *testing.T, db *pgxpool.Pool) catalog.Catalog {
 	t.Helper()
 	read := func(col string) []string {
 		rows, _ := db.Query(context.Background(), `SELECT DISTINCT `+col+` FROM crm.contacts`)
@@ -68,5 +70,5 @@ func vocabulary(t *testing.T, db *pgxpool.Pool) dsl.Vocabulary {
 		}
 		return vals
 	}
-	return dsl.Vocabulary{Cities: read("city"), Countries: read("country"), Languages: read("language")}
+	return catalog.CRM(catalog.Values{Cities: read("city"), Countries: read("country"), Languages: read("language")})
 }

@@ -1,4 +1,4 @@
-package dsl
+package rule
 
 import (
 	"crypto/sha256"
@@ -8,21 +8,21 @@ import (
 	"strings"
 )
 
-// normalize gives a rule one canonical form: values trimmed, sorted and deduplicated, conditions
-// and channels sorted. Two rules that mean the same thing get the same Hash.
-func normalize(r Rule) Rule {
+// Normalize gives a rule one canonical form: values trimmed, sorted and de-duplicated; conditions
+// and channels sorted; "both channels" written as none. Rules that mean the same are equal after it.
+func Normalize(r Rule) Rule {
 	out := Rule{Conditions: make([]Condition, len(r.Conditions))}
 	for i, c := range r.Conditions {
 		out.Conditions[i] = normalizeCondition(c)
 	}
 	slices.SortStableFunc(out.Conditions, func(a, b Condition) int {
-		return strings.Compare(string(a.Kind())+mustJSON(a), string(b.Kind())+mustJSON(b))
+		return strings.Compare(Canonical(a), Canonical(b))
 	})
 	out.Channels = slices.Clone(r.Channels)
 	slices.Sort(out.Channels)
 	out.Channels = slices.Compact(out.Channels)
 	if len(out.Channels) == len(Channels) {
-		out.Channels = nil // both channels named == no restriction
+		out.Channels = nil
 	}
 	return out
 }
@@ -41,14 +41,19 @@ func normalizeCondition(c Condition) Condition {
 	return a
 }
 
+// Canonical is a condition's canonical text: two conditions that mean the same give the same text.
+func Canonical(c Condition) string {
+	return string(c.Kind()) + ":" + mustJSON(normalizeCondition(c))
+}
+
 // Hash identifies a normalised rule.
 func Hash(r Rule) string {
-	sum := sha256.Sum256([]byte(mustJSON(Encode(r))))
+	sum := sha256.Sum256([]byte(mustJSON(Wire(r))))
 	return hex.EncodeToString(sum[:])
 }
 
-// Encode is the rule's wire form, the same shape decode reads.
-func Encode(r Rule) map[string]any {
+// Wire is the rule in its JSON wire form (the shape the decoder reads).
+func Wire(r Rule) map[string]any {
 	conds := make([]map[string]any, len(r.Conditions))
 	for i, c := range r.Conditions {
 		var m map[string]any
@@ -66,7 +71,7 @@ func Encode(r Rule) map[string]any {
 func mustJSON(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
-		panic(err) // only our own types are marshalled
+		panic(err) // only this package's own types are marshalled
 	}
 	return string(b)
 }
