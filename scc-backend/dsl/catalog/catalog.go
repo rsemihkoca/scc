@@ -62,7 +62,8 @@ type Values struct {
 }
 
 // CRM is the catalog of a tenant on our CRM schema: its fields, events and categories are fixed
-// by the schema, the values of the open fields come from its data.
+// by the schema, the values of the open fields come from its data. Currency defaults to TRY; the
+// service sets the tenant's own (crm.tenant.currency).
 func CRM(v Values) Catalog {
 	return Catalog{
 		Fields: map[rule.Field]FieldSpec{

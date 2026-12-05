@@ -80,7 +80,11 @@ func (r *Reader) Catalog(ctx context.Context) (catalog.Catalog, error) {
 	if v.Languages, err = read("language"); err != nil {
 		return catalog.Catalog{}, err
 	}
-	return catalog.CRM(v), nil
+	c := catalog.CRM(v)
+	if err := r.db.QueryRow(ctx, `SELECT currency FROM crm.tenant`).Scan(&c.Currency); err != nil {
+		return catalog.Catalog{}, err
+	}
+	return c, nil
 }
 
 // Count runs a compiled audience query. Read-only transaction, bounded time (D12).

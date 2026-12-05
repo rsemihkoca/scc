@@ -18,34 +18,11 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/api"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/config"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
 )
-
-type config struct {
-	BriefDatabaseURL string // owner of the brief database
-	CRMDatabaseURL   string // read-only role on the CRM database
-	AnthropicAPIKey  string // empty: the AI is not configured and says so
-	Model            string
-	TimeZone         string // the user's zone (Ayşe: Europe/Istanbul)
-	Port             string
-}
-
-func loadConfig() (config, error) {
-	c := config{
-		BriefDatabaseURL: os.Getenv("BRIEF_DATABASE_URL"),
-		CRMDatabaseURL:   os.Getenv("CRM_DATABASE_URL"),
-		AnthropicAPIKey:  os.Getenv("ANTHROPIC_API_KEY"),
-		Model:            envOr("LLM_MODEL", "claude-haiku-5-5"),
-		TimeZone:         envOr("USER_TIME_ZONE", "Europe/Istanbul"),
-		Port:             envOr("PORT", "8080"),
-	}
-	if c.BriefDatabaseURL == "" || c.CRMDatabaseURL == "" {
-		return c, errors.New("BRIEF_DATABASE_URL and CRM_DATABASE_URL are required")
-	}
-	return c, nil
-}
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -59,7 +36,7 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	cfg, err := loadConfig()
+	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
@@ -103,11 +80,11 @@ func run(log *slog.Logger) error {
 		Log:        log,
 	}
 
-	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, CRM: crmReader, Log: log})
+	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, CRM: crmReader, Ready: ready(briefDB, crmDB), Log: log})
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		shutdown, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 		defer cancel()
 		srv.Shutdown(shutdown)
 	}()
@@ -118,9 +95,14 @@ func run(log *slog.Logger) error {
 	return nil
 }
 
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
+// ready reports whether both databases answer (the /readyz probe).
+func ready(dbs ...*pgxpool.Pool) func(context.Context) error {
+	return func(ctx context.Context) error {
+		for _, db := range dbs {
+			if err := db.Ping(ctx); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
-	return fallback
 }

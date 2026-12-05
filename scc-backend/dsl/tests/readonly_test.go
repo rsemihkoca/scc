@@ -56,5 +56,8 @@ func TestNoRawSQLInTheDSL(t *testing.T) {
 func TestRuleRoleCannotWrite(t *testing.T) {
 	db := crmDB(t)
 	_, err := db.Exec(context.Background(), `DELETE FROM crm.contacts WHERE id = -1`)
-	require.ErrorContains(t, err, "permission denied")
+	require.Error(t, err)
+	require.Regexp(t, `read-only transaction|permission denied`, err.Error()) // the role is read-only by default and has SELECT only
+	_, err = db.Exec(context.Background(), `BEGIN READ WRITE; DELETE FROM crm.contacts WHERE id = -1; COMMIT`)
+	require.ErrorContains(t, err, "permission denied", "even a read-write transaction cannot write: SELECT is the only grant")
 }
