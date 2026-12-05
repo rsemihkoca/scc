@@ -98,14 +98,30 @@ func TestCaseBriefGivesItsAudienceAndFunnel(t *testing.T) {
 	require.Equal(t, int64(448), r.Audience.Counts.SMS)
 	require.Equal(t, int64(507), r.Audience.Counts.Email)
 
-	// The funnel starts at every contact, only narrows, and ends at the audience.
-	f := r.Audience.Funnel
-	require.Len(t, f, 4)
-	require.Equal(t, int64(10000), f[0].Count)
-	for i := 1; i < len(f); i++ {
-		require.LessOrEqual(t, f[i].Count, f[i-1].Count, f[i].Label)
+	// The sankey: city first (İstanbul kept, the two largest other cities, the rest), then the
+	// behaviour filters, then consent. Each stage's segments add up to what entered it, and what a
+	// stage keeps is exactly what the next stage receives.
+	st := r.Audience.Stages
+	require.Len(t, st, 4)
+	require.Equal(t, "City", st[0].Label)
+	require.Equal(t, "İstanbul", st[0].Segments[0].Label)
+	require.True(t, st[0].Segments[0].Kept)
+	require.Equal(t, "other cities", st[0].Segments[len(st[0].Segments)-1].Label)
+	sum := func(s audience.Stage, keptOnly bool) (n int64) {
+		for _, seg := range s.Segments {
+			if seg.Kept || !keptOnly {
+				n += seg.Count
+			}
+		}
+		return n
 	}
-	require.Equal(t, r.Audience.Counts.Total, f[len(f)-1].Count)
+	require.Equal(t, int64(10000), sum(st[0], false))
+	for i := 1; i < len(st); i++ {
+		require.Equal(t, sum(st[i-1], true), sum(st[i], false), "stage %d %s", i, st[i].Label)
+	}
+	require.Equal(t, "Consent", st[3].Label)
+	require.Equal(t, r.Audience.Counts.Total, sum(st[3], false))
+	require.Equal(t, r.Audience.Counts.SMS+r.Audience.Counts.Email-r.Audience.Counts.Both, sum(st[3], true))
 }
 
 func TestGuardBlocksBeforeTheAI(t *testing.T) {

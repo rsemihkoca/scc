@@ -1,59 +1,80 @@
 <script setup lang="ts">
-// The audience funnel as a sankey: one column per step, every column the same height (100% of
-// contacts). Each column splits into "still in" and "filtered out"; a band carries the "still in"
-// part to the next column.
+// The audience as a sankey. One column per filter, in funnel order, then consent. Every column has
+// the same height: it is 100% of the people who reached that filter, split into segments (e.g.
+// İstanbul / Ankara / İzmir / other cities). The kept segments (coloured) flow on to the next
+// column; the dropped ones (grey) stop.
 import { computed } from 'vue'
-import { fmt, type Step } from '../api'
+import { fmt, type Stage } from '../api'
 
-const props = defineProps<{ steps: Step[] }>()
+const props = defineProps<{ stages: Stage[] }>()
 
-const W = 760
-const pad = 40 // room for the first and last labels
-const H = 220
-const colW = 14
-const top = 24
+const H = 260 // column height
+const colW = 16
+const gap = 2 // between segments
+const top = 34
+const labelW = 128 // room right of each column for segment labels
+const W = computed(() => Math.max(1, props.stages.length) * (colW + labelW) + 40)
 
-const cols = computed(() => {
-  const total = props.steps[0]?.count || 1
-  const n = props.steps.length
-  const gap = n > 1 ? (W - colW) / (n - 1) : 0
-  return props.steps.map((s, i) => ({
-    x: i * gap,
-    keep: (s.count / total) * H,
-    label: s.label,
-    count: s.count,
-    pct: Math.round((s.count / total) * 1000) / 10,
-  }))
-})
+type Box = { y: number; h: number; label: string; count: number; kept: boolean }
+type Col = { x: number; label: string; total: number; boxes: Box[]; keptTop: number; keptBottom: number }
 
-const bands = computed(() =>
-  cols.value.slice(1).map((c, i) => {
-    const p = cols.value[i]
-    const x0 = p.x + colW
-    const x1 = c.x
-    const mx = (x0 + x1) / 2
-    return `M${x0},${top} C${mx},${top} ${mx},${top} ${x1},${top} L${x1},${top + c.keep} C${mx},${top + c.keep} ${mx},${top + p.keep} ${x0},${top + p.keep} Z`
+const cols = computed<Col[]>(() =>
+  props.stages.map((st, i) => {
+    const total = st.segments.reduce((n, s) => n + s.count, 0) || 1
+    const usable = H - gap * Math.max(0, st.segments.length - 1)
+    let y = top
+    const boxes = st.segments.map((s) => {
+      const h = Math.max(1, (s.count / total) * usable)
+      const b = { y, h, label: s.label, count: s.count, kept: s.kept }
+      y += h + gap
+      return b
+    })
+    const kept = boxes.filter((b) => b.kept)
+    return {
+      x: 20 + i * (colW + labelW),
+      label: st.label,
+      total,
+      boxes,
+      keptTop: kept.length ? kept[0]!.y : top,
+      keptBottom: kept.length ? kept[kept.length - 1]!.y + kept[kept.length - 1]!.h : top,
+    }
   }),
 )
+
+// A band from the kept block of one column to the whole of the next.
+const bands = computed(() =>
+  cols.value.slice(1).map((c, i) => {
+    const p = cols.value[i]!
+    const x0 = p.x + colW
+    const x1 = c.x
+    const m = (x0 + x1) / 2
+    const bottom = top + H
+    return `M${x0},${p.keptTop} C${m},${p.keptTop} ${m},${top} ${x1},${top} L${x1},${bottom} C${m},${bottom} ${m},${p.keptBottom} ${x0},${p.keptBottom} Z`
+  }),
+)
+
+const short = (s: string, n = 22): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 </script>
 
 <template>
   <div class="overflow-x-auto">
-    <svg :viewBox="`${-pad} 0 ${W + 2 * pad} ${H + top + 28}`" class="w-full min-w-[560px]" role="img" aria-label="Audience funnel">
-      <path v-for="(d, i) in bands" :key="'b' + i" :d="d" class="fill-primary/25" />
-      <g v-for="(c, i) in cols" :key="'c' + i">
-        <rect :x="c.x" :y="top" :width="colW" :height="H" class="fill-neutral-200 dark:fill-neutral-800" rx="2" />
-        <rect :x="c.x" :y="top" :width="colW" :height="Math.max(c.keep, 1)" class="fill-primary" rx="2" />
-        <text :x="c.x + colW / 2" :y="top - 8" text-anchor="middle" class="fill-current text-[11px] font-semibold">
-          {{ fmt(c.count) }}
-        </text>
-        <text :x="c.x + colW / 2" :y="top + H + 16" text-anchor="middle" class="fill-current text-[10px] opacity-70">
-          {{ c.pct }}%
-        </text>
+    <svg :viewBox="`0 0 ${W} ${H + top + 12}`" :style="{ minWidth: `${Math.min(W, 900)}px` }" class="w-full" role="img"
+      aria-label="How the audience narrows, filter by filter">
+      <path v-for="(d, i) in bands" :key="'band' + i" :d="d" class="fill-primary/20" />
+      <g v-for="(c, ci) in cols" :key="'col' + ci">
+        <text :x="c.x" :y="14" class="fill-current text-[11px] font-semibold">{{ c.label }}</text>
+        <text :x="c.x" :y="27" class="fill-current text-[10px] opacity-60">{{ fmt(c.total) }}</text>
+        <g v-for="(b, bi) in c.boxes" :key="'box' + bi">
+          <rect :x="c.x" :y="b.y" :width="colW" :height="b.h" rx="2"
+            :class="b.kept ? 'fill-primary' : 'fill-neutral-300 dark:fill-neutral-700'">
+            <title>{{ b.label }}: {{ fmt(b.count) }}</title>
+          </rect>
+          <text v-if="b.h >= 11" :x="c.x + colW + 4" :y="b.y + Math.min(b.h / 2, 12) + 3"
+            class="fill-current text-[10px]" :class="b.kept ? '' : 'opacity-60'">
+            {{ short(b.label) }} · {{ fmt(b.count) }}
+          </text>
+        </g>
       </g>
     </svg>
-    <ol class="mt-1 grid gap-1 text-xs text-muted" :style="{ gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` }">
-      <li v-for="(c, i) in cols" :key="'l' + i" class="leading-tight">{{ i === 0 ? c.label : '+ ' + c.label }}</li>
-    </ol>
   </div>
 </template>

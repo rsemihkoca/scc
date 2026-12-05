@@ -53,7 +53,7 @@ func count(t *testing.T, db *pgxpool.Pool, q pipeline.Result) compile.Counts {
 	}
 	defer tx.Rollback(ctx)
 	var c compile.Counts
-	if err := tx.QueryRow(ctx, sql, args...).Scan(&c.Total, &c.SMS, &c.Email); err != nil {
+	if err := tx.QueryRow(ctx, sql, args...).Scan(&c.Total, &c.SMS, &c.Email, &c.Both); err != nil {
 		t.Fatalf("%v\n%s", err, sql)
 	}
 	return c
