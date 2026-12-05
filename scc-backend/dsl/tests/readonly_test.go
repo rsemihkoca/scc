@@ -1,0 +1,56 @@
+package tests
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/rsemihkoca/scc/scc-backend/dsl"
+)
+
+// A rule can only ever read. Three independent layers make sure of it; each is tested.
+
+// 1. The compiler only builds SELECT statements, and values never enter the SQL text.
+func TestCompiledQueryIsASelectWithBoundValues(t *testing.T) {
+	db := crmDB(t)
+	env := dsl.Env{Now: time.Now(), Vocabulary: vocabulary(t, db)}
+	for _, g := range goldens(t) {
+		q, err := dsl.Compile(g.Rule, env)
+		require.NoError(t, err)
+		sql, args := q.SQL()
+		require.True(t, strings.HasPrefix(strings.TrimSpace(sql), "SELECT"), sql)
+		for _, word := range []string{"INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "CREATE", "TRUNCATE", "GRANT"} {
+			require.NotRegexp(t, `\b`+word+`\b`, sql)
+		}
+		require.NotContains(t, sql, "İstanbul", "values must be parameters, not SQL text")
+		if len(q.Rule.Conditions) > 0 {
+			require.NotEmpty(t, args)
+		}
+	}
+}
+
+// 2. The dsl package has no way to write raw SQL: jet's Raw escape hatches are banned in its source.
+func TestNoRawSQLInTheDSL(t *testing.T) {
+	files, err := filepath.Glob("../*.go")
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	raw := regexp.MustCompile(`\bRaw[A-Za-z]*\(`)
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		require.NoError(t, err)
+		require.False(t, raw.Match(src), "%s uses jet's Raw: the DSL must not write SQL text", f)
+	}
+}
+
+// 3. The database role the rules run as cannot write, even if a statement tried.
+func TestRuleRoleCannotWrite(t *testing.T) {
+	db := crmDB(t)
+	_, err := db.Exec(context.Background(), `DELETE FROM crm.contacts WHERE id = -1`)
+	require.ErrorContains(t, err, "permission denied")
+}

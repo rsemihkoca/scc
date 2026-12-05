@@ -49,6 +49,7 @@ func writeSQL(w io.Writer, p *profile, data []customer, anchor time.Time) error 
 	out.line("UPDATE crm.contacts SET signup_at = signup_at + (now() - %s::timestamptz), birth_date = birth_date + (now()::date - %s::date);", a, a)
 	out.line("UPDATE crm.events SET occurred_at = occurred_at + (now() - %s::timestamptz);", a)
 	out.line("UPDATE crm.consents SET updated_at = updated_at + (now() - %s::timestamptz);", a)
+	out.line("INSERT INTO crm.snapshot (generated_at, loaded_at) VALUES (%s, now());", a)
 	out.line("COMMIT;")
 
 	if out.err != nil {

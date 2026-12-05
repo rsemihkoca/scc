@@ -3,7 +3,7 @@
 SECRETS := scc-infra/coolify-sops/production/scc/secrets.env
 TEST_DB := postgres://brief:brief-local-dev@brief-db:5432/postgres?sslmode=disable
 
-.PHONY: dev dev-nokey down reset-data logs test crm-data
+.PHONY: dev dev-nokey down reset-data logs test crm-data dsl-gen
 
 dev: ## start everything with hot reload; UI at http://localhost:5173
 	sops exec-env $(SECRETS) 'docker compose up -d --build'
@@ -23,7 +23,17 @@ logs:
 crm-data: ## regenerate the CRM data SQL from scc-seed/loreal/tenant.json (then: make reset-data dev)
 	cd scc-seed && go run . -tenant loreal/tenant.json -out ../scc-db/crm/init/02-data.sql.gz
 
-test: ## backend tests against a real PostgreSQL, then a typed build of the client
-	docker compose up -d --wait brief-db
+test: ## dsl + brief-service tests against real PostgreSQL, then a typed build of the client
+	docker compose up -d --wait crm-db brief-db
+	docker compose run --rm --no-deps -w /src/dsl -e TEST_CRM_URL=$(CRM_READER) brief-service go test ./...
 	docker compose run --rm --no-deps -e TEST_DATABASE_URL=$(TEST_DB) -e SCC_DB_DIR=/scc-db brief-service go test ./...
 	cd scc-client && bun run build
+
+JET := github.com/go-jet/jet/v2/cmd/jet@v2.16.1
+CRM_READER := postgres://crm_reader:crm-reader-local-dev@crm-db:5432/crm?sslmode=disable
+
+dsl-gen: ## regenerate the typed CRM tables (scc-backend/dsl/crm) from the running crm-db
+	docker compose up -d --wait crm-db
+	docker compose run --rm --no-deps -w /src/dsl brief-service sh -c '\
+	  rm -rf /tmp/jet && go run $(JET) -dsn=$(CRM_READER) -schema=crm -path=/tmp/jet && \
+	  rm -rf crm/table && mkdir -p crm && cp -r /tmp/jet/crm/crm/table crm/table'
