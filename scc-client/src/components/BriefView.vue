@@ -10,7 +10,7 @@ const emit = defineEmits<{ updated: [view: BriefView] }>()
 
 const busy = ref(false)
 const error = ref<string[]>([]) // the last action's error, if any
-const result = computed(() => props.view.plan.result)
+const result = computed(() => props.view.plan.outcome)
 
 const statusColor = { draft: 'neutral', clarifying: 'warning', audience_ready: 'success', rejected: 'error' } as const
 const when = (iso: string): string =>
@@ -23,6 +23,9 @@ async function run(f: () => Promise<BriefView>): Promise<void> {
     emit('updated', await f())
   } catch (e) {
     error.value = [errorText(e)]
+    if (errorText(e).includes('no longer current')) {
+      emit('updated', await api.brief(props.view.brief.id)) // someone answered first: show the current state
+    }
   } finally {
     busy.value = false
   }

@@ -14,6 +14,7 @@ import (
 // Rejected or Failed. On the wire it is an object with a "status" (a closed union; no nulls).
 type Outcome interface {
 	Status() string
+	isOutcome() // sealed: only this package's four types
 }
 
 // Ready: the audience, counted.
@@ -47,6 +48,11 @@ const (
 	StatusError   = "error"
 )
 
+func (Ready) isOutcome()    {}
+func (Clarify) isOutcome()  {}
+func (Rejected) isOutcome() {}
+func (Failed) isOutcome()   {}
+
 func (Ready) Status() string    { return StatusReady }
 func (Clarify) Status() string  { return StatusClarify }
 func (Rejected) Status() string { return StatusReject }
@@ -60,9 +66,10 @@ type QuestionView struct {
 }
 
 type OptionView struct {
-	Label         string         `json:"label"`
-	BriefAddition string         `json:"brief_addition"`
-	Counts        compile.Counts `json:"counts"`
+	Label         string          `json:"label"`
+	BriefAddition string          `json:"brief_addition"`
+	Counts        compile.Counts  `json:"counts"`
+	Rule          json.RawMessage `json:"rule" doc:"the option's validated rule; reused when it is chosen"`
 }
 
 // MarshalOutcome writes the outcome with its status.

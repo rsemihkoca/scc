@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
 )
 
@@ -55,4 +56,13 @@ func TestIntervalsContain(t *testing.T) {
 	require.True(t, r(rule.LastDays{Days: 30}).Within(r(rule.Ever{})))
 	require.False(t, r(rule.Ever{}).Within(r(rule.LastDays{Days: 30})))
 	require.True(t, r(rule.Calendar{Period: rule.LastMonth}).Within(r(rule.LastDays{Days: 40})))
+}
+
+// On 29 February, "N years ago" is 28 February in a year without one, so no one is counted a
+// day early.
+func TestYearsBeforeOnALeapDay(t *testing.T) {
+	leap := time.Date(2028, 2, 29, 10, 0, 0, 0, time.UTC)
+	require.Equal(t, time.Date(2010, 2, 28, 0, 0, 0, 0, time.UTC), compile.YearsBefore(leap, 18))
+	require.Equal(t, time.Date(2012, 2, 29, 0, 0, 0, 0, time.UTC), compile.YearsBefore(leap, 16))
+	require.Equal(t, time.Date(2008, 12, 5, 0, 0, 0, 0, time.UTC), compile.YearsBefore(time.Date(2026, 12, 5, 21, 0, 0, 0, time.UTC), 18))
 }

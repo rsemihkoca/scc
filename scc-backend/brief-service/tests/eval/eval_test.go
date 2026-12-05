@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
@@ -48,9 +49,9 @@ type row struct {
 }
 
 func TestPromptCases(t *testing.T) {
-	key, crmURL, briefURL := os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("TEST_CRM_URL"), os.Getenv("EVAL_BRIEF_URL")
-	if key == "" || crmURL == "" || briefURL == "" {
-		t.Skip("needs ANTHROPIC_API_KEY, TEST_CRM_URL and EVAL_BRIEF_URL (make eval)")
+	key, crmURL, adminURL := os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("TEST_CRM_URL"), os.Getenv("TEST_DATABASE_URL")
+	if key == "" || crmURL == "" || adminURL == "" {
+		t.Skip("needs ANTHROPIC_API_KEY, TEST_CRM_URL and TEST_DATABASE_URL (make eval)")
 	}
 	raw, err := os.ReadFile("cases.json")
 	if err != nil {
@@ -65,10 +66,7 @@ func TestPromptCases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	briefDB, err := pgxpool.New(ctx, briefURL)
-	if err != nil {
-		t.Fatal(err)
-	}
+	briefDB := scratchBriefDB(t, adminURL) // the eval's briefs never mix with the dev database
 	var loaded time.Time
 	if err := crmDB.QueryRow(ctx, `SELECT loaded_at FROM crm.snapshot`).Scan(&loaded); err != nil {
 		t.Fatal(err)
@@ -143,4 +141,42 @@ func TestPromptCases(t *testing.T) {
 	os.MkdirAll("/scc-docs-journal", 0o755)
 	os.WriteFile("/scc-docs-journal/eval-"+planner.PromptVersion+".md", []byte(b.String()), 0o644)
 	t.Logf("%d / %d passed", passed, len(rows))
+}
+
+// scratchBriefDB creates a temporary brief database from scc-db/brief/init and drops it at the end.
+func scratchBriefDB(t *testing.T, adminURL string) *pgxpool.Pool {
+	ctx := context.Background()
+	name := fmt.Sprintf("eval_%d", time.Now().UnixNano())
+	admin, err := pgx.Connect(ctx, adminURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(ctx)
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgxpool.ParseConfig(adminURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.Database = name
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		db.Close()
+		if c, err := pgx.Connect(ctx, adminURL); err == nil {
+			c.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+			c.Close(ctx)
+		}
+	})
+	schema, err := os.ReadFile("/scc-db/brief/init/01-schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, string(schema)); err != nil {
+		t.Fatal(err)
+	}
+	return db
 }

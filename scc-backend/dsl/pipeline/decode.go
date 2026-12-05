@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
+	"slices"
+	"strings"
 
 	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
@@ -15,8 +18,8 @@ const MaxInputBytes = 16 << 10
 
 // wireRule is the rule as it arrives; conditions stay raw until their kind is known.
 type wireRule struct {
-	Conditions []json.RawMessage `json:"conditions"`
-	Channels   []rule.Channel    `json:"channels"`
+	Conditions *[]json.RawMessage `json:"conditions"`
+	Channels   *[]rule.Channel    `json:"channels"`
 }
 
 // Factories (Factory pattern): one entry per kind, for conditions and for every union.
@@ -133,6 +136,7 @@ func kindsOf[T any](m map[string]T) []string {
 	for k := range m {
 		out = append(out, k)
 	}
+	slices.Sort(out) // a stable message for the AI
 	return out
 }
 
@@ -149,11 +153,31 @@ func strictInto(raw json.RawMessage, v any) error {
 		return err
 	}
 	delete(fields, "kind") // already read; the rest must match exactly
+	for _, name := range jsonFields(v) {
+		if raw, ok := fields[name]; !ok || string(raw) == "null" {
+			return fmt.Errorf("%s is required", name) // a missing number is not zero
+		}
+	}
 	rest, err := json.Marshal(fields)
 	if err != nil {
 		return err
 	}
 	return strictUnmarshal(rest, v)
+}
+
+// jsonFields lists the JSON names of a struct's fields (every field of the language is required).
+func jsonFields(v any) []string {
+	t := reflect.TypeOf(v)
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	var out []string
+	for i := range t.NumField() {
+		if name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); name != "" && name != "-" {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 func strictUnmarshal(data []byte, v any) error {
@@ -170,9 +194,12 @@ func strictUnmarshal(data []byte, v any) error {
 
 // toRule turns the wire form into the typed rule, reporting every condition that does not fit.
 func toRule(w wireRule) (rule.Rule, []issue.Issue) {
-	r := rule.Rule{Channels: w.Channels, Conditions: make([]rule.Condition, 0, len(w.Conditions))}
+	if w.Conditions == nil || w.Channels == nil { // "{}" is not "everyone"
+		return rule.Rule{}, []issue.Issue{issue.New(issue.StageSchema, issue.BadCondition, "", "conditions and channels are required")}
+	}
+	r := rule.Rule{Channels: *w.Channels, Conditions: make([]rule.Condition, 0, len(*w.Conditions))}
 	var issues []issue.Issue
-	for i, raw := range w.Conditions {
+	for i, raw := range *w.Conditions {
 		var head struct {
 			Kind rule.Kind `json:"kind"`
 		}

@@ -34,10 +34,10 @@ type Counter interface {
 
 // Audience is a rule's evaluation.
 type Audience struct {
-	Rule       json.RawMessage `json:"rule"` // canonical wire form
+	Rule       json.RawMessage `json:"rule" doc:"the canonical rule (DSL wire form)"`
 	Hash       string          `json:"hash"`
 	Conditions []string        `json:"conditions"` // each condition in plain words, in stage order
-	Channels   []rule.Channel  `json:"channels"`   // empty = both
+	Channels   []rule.Channel  `json:"channels" enum:"sms,email" doc:"empty means both"`
 	Counts     compile.Counts  `json:"counts"`
 	Stages     []Stage         `json:"stages"`
 	Warnings   []string        `json:"warnings"`
@@ -99,7 +99,7 @@ func (s Service) Evaluate(ctx context.Context, rawRule []byte, cat catalog.Catal
 		a.Conditions[i] = rule.Visit[string](c, d)
 	}
 	if detail == WithStages {
-		if a.Stages, err = s.stages(ctx, conds, counts, now, loc); err != nil {
+		if a.Stages, err = s.stages(ctx, conds, counts, a.Channels, now, loc); err != nil {
 			return Audience{}, err
 		}
 	}
@@ -108,8 +108,9 @@ func (s Service) Evaluate(ctx context.Context, rawRule []byte, cat catalog.Catal
 
 // stages: for each condition, the population that reached it (the conditions before it), split
 // into what it keeps and what it drops; then the audience split by consent.
-func (s Service) stages(ctx context.Context, conds []rule.Condition, final compile.Counts, now time.Time, loc *time.Location) ([]Stage, error) {
+func (s Service) stages(ctx context.Context, conds []rule.Condition, final compile.Counts, channels []rule.Channel, now time.Time, loc *time.Location) ([]Stage, error) {
 	var out []Stage
+	entering := int64(-1) // what reached the next stage; computed by the first behaviour stage
 	for i, c := range conds {
 		before := rule.Rule{Conditions: conds[:i]}
 		after := rule.Rule{Conditions: conds[:i+1]}
@@ -117,21 +118,28 @@ func (s Service) stages(ctx context.Context, conds []rule.Condition, final compi
 		var err error
 		if a, ok := c.(rule.Attribute); ok {
 			st, err = s.attributeStage(ctx, a, before, now, loc)
+			entering = -1
 		} else {
-			st, err = s.keptStage(ctx, c, before, after, now, loc)
+			st, entering, err = s.keptStage(ctx, c, before, after, entering, now, loc)
 		}
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, st)
 	}
+	// Consent: kept only on the channels the rule targets (none named = both).
+	targets := func(ch rule.Channel) bool { return len(channels) == 0 || slices.Contains(channels, ch) }
 	sms := final.SMS - final.Both
 	email := final.Email - final.Both
 	none := final.Total - final.SMS - final.Email + final.Both
+	both := Segment{"SMS and email", final.Both, true}
+	if !targets(rule.SMS) || !targets(rule.Email) {
+		both.Label = map[bool]string{true: "SMS (and email)", false: "Email (and SMS)"}[targets(rule.SMS)]
+	}
 	out = append(out, Stage{Label: "Consent", Segments: []Segment{
-		{"SMS and email", final.Both, true},
-		{"SMS only", sms, true},
-		{"Email only", email, true},
+		both,
+		{"SMS only", sms, targets(rule.SMS)},
+		{"Email only", email, targets(rule.Email)},
 		{"No consent", none, false},
 	}})
 	return out, nil
@@ -185,19 +193,24 @@ func (s Service) attributeStage(ctx context.Context, a rule.Attribute, before ru
 	return st, nil
 }
 
-func (s Service) keptStage(ctx context.Context, c rule.Condition, before, after rule.Rule, now time.Time, loc *time.Location) (Stage, error) {
-	in, err := s.Counter.Count(ctx, compile.Audience(before, now, loc))
-	if err != nil {
-		return Stage{}, err
+// keptStage: what the condition keeps and drops. entering is the count that reached it when the
+// previous stage already knows it (-1: count it).
+func (s Service) keptStage(ctx context.Context, c rule.Condition, before, after rule.Rule, entering int64, now time.Time, loc *time.Location) (Stage, int64, error) {
+	if entering < 0 {
+		in, err := s.Counter.Count(ctx, compile.Audience(before, now, loc))
+		if err != nil {
+			return Stage{}, 0, err
+		}
+		entering = in.Total
 	}
 	out, err := s.Counter.Count(ctx, compile.Audience(after, now, loc))
 	if err != nil {
-		return Stage{}, err
+		return Stage{}, 0, err
 	}
 	return Stage{Label: stageLabel(c), Segments: []Segment{
 		{short(c), out.Total, true},
-		{"others", in.Total - out.Total, false},
-	}}, nil
+		{"others", entering - out.Total, false},
+	}}, out.Total, nil
 }
 
 // inStageOrder puts conditions in the order a marketer reads a funnel: who they are (country,

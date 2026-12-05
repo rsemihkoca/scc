@@ -1,10 +1,14 @@
-// Package api is the brief service's HTTP surface. Every endpoint is listed in this file.
+// Package api is the brief service's HTTP surface (Huma: typed handlers, request validation and an
+// OpenAPI document built from the types). Every endpoint is registered in this file.
 package api
 
 import (
 	"context"
 	"log/slog"
 	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
@@ -20,17 +24,31 @@ type Deps struct {
 	Log      *slog.Logger
 }
 
-// NewHandler returns the service's HTTP handler.
+func init() { huma.DefaultArrayNullable = false } // a list is never null (owner's rule)
+
+// NewHandler returns the service's HTTP handler. The OpenAPI document is at /openapi.json and the
+// reference page at /docs.
 func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)      // liveness: the process answers
 	mux.HandleFunc("GET /readyz", readiness(d)) // readiness: its databases answer
-	mux.HandleFunc("GET /api/health", health)
-	mux.HandleFunc("GET /api/overview", overview(d))
-	mux.HandleFunc("GET /api/briefs", listBriefs(d))
-	mux.HandleFunc("POST /api/briefs", createBrief(d))              // new brief, then plan it
-	mux.HandleFunc("GET /api/briefs/{id}", getBrief(d))             // brief, versions, latest plan
-	mux.HandleFunc("POST /api/briefs/{id}/answers", answerBrief(d)) // answers -> new version -> plan
-	mux.HandleFunc("POST /api/briefs/{id}/replan", replanBrief(d))  // plan the latest version again
+
+	cfg := huma.DefaultConfig("Smart Campaign Composer — brief service", "1.0.0")
+	cfg.Info.Description = "Briefs, their clarification and their audience. One tenant per service (D03)."
+	cfg.CreateHooks = nil // no "$schema" link in every response body
+	api := humago.New(mux, cfg)
+	h := handlers{d}
+
+	huma.Get(api, "/api/overview", h.overview, op("overview", "The tenant's CRM at a glance"))
+	huma.Get(api, "/api/briefs", h.listBriefs, op("list-briefs", "Briefs, newest first"))
+	huma.Register(api, huma.Operation{OperationID: "create-brief", Method: http.MethodPost, Path: "/api/briefs",
+		Summary: "Store a brief and plan it", DefaultStatus: http.StatusCreated}, h.createBrief)
+	huma.Get(api, "/api/briefs/{id}", h.getBrief, op("get-brief", "A brief, its versions and its latest plan"))
+	huma.Post(api, "/api/briefs/{id}/answers", h.answerBrief, op("answer-brief", "Answer the open questions: a new version, planned again"))
+	huma.Post(api, "/api/briefs/{id}/replan", h.replanBrief, op("replan-brief", "Plan the latest version again"))
 	return mux
+}
+
+func op(id, summary string) func(*huma.Operation) {
+	return func(o *huma.Operation) { o.OperationID, o.Summary = id, summary }
 }

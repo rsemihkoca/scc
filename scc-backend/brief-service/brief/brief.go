@@ -16,7 +16,7 @@ type Brief struct {
 	ID        int64     `json:"id"`
 	Text      string    `json:"text"`    // the latest version's text
 	Version   int       `json:"version"` // the latest version number
-	Status    Status    `json:"status"`
+	Status    Status    `json:"status" enum:"draft,clarifying,audience_ready,rejected"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -24,7 +24,7 @@ type Brief struct {
 type Version struct {
 	Version   int       `json:"version"`
 	Text      string    `json:"text"`
-	Source    Source    `json:"source"`
+	Source    Source    `json:"source" enum:"user,clarification"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -51,7 +51,7 @@ const (
 var transitions = map[Status][]Status{
 	Draft:         {Clarifying, AudienceReady, Rejected},
 	Clarifying:    {Clarifying, AudienceReady, Rejected},
-	AudienceReady: {AudienceReady}, // re-planning the same version
+	AudienceReady: {AudienceReady, Clarifying}, // re-planning the same version may ask again
 	Rejected:      {},
 }
 
