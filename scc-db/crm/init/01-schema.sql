@@ -51,3 +51,9 @@ CREATE TABLE crm.consents (
   updated_at timestamptz NOT NULL,
   PRIMARY KEY (contact_id, channel)
 );
+
+-- When this data set was generated and when it was loaded ("as of" for every count).
+CREATE TABLE crm.snapshot (
+  generated_at timestamptz NOT NULL,
+  loaded_at    timestamptz NOT NULL
+);

@@ -1,0 +1,67 @@
+[
+  {"id": "L01", "brief": "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun.",
+   "rule": {"conditions": [
+     {"kind": "attribute", "field": "city", "op": "in", "values": ["İstanbul"]},
+     {"kind": "event", "event": "cart_add", "category": null, "within_days": 30, "min_count": null, "negate": false},
+     {"kind": "event", "event": "purchase", "category": null, "within_days": 30, "min_count": null, "negate": true}], "channels": []},
+   "want": {"total": 628, "sms": 448, "email": 507}},
+  {"id": "L03", "brief": "Son 30 günde sepete ürün ekleyip satın almayan tüm müşterilere sepet hatırlatması gönder.",
+   "rule": {"conditions": [
+     {"kind": "event", "event": "cart_add", "category": null, "within_days": 30, "min_count": null, "negate": false},
+     {"kind": "event", "event": "purchase", "category": null, "within_days": 30, "min_count": null, "negate": true}], "channels": []},
+   "want": {"total": 2110, "sms": 1474, "email": 1697}},
+  {"id": "L04", "brief": "Daha önce alışveriş yapmış ama son 90 gündür alışveriş yapmamış müşterileri geri kazanalım.",
+   "rule": {"conditions": [
+     {"kind": "event", "event": "purchase", "category": null, "within_days": null, "min_count": null, "negate": false},
+     {"kind": "event", "event": "purchase", "category": null, "within_days": 90, "min_count": null, "negate": true}], "channels": []},
+   "want": {"total": 3975, "sms": 2796, "email": 3144}},
+  {"id": "L05", "brief": "Son 14 günde üye olup henüz hiç alışveriş yapmamış yeni üyelere hoş geldin mesajı gönder.",
+   "rule": {"conditions": [
+     {"kind": "signed_up", "within_days": 14},
+     {"kind": "event", "event": "purchase", "category": null, "within_days": null, "min_count": null, "negate": true}], "channels": []},
+   "want": {"total": 240, "sms": 178, "email": 195}},
+  {"id": "L06", "brief": "Son 12 ayda toplam 5.000 TL üzeri alışveriş yapan müşterilere teşekkür mesajı gönder.",
+   "rule": {"conditions": [{"kind": "spend", "over": 5000, "category": null, "within_days": 365}], "channels": []},
+   "want": {"total": 1140, "sms": 790, "email": 919}},
+  {"id": "L07", "brief": "Saç bakım ürünü almış ama hiç cilt bakım ürünü almamış müşterilere cilt bakım serimizi tanıt.",
+   "rule": {"conditions": [
+     {"kind": "event", "event": "purchase", "category": "hair_care", "within_days": null, "min_count": null, "negate": false},
+     {"kind": "event", "event": "purchase", "category": "skin_care", "within_days": null, "min_count": null, "negate": true}], "channels": []},
+   "want": {"total": 1657, "sms": 1171, "email": 1357}},
+  {"id": "L08", "brief": "Son 30 günde makyaj ürünlerine bakan 18-24 yaş arası kadınlara yeni maskaramızı duyur.",
+   "rule": {"conditions": [
+     {"kind": "attribute", "field": "gender", "op": "in", "values": ["female"]},
+     {"kind": "age", "min_age": 18, "max_age": 24},
+     {"kind": "event", "event": "page_view", "category": "makeup", "within_days": 30, "min_count": null, "negate": false}], "channels": []},
+   "want": {"total": 204, "sms": 137, "email": 158}},
+  {"id": "L09", "brief": "Ankara ve İzmir'deki 35 yaş üstü kadınlara yaşlanma karşıtı serum kampanyası gönder.",
+   "rule": {"conditions": [
+     {"kind": "attribute", "field": "city", "op": "in", "values": ["Ankara", "İzmir"]},
+     {"kind": "attribute", "field": "gender", "op": "in", "values": ["female"]},
+     {"kind": "age", "min_age": 35, "max_age": null}], "channels": []},
+   "want": {"total": 703, "sms": 493, "email": 566}},
+  {"id": "L10", "brief": "Hiç alışveriş yapmamış ama son 30 günde siteyi ziyaret etmiş kullanıcılara ilk sipariş indirimi gönder.",
+   "rule": {"conditions": [
+     {"kind": "event", "event": "purchase", "category": null, "within_days": null, "min_count": null, "negate": true},
+     {"kind": "event", "event": "page_view", "category": null, "within_days": 30, "min_count": null, "negate": false}], "channels": []},
+   "want": {"total": 1648, "sms": 1164, "email": 1337}},
+  {"id": "L11", "brief": "Son 6 ayda en az 3 kez alışveriş yapan sadık müşterilere sadece SMS ile özel teklif gönder.",
+   "rule": {"conditions": [{"kind": "event", "event": "purchase", "category": null, "within_days": 180, "min_count": 3, "negate": false}], "channels": ["sms"]},
+   "want": {"total": 782, "sms": 541, "email": 634}},
+  {"id": "L12", "brief": "Son bir yılda alışveriş yapmış erkek müşterilere Babalar Günü hediye önerisi gönder.",
+   "rule": {"conditions": [
+     {"kind": "attribute", "field": "gender", "op": "in", "values": ["male"]},
+     {"kind": "event", "event": "purchase", "category": null, "within_days": 365, "min_count": null, "negate": false}], "channels": []},
+   "want": {"total": 760, "sms": 525, "email": 606}},
+  {"id": "L13", "brief": "Yurt dışında yaşayan müşterilerimize ücretsiz uluslararası kargo kampanyasını duyur.",
+   "rule": {"conditions": [{"kind": "attribute", "field": "country", "op": "not_in", "values": ["TR"]}], "channels": []},
+   "want": {"total": 142, "sms": 96, "email": 105}},
+  {"id": "L14", "brief": "Sadece e-posta ile: son 60 günde parfüm sepete ekleyip parfüm satın almayan müşterilere hatırlatma.",
+   "rule": {"conditions": [
+     {"kind": "event", "event": "cart_add", "category": "fragrance", "within_days": 60, "min_count": null, "negate": false},
+     {"kind": "event", "event": "purchase", "category": "fragrance", "within_days": 60, "min_count": null, "negate": true}], "channels": ["email"]},
+   "want": {"total": 251, "sms": 180, "email": 203}},
+  {"id": "L15", "brief": "VIP müşterilerimize yeni parfüm koleksiyonunu duyur.",
+   "rule": {"conditions": [], "channels": []},
+   "want": {"total": 10000, "sms": 7043, "email": 7972}}
+]

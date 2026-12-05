@@ -47,8 +47,9 @@ services:
       BRIEF_DATABASE_URL: postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable
       CRM_DATABASE_URL: postgres://crm_reader:crm-reader-local-dev@crm-db:5432/crm?sslmode=disable
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    working_dir: /src/brief-service
     volumes:
-      - ./scc-backend/brief-service:/src
+      - ./scc-backend:/src # brief-service imports ../dsl
       - ./scc-db:/scc-db:ro # tests load the schemas from here
       - gomod:/go/pkg/mod
       - gocache:/root/.cache/go-build

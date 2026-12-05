@@ -81,3 +81,16 @@ Kullanıcının kararı (araştırma: 4 Aralık).
 - Client tipleri: openapi-typescript + openapi-fetch (OpenAPI'den üretilir).
 - Mimari: DDD + hexagonal (domain / app / adapters), main.go'da elle bağlama; DI container yok.
 - Açık: DB erişimi (Jet adayı, DSL araştırmasıyla birlikte karar), kuyruk (River / ayrı kuyruk / Restate tartışılıyor).
+
+## D12 · DSL: aşamalı doğrulama hattı, sadece SELECT
+Kullanıcının kararı (araştırma: 4 Aralık).
+- Karar: Kitle kuralı kendi küçük tipli dilimiz (`scc-backend/dsl`). Hazır filtre dilleri (CEL, JsonLogic, Hasura/Mongo filtreleri) olay bazlı koşulları (son N günde yaptı/yapmadı, en az N kez, toplam harcama) desteklemiyor; segmentasyon ürünleri de kendi tipli dilini kullanıyor. SQL üretimi hazır bileşende: go-jet (D10).
+- Hat: decode (JSON, boyut, üst seviye) → schema (her koşul kendi türüne uyar: alanlar, tipler, enum'lar) → semantic (sınırlar, çelişkiler, tenant'ın gerçek değerleri, tekrarlar) → normalize (tek biçim, hash) → compile (jet). Her aşama kendi sorunlarının hepsini birlikte döner; sonraki aşama çalışmaz. Yeni bir hatalı örnek görüldükçe önce teste, sonra `semanticChecks` listesine eklenir.
+- Sadece okuma, üç bağımsız katman: derleyici yalnızca `SelectStatement` üretir ve değerler hep parametredir; DSL kaynağında jet'in `Raw` kapıları yasak (test); sorgular yazma yetkisi olmayan `crm_reader` rolüyle, read-only transaction'da çalışır.
+- Tablo tipleri CRM şemasından üretilir (`make dsl-gen`); şemanın tek kaynağı `scc-db`.
+
+## D13 · AI ile kaliteyi korumanın iki test döngüsü
+Kullanıcının kararı.
+- Kural → SQL → sayım: altın brief'lerin kuralları seed'li CRM'de bilinen kitleyi vermeli (`dsl/tests/testdata/golden.json`).
+- Brief → kural (prompt): her prompt sürümü önceki bütün brief örneklerini geçmeli. Prompt "When / Do / Always" satırlarından oluşur; her satır tek kural, kurallar çelişmez ve tekrar etmez.
+- Örnekler ve uç durumlar arttıkça testler büyür; farklı bakış açısı için senaryolar ileride birden fazla agent'la üretilir.
