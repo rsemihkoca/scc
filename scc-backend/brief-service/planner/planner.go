@@ -97,3 +97,20 @@ type Unmapped struct {
 	Phrase string `json:"phrase"`
 	Reason string `json:"reason"`
 }
+
+// OrEmpty replaces missing lists with empty ones, so clients never see null.
+func (f Feedback) OrEmpty() Feedback {
+	if f.Mapped == nil {
+		f.Mapped = []Mapped{}
+	}
+	if f.Assumptions == nil {
+		f.Assumptions = []string{}
+	}
+	if f.Unmapped == nil {
+		f.Unmapped = []Unmapped{}
+	}
+	if f.Content == nil {
+		f.Content = []string{}
+	}
+	return f
+}

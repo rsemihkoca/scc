@@ -142,6 +142,7 @@ func (s *Service) plan(ctx context.Context, b brief.Brief) (View, error) {
 	rec := brief.PlanRecord{BriefVersion: b.Version, Round: b.Version, ReferenceAt: now, PromptVersion: planner.PromptVersion}
 
 	res, out := s.decide(ctx, b, now)
+	res.Feedback = res.Feedback.OrEmpty()
 	rec.Status, rec.Model, rec.RawOutput = res.Status, out.Model, out.Raw
 	if rec.Model == "" {
 		rec.Model = "none"
