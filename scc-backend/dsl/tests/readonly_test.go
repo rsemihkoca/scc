@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl"
+	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
 )
 
 // A rule can only ever read. Three independent layers make sure of it; each is tested.
@@ -19,9 +19,9 @@ import (
 // 1. The compiler only builds SELECT statements, and values never enter the SQL text.
 func TestCompiledQueryIsASelectWithBoundValues(t *testing.T) {
 	db := crmDB(t)
-	env := dsl.Env{Now: time.Now(), Vocabulary: vocabulary(t, db)}
+	env := pipeline.Env{Now: time.Now(), Catalog: tenantCatalog(t, db)}
 	for _, g := range goldens(t) {
-		q, err := dsl.Compile(g.Rule, env)
+		q, err := pipeline.Run(g.Rule, env)
 		require.NoError(t, err)
 		sql, args := q.SQL()
 		require.True(t, strings.HasPrefix(strings.TrimSpace(sql), "SELECT"), sql)
@@ -37,8 +37,12 @@ func TestCompiledQueryIsASelectWithBoundValues(t *testing.T) {
 
 // 2. The dsl package has no way to write raw SQL: jet's Raw escape hatches are banned in its source.
 func TestNoRawSQLInTheDSL(t *testing.T) {
-	files, err := filepath.Glob("../*.go")
-	require.NoError(t, err)
+	var files []string
+	for _, dir := range []string{"rule", "catalog", "issue", "validate", "compile", "pipeline", "llmschema"} {
+		fs, err := filepath.Glob(filepath.Join("..", dir, "*.go"))
+		require.NoError(t, err)
+		files = append(files, fs...)
+	}
 	require.NotEmpty(t, files)
 	raw := regexp.MustCompile(`\bRaw[A-Za-z]*\(`)
 	for _, f := range files {
