@@ -8,6 +8,7 @@ import { fmt, type Step } from '../api'
 const props = defineProps<{ steps: Step[] }>()
 
 const W = 760
+const pad = 40 // room for the first and last labels
 const H = 220
 const colW = 14
 const top = 24
@@ -38,7 +39,7 @@ const bands = computed(() =>
 
 <template>
   <div class="overflow-x-auto">
-    <svg :viewBox="`-4 0 ${W + 8} ${H + top + 70}`" class="w-full min-w-[560px]" role="img" aria-label="Audience funnel">
+    <svg :viewBox="`${-pad} 0 ${W + 2 * pad} ${H + top + 28}`" class="w-full min-w-[560px]" role="img" aria-label="Audience funnel">
       <path v-for="(d, i) in bands" :key="'b' + i" :d="d" class="fill-primary/25" />
       <g v-for="(c, i) in cols" :key="'c' + i">
         <rect :x="c.x" :y="top" :width="colW" :height="H" class="fill-neutral-200 dark:fill-neutral-800" rx="2" />

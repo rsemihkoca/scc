@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"unicode/utf8"
 )
 
 // UnusableError: the model answered, but not in a usable form. Raw is kept for audit.
@@ -29,7 +30,29 @@ func Decode(raw []byte) (Output, error) {
 	return out, nil
 }
 
+// Limits on the planner's free text: it is shown to the marketer and, for brief_addition, merged
+// into the brief. Long text is a sign of a misread or of injected content.
+const (
+	MaxLabel         = 200
+	MaxBriefAddition = 300
+	MaxFeedbackItems = 20
+)
+
 func envelopeProblem(o Output) string {
+	for i, q := range o.Questions {
+		for j, opt := range q.Options {
+			if utf8.RuneCountInString(opt.Label) > MaxLabel || utf8.RuneCountInString(q.Question) > MaxLabel {
+				return fmt.Sprintf("question %d option %d: question or label longer than %d characters", i+1, j+1, MaxLabel)
+			}
+			if utf8.RuneCountInString(opt.BriefAddition) > MaxBriefAddition {
+				return fmt.Sprintf("question %d option %d: brief_addition longer than %d characters", i+1, j+1, MaxBriefAddition)
+			}
+		}
+	}
+	f := o.Feedback
+	if len(f.Mapped) > MaxFeedbackItems || len(f.Assumptions) > MaxFeedbackItems || len(f.Unmapped) > MaxFeedbackItems || len(f.Content) > MaxFeedbackItems {
+		return fmt.Sprintf("more than %d feedback items in a list", MaxFeedbackItems)
+	}
 	switch o.Status {
 	case Ready:
 		if len(o.Rule) == 0 || string(o.Rule) == "null" {
