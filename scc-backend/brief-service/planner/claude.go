@@ -29,7 +29,7 @@ func (c *Claude) Plan(ctx context.Context, in Input) (Output, error) {
 			Effort: anthropic.OutputConfigEffortMedium,
 			Format: anthropic.JSONOutputFormatParam{Schema: Schema(in.Catalog)},
 		},
-		Messages: []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(userPrompt(in)))},
+		Messages: []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(UserPrompt(in)))},
 	})
 	if err != nil {
 		return Output{}, fmt.Errorf("claude: %w", err)

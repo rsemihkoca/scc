@@ -2,6 +2,7 @@ package planner
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -46,7 +47,12 @@ NEVER ask more than 5 questions; ask only what changes the audience; prefer a st
 NEVER return a rule with a condition the brief did not ask for.
 NEVER return an empty rule unless the brief targets everyone on purpose.`
 
-func userPrompt(in Input) string {
+// briefTag finds anything that looks like our delimiter, so a brief cannot close <brief> early and
+// write outside it.
+var briefTag = regexp.MustCompile(`(?i)<\s*/?\s*brief\s*>`)
+
+// UserPrompt is the user message: the tenant's vocabulary, then the brief inside <brief>.
+func UserPrompt(in Input) string {
 	var b strings.Builder
 	loc := in.Location
 	fmt.Fprintf(&b, "Tenant: %s (currency %s)\n", in.TenantName, in.Catalog.Currency)
@@ -65,6 +71,6 @@ func userPrompt(in Input) string {
 			b.WriteString("- " + p + "\n")
 		}
 	}
-	fmt.Fprintf(&b, "\n<brief>\n%s\n</brief>", in.Brief)
+	fmt.Fprintf(&b, "\n<brief>\n%s\n</brief>", briefTag.ReplaceAllString(in.Brief, "[brief]"))
 	return b.String()
 }
