@@ -51,6 +51,7 @@ services:
     volumes:
       - ./scc-backend:/src # brief-service imports ../dsl
       - ./scc-db:/scc-db:ro # tests load the schemas from here
+      - ./scc-docs/journal:/scc-docs-journal # make eval writes its result table here
       - gomod:/go/pkg/mod
       - gocache:/root/.cache/go-build
     depends_on:

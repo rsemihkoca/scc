@@ -3,7 +3,7 @@
 SECRETS := scc-infra/coolify-sops/production/scc/secrets.env
 TEST_DB := postgres://brief:brief-local-dev@brief-db:5432/postgres?sslmode=disable
 
-.PHONY: dev dev-nokey down reset-data logs test crm-data dsl-gen
+.PHONY: dev dev-nokey down reset-data logs test eval crm-data dsl-gen
 
 dev: ## start everything with hot reload; UI at http://localhost:5173
 	sops exec-env $(SECRETS) 'docker compose up -d --build'
@@ -37,3 +37,9 @@ dsl-gen: ## regenerate the typed CRM tables (scc-backend/dsl/crm) from the runni
 	docker compose run --rm --no-deps -w /src/dsl brief-service sh -c '\
 	  rm -rf /tmp/jet && go run $(JET) -dsn=$(CRM_READER) -schema=crm -path=/tmp/jet && \
 	  rm -rf crm/table && mkdir -p crm && cp -r /tmp/jet/crm/crm/table crm/table'
+
+EVAL_BRIEF := postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable
+
+eval: ## prompt regression against the real model (needs the key: make dev first); writes scc-docs/journal/eval-<prompt>.md
+	docker compose up -d --wait crm-db brief-db
+	docker compose run --rm --no-deps -e TEST_CRM_URL=$(CRM_READER) -e EVAL_BRIEF_URL=$(EVAL_BRIEF) brief-service go test -tags eval -count=1 -v ./tests/eval

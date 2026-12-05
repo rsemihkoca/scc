@@ -23,7 +23,7 @@ import (
 
 // PromptVersion changes with every change to the prompts or the output schemas. Every version
 // must pass all earlier brief cases (D13).
-const PromptVersion = "plan-v3"
+const PromptVersion = "plan-v4"
 
 // MaxQuestions per round, MaxRounds of clarification (D15).
 const (

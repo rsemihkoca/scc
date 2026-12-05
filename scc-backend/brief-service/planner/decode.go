@@ -87,6 +87,9 @@ func questionsProblem(qs []Question) string {
 		if len(q.Options) == 0 {
 			return fmt.Sprintf("question %d has no options", i+1)
 		}
+		if q.Topic == "" || q.Question == "" {
+			return fmt.Sprintf("question %d needs a topic and a question", i+1)
+		}
 		if utf8.RuneCountInString(q.Question) > MaxLabel {
 			return fmt.Sprintf("question %d longer than %d characters", i+1, MaxLabel)
 		}
