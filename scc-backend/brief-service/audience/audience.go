@@ -53,7 +53,7 @@ func (s Service) Evaluate(ctx context.Context, rawRule []byte, cat catalog.Catal
 		return Audience{}, err
 	}
 
-	d := describer{now: now, loc: loc}
+	d := describer{now: now, loc: loc, currency: cat.Currency}
 	a := Audience{Hash: res.Hash, Counts: counts, Channels: res.Rule.Channels, Warnings: res.Warnings}
 	a.Rule, _ = json.Marshal(rule.Wire(res.Rule))
 	if a.Channels == nil {
@@ -61,6 +61,9 @@ func (s Service) Evaluate(ctx context.Context, rawRule []byte, cat catalog.Catal
 	}
 	if a.Warnings == nil {
 		a.Warnings = []string{}
+	}
+	if counts.Total == 0 {
+		a.Warnings = append(a.Warnings, "No one matches this rule. Check the conditions, or this audience is simply empty today.")
 	}
 	a.Conditions = make([]string, len(res.Rule.Conditions))
 	for i, c := range res.Rule.Conditions {

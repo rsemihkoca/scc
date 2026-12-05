@@ -38,10 +38,13 @@ func tinyCRM(t *testing.T) *pgxpool.Pool {
 	return db
 }
 
-// everyoneInIstanbul is a scripted AI answer for any brief: city in [İstanbul].
-var everyoneInIstanbul = planner.ScriptedAnswer{WhenBriefContains: "", JSON: `{"status":"ready","questions":[],"reject_reason":null,
-	"rule":{"conditions":[{"kind":"attribute","field":"city","op":"in","values":["İstanbul"]}],"channels":[]},
-	"feedback":{"mapped":[],"assumptions":[],"unmapped":[],"content":[]}}`}
+// istanbul: a scripted AI that reads every brief as clear and writes city in [İstanbul].
+func istanbul() *planner.Scripted {
+	return &planner.Scripted{
+		Reads: []planner.Scripted1{{JSON: `{"status":"ready","questions":[],"reason":"","feedback":{"mapped":[],"assumptions":[],"unmapped":[],"content":[]}}`}},
+		Rules: []planner.Scripted1{{JSON: `{"conditions":[{"kind":"attribute","field":"city","op":"in","values":["İstanbul"]}],"channels":[]}`}},
+	}
+}
 
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
@@ -53,7 +56,7 @@ func newServer(t *testing.T) *httptest.Server {
 		CRM:    reader,
 		Log:    log,
 		Planning: &planning.Service{
-			Briefs: briefs, Planner: &planner.Scripted{Answers: []planner.ScriptedAnswer{everyoneInIstanbul}},
+			Briefs: briefs, Planner: istanbul(),
 			Audience: audience.Service{Counter: reader}, Catalog: reader, TenantName: "L'Oréal",
 			Location: time.UTC, Clock: time.Now, Log: log,
 		},
@@ -100,7 +103,7 @@ func TestCreateThenReadBrief(t *testing.T) {
 	if code := call(t, srv, "POST", "/api/briefs", `{"text":"Win back skincare customers"}`, &created); code != 201 {
 		t.Fatalf("create: %d", code)
 	}
-	if created.Brief.ID == 0 || created.Brief.Status != brief.AudienceReady || created.Plan == nil || len(created.Versions) != 1 {
+	if created.Brief.ID == 0 || created.Brief.Status != brief.AudienceReady || created.Plan.ID == 0 || len(created.Versions) != 1 {
 		t.Fatalf("created = %+v", created)
 	}
 
@@ -126,7 +129,8 @@ func TestBadRequestsAreRejected(t *testing.T) {
 		{"unknown id", "GET", "/api/briefs/999", "", 404},
 		{"non-numeric id", "GET", "/api/briefs/abc", "", 404},
 		{"wrong method", "DELETE", "/api/briefs/1", "", 405},
-		{"answers for an unknown brief", "POST", "/api/briefs/999/answers", `{"answers":[{"question":0,"option":0}]}`, 404},
+		{"answers for an unknown brief", "POST", "/api/briefs/999/answers", `{"plan_id":1,"answers":[{"question":0,"choice":{"kind":"option","index":0}}]}`, 404},
+		{"answer with an unknown choice kind", "POST", "/api/briefs/1/answers", `{"plan_id":1,"answers":[{"question":0,"choice":{"kind":"maybe"}}]}`, 400},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

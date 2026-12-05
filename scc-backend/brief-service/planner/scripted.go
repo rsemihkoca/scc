@@ -2,39 +2,67 @@ package planner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 )
 
-// Scripted is the planner for tests and for running without an API key: it answers from a script
-// of (brief substring -> raw JSON answer). It goes through the same Decode as the real planner.
+// Scripted is the planner for tests and for running without an API key: it answers from scripts
+// of (brief substring -> raw JSON), through the same decoding as the real planner. The first
+// matching entry wins.
 type Scripted struct {
-	Answers []ScriptedAnswer
-	Calls   []Input // every input it was asked, for assertions
+	Reads []Scripted1
+	Rules []Scripted1
+
+	mu        sync.Mutex
+	ReadCalls []Input
+	RuleCalls []Input
 }
 
-type ScriptedAnswer struct {
+// Scripted1 is one scripted answer.
+type Scripted1 struct {
 	WhenBriefContains string
-	OnRetry           bool // answer only the retry (the input lists problems)
+	OnRetry           bool // answer only a retry (the input lists problems)
 	JSON              string
 }
 
-func (s *Scripted) Plan(_ context.Context, in Input) (Output, error) {
-	s.Calls = append(s.Calls, in)
-	for _, a := range s.Answers {
+func (s *Scripted) find(script []Scripted1, in Input) (string, error) {
+	for _, a := range script {
 		if strings.Contains(in.Brief, a.WhenBriefContains) && a.OnRetry == (len(in.Problems) > 0) {
-			out, err := Decode([]byte(a.JSON))
-			out.Model = "scripted"
-			return out, err
+			return a.JSON, nil
 		}
 	}
-	return Output{}, fmt.Errorf("scripted planner: no answer for brief %q", in.Brief)
+	return "", fmt.Errorf("scripted planner: no answer for brief %q (retry=%v)", in.Brief, len(in.Problems) > 0)
 }
 
-// Unconfigured is used when no API key is set: it says so instead of guessing.
+func (s *Scripted) Read(_ context.Context, in Input) (Answer[Reading], error) {
+	s.mu.Lock()
+	s.ReadCalls = append(s.ReadCalls, in)
+	s.mu.Unlock()
+	raw, err := s.find(s.Reads, in)
+	if err != nil {
+		return Answer[Reading]{}, err
+	}
+	r, err := DecodeReading([]byte(raw))
+	return Answer[Reading]{Value: r, Model: "scripted", Raw: raw}, err
+}
+
+func (s *Scripted) Rule(_ context.Context, in Input) (Answer[json.RawMessage], error) {
+	s.mu.Lock()
+	s.RuleCalls = append(s.RuleCalls, in)
+	s.mu.Unlock()
+	raw, err := s.find(s.Rules, in)
+	return Answer[json.RawMessage]{Value: json.RawMessage(raw), Model: "scripted", Raw: raw}, err
+}
+
+// Unconfigured is used when no API key is set: every call fails as unavailable.
 type Unconfigured struct{}
 
-func (Unconfigured) Plan(context.Context, Input) (Output, error) {
-	reason := "The AI is not configured (ANTHROPIC_API_KEY is missing), so the brief was not read."
-	return Output{Status: Reject, RejectReason: &reason, Model: "none", Raw: "{}"}, nil
+func (Unconfigured) Read(context.Context, Input) (Answer[Reading], error) {
+	return Answer[Reading]{}, fmt.Errorf("%w: ANTHROPIC_API_KEY is not set", ErrUnavailable)
+}
+
+func (Unconfigured) Rule(context.Context, Input) (Answer[json.RawMessage], error) {
+	return Answer[json.RawMessage]{}, fmt.Errorf("%w: ANTHROPIC_API_KEY is not set", ErrUnavailable)
 }

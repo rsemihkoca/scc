@@ -1,4 +1,8 @@
 // Package rule is the audience rule model. It holds no logic about validity or SQL.
+//
+// No field is ever null: where something can be absent or take different shapes, it is a closed
+// set of types (a union) — a Window, an Occurrence, an Amount, an AgeRange — each with its own
+// "kind" on the wire.
 package rule
 
 // Rule is an audience: every condition must hold (AND). An empty rule is everyone.
@@ -7,8 +11,8 @@ type Rule struct {
 	Channels   []Channel // empty means both
 }
 
-// Condition is one filter. The set of kinds is closed: only this package can add one (isCondition),
-// and every consumer handles all kinds through Visitor.
+// Condition is one filter. The set is closed (isCondition is unexported); every consumer handles
+// all kinds through Visitor.
 type Condition interface {
 	Kind() Kind
 	isCondition()
@@ -25,7 +29,6 @@ const (
 	KindSpend     Kind = "spend"
 )
 
-// Kinds lists every kind, in a fixed order.
 var Kinds = []Kind{KindAttribute, KindAge, KindSignedUp, KindEvent, KindSpend}
 
 // Attribute: a contact field is (or is not) one of the values.
@@ -35,33 +38,29 @@ type Attribute struct {
 	Values []string `json:"values"`
 }
 
-// Age: the contact's age in whole years is within [Min, Max]; either bound may be open.
+// Age: the contact's age in whole years, at the reference moment, is within Range.
 type Age struct {
-	Min *int `json:"min_age"`
-	Max *int `json:"max_age"`
+	Range AgeRange `json:"range"`
 }
 
-// SignedUp: the contact signed up in the last WithinDays days.
+// SignedUp: the contact signed up within Window.
 type SignedUp struct {
-	WithinDays int `json:"within_days"`
+	Window Window `json:"window"`
 }
 
-// Event: the contact did Event at least MinCount times (default 1), optionally in one category and
-// in the last WithinDays days. Negate: the contact did NOT (fewer than MinCount times).
+// Event: how many times the contact did Event (in Category, within Window).
 type Event struct {
-	Event      EventType `json:"event"`
-	Category   *Category `json:"category"`
-	WithinDays *int      `json:"within_days"`
-	MinCount   *int      `json:"min_count"`
-	Negate     bool      `json:"negate"`
+	Event    EventType  `json:"event"`
+	Category Category   `json:"category"` // AnyCategory or one category
+	Window   Window     `json:"window"`
+	Times    Occurrence `json:"times"`
 }
 
-// Spend: the contact's purchases add up to strictly more than Over (major currency units),
-// optionally in one category and in the last WithinDays days.
+// Spend: the contact's purchases (in Category, within Window) compared with Amount.
 type Spend struct {
-	Over       int       `json:"over"`
-	Category   *Category `json:"category"`
-	WithinDays *int      `json:"within_days"`
+	Category Category `json:"category"`
+	Window   Window   `json:"window"`
+	Amount   Amount   `json:"amount"`
 }
 
 func (Attribute) Kind() Kind { return KindAttribute }
@@ -76,13 +75,18 @@ func (SignedUp) isCondition()  {}
 func (Event) isCondition()     {}
 func (Spend) isCondition()     {}
 
-// MinCountOrDefault is how many times an Event must have happened.
-func (e Event) MinCountOrDefault() int {
-	if e.MinCount == nil {
-		return 1
-	}
-	return *e.MinCount
+// MarshalJSON writes the condition with its kind, the same shape the decoder reads.
+func (c Attribute) MarshalJSON() ([]byte, error) {
+	type t Attribute
+	return withKind(string(c.Kind()), t(c))
 }
+func (c Age) MarshalJSON() ([]byte, error) { type t Age; return withKind(string(c.Kind()), t(c)) }
+func (c SignedUp) MarshalJSON() ([]byte, error) {
+	type t SignedUp
+	return withKind(string(c.Kind()), t(c))
+}
+func (c Event) MarshalJSON() ([]byte, error) { type t Event; return withKind(string(c.Kind()), t(c)) }
+func (c Spend) MarshalJSON() ([]byte, error) { type t Spend; return withKind(string(c.Kind()), t(c)) }
 
 // Value types. Which values exist is the tenant catalog's business, not the model's.
 type (
@@ -96,6 +100,9 @@ type (
 const (
 	OpIn    Op = "in"
 	OpNotIn Op = "not_in"
+
+	// AnyCategory: no category filter. A value, not a missing field.
+	AnyCategory Category = "any"
 
 	Purchase EventType = "purchase" // spend sums purchases
 

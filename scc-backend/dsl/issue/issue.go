@@ -30,6 +30,7 @@ const (
 	UnknownValue    Code = "unknown_value"
 	Contradiction   Code = "contradiction"
 	DuplicateFilter Code = "duplicate_filter"
+	Tautology       Code = "tautology"
 )
 
 // Issue is one problem with a rule.

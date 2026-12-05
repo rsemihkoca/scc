@@ -3,7 +3,6 @@ package validate
 import (
 	"strings"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
 )
@@ -24,8 +23,8 @@ type Limits struct{}
 func (Limits) Name() string       { return "numbers and lists are within bounds" }
 func (Limits) Stage() issue.Stage { return issue.StageSemantic }
 
-func (Limits) Validate(r rule.Rule, _ catalog.Catalog) []issue.Issue {
-	l := limitsVisitor{}
+func (Limits) Validate(r rule.Rule, _ Context) []issue.Issue {
+	l := limits{}
 	if len(r.Conditions) > MaxConditions {
 		l.add(issue.TooMany, "conditions", "%d conditions, max %d", len(r.Conditions), MaxConditions)
 	}
@@ -36,23 +35,29 @@ func (Limits) Validate(r rule.Rule, _ catalog.Catalog) []issue.Issue {
 	return l.issues
 }
 
-// limitsVisitor checks one condition at a time; each kind has its own bounds.
-type limitsVisitor struct {
+// limits checks one condition at a time (Visitor); each kind has its own bounds.
+type limits struct {
 	i      int
 	issues []issue.Issue
 }
 
-func (l *limitsVisitor) add(code issue.Code, path, format string, a ...any) {
+func (l *limits) add(code issue.Code, path, format string, a ...any) {
 	l.issues = append(l.issues, issue.New(issue.StageSemantic, code, path, format, a...))
 }
 
-func (l *limitsVisitor) within(field string, v *int, lo, hi int) {
-	if v != nil && (*v < lo || *v > hi) {
-		l.add(issue.OutOfRange, issue.At(l.i, field), "%d is outside %d..%d", *v, lo, hi)
+func (l *limits) within(field string, v, lo, hi int) {
+	if v < lo || v > hi {
+		l.add(issue.OutOfRange, issue.At(l.i, field), "%d is outside %d..%d", v, lo, hi)
 	}
 }
 
-func (l *limitsVisitor) Attribute(a rule.Attribute) struct{} {
+func (l *limits) window(w rule.Window) {
+	if d, ok := w.(rule.LastDays); ok {
+		l.within("window.days", d.Days, 1, MaxDays)
+	}
+}
+
+func (l *limits) Attribute(a rule.Attribute) struct{} {
 	if len(a.Values) == 0 {
 		l.add(issue.EmptyValues, issue.At(l.i, "values"), "at least one value is required")
 	}
@@ -67,31 +72,49 @@ func (l *limitsVisitor) Attribute(a rule.Attribute) struct{} {
 	return struct{}{}
 }
 
-func (l *limitsVisitor) Age(a rule.Age) struct{} {
-	if a.Min == nil && a.Max == nil {
-		l.add(issue.OutOfRange, issue.At(l.i, ""), "age needs min_age or max_age")
+func (l *limits) Age(a rule.Age) struct{} {
+	switch r := a.Range.(type) {
+	case rule.AgeAtLeast:
+		l.within("range.years", r.Years, 0, MaxAge)
+	case rule.AgeAtMost:
+		l.within("range.years", r.Years, 0, MaxAge)
+	case rule.AgeBetween:
+		l.within("range.min", r.Min, 0, MaxAge)
+		l.within("range.max", r.Max, 0, MaxAge)
+		if r.Min > r.Max {
+			l.add(issue.Contradiction, issue.At(l.i, "range"), "min %d > max %d", r.Min, r.Max)
+		}
 	}
-	l.within("min_age", a.Min, 0, MaxAge)
-	l.within("max_age", a.Max, 0, MaxAge)
-	if a.Min != nil && a.Max != nil && *a.Min > *a.Max {
-		l.add(issue.Contradiction, issue.At(l.i, ""), "min_age %d > max_age %d", *a.Min, *a.Max)
+	return struct{}{}
+}
+
+func (l *limits) SignedUp(s rule.SignedUp) struct{} {
+	l.window(s.Window)
+	return struct{}{}
+}
+
+func (l *limits) Event(e rule.Event) struct{} {
+	l.window(e.Window)
+	switch t := e.Times.(type) {
+	case rule.AtLeast:
+		l.within("times.count", t.Count, 1, MaxCount)
+	case rule.FewerThan:
+		l.within("times.count", t.Count, 1, MaxCount)
 	}
 	return struct{}{}
 }
 
-func (l *limitsVisitor) SignedUp(s rule.SignedUp) struct{} {
-	l.within("within_days", &s.WithinDays, 1, MaxDays)
-	return struct{}{}
-}
-
-func (l *limitsVisitor) Event(e rule.Event) struct{} {
-	l.within("within_days", e.WithinDays, 1, MaxDays)
-	l.within("min_count", e.MinCount, 1, MaxCount)
-	return struct{}{}
-}
-
-func (l *limitsVisitor) Spend(s rule.Spend) struct{} {
-	l.within("over", &s.Over, 0, MaxSpend)
-	l.within("within_days", s.WithinDays, 1, MaxDays)
+func (l *limits) Spend(s rule.Spend) struct{} {
+	l.window(s.Window)
+	switch a := s.Amount.(type) {
+	case rule.MoreThan:
+		l.within("amount.value", a.Value, 0, MaxSpend)
+	case rule.NotLess:
+		l.within("amount.value", a.Value, 1, MaxSpend)
+	case rule.LessThan:
+		l.within("amount.value", a.Value, 1, MaxSpend)
+	case rule.NotMore:
+		l.within("amount.value", a.Value, 0, MaxSpend)
+	}
 	return struct{}{}
 }

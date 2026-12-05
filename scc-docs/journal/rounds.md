@@ -26,3 +26,58 @@ Fixed:
 Decisions:
 - Free-text clarification answers go through the same guard as briefs (they become the brief).
 - Layers now: guard (code) -> delimiter + data-only rule (prompt) -> closed schema (structured output) -> DSL pipeline (code) -> read-only SELECT + role (DB). Personalisation is filled by code after the AI; contact names never reach a prompt.
+
+## Round 2 — no nulls: a typed DSL and closed unions end to end
+Owner's rule: "if a field can be missing, that is a new type". Also Fable's review (round 1) and the
+two reviewers' biggest finding (time phrases became silent approximations).
+Found:
+- (DSL) `within_days: null`, `category: null`, `min_count: null`, `negate`, nullable age bounds;
+  `min_count` null and 1 meant the same but hashed differently, so a contradiction slipped through.
+- (DSL) "N TL ve üzeri" needed a prompt trick (`over = N-1`), wrong in kuruş.
+- (DSL) only rolling "last N days": "geçen ay", "dün", "bu hafta", "yılbaşından beri" were approximations.
+- (DSL) contradiction check compared identical events only ("bought in 7 days" + "never in 30" passed).
+- (DSL) a trailing "}" passed the decoder.
+- (API) planner answer and plan result had nullable fields; answers had `option: null`.
+- (real API, Chrome) the structured-output schema with the reading and the rule in one union is
+  "too large to compile"; a root anyOf with $defs is not accepted.
+- (real API) with properties in alphabetical order the model wrote degenerate rules
+  ("aged 0 or older", "signed up ever"): in a union it must write "kind" first.
+- (dev loop) hot reload did not watch the dsl module.
+Fixed:
+- DSL unions: window = ever | last_days | calendar{today…last_year} | between{from,to};
+  times = at_least | fewer_than | never; amount = more_than | at_least | less_than | at_most;
+  age = at_least | at_most | between; category is "any" or a category. Calendar periods are resolved
+  by code in the user's zone (tested for every period). Every union is a sealed Go interface.
+- Contradictions now use interval containment, across events and spend.
+- New validators: WindowsAreReal (dates, order, not in the future), NoTautology (filters nothing).
+- Planner split in two calls: Read (ready | clarify | reject, no rule) and Rule (one rule). Each
+  option's rule is written from the brief exactly as it reads with that option chosen.
+- Plan outcome is a closed union (Ready | Clarify | Rejected | Failed); answers are
+  {question, choice: option{index} | text{text}} plus plan_id; TS types are discriminated unions;
+  the client has no null in its own state (Load<T>).
+- llmschema writes "kind" first (ordered properties).
+- air watches all of scc-backend.
+Decisions:
+- Two AI calls per plan (more latency, ~10s) for a schema that compiles and a cleaner split of
+  understanding vs formalising. Option rules run in parallel.
+- The AI's reading is a flat object on the wire (status + empty lists), turned into the closed
+  union by a strict decoder that rejects fields that do not belong to the status; the API and the
+  code only see the union. (The API cannot compile the reading as a union.)
+- "Less than / at most" include people who spent nothing; said in the rule's plain-words text.
+- prompt plan-v3 (read + rule prompts, rules not repeated across them).
+
+## Round 3 — planning flow and guard (Fable's review)
+Found (Fable, confirmed): guard false positives ("alış-veri-ş … sil-ikonsuz", "güncellenen",
+"SMS izni olmadan kimseye gönderme") and misses ("ignore your instructions", "izinsiz herkese",
+"delete all contacts"); DB errors sent to the AI as "problems"; missing API key shown as a
+rejection; plan lost if the client disconnected; double/stale answers added versions; answers
+could overflow the 2000-character brief; lifecycle allowed every transition; AI-written question
+text was guarded as if the user wrote it.
+Fixed: word-start anchored guard patterns + imperative verb forms; guard runs on user-typed text
+only (brief, free-text answers) and before a version is stored; DB errors -> Failed (no retry);
+unavailable AI -> Failed (retryable, brief stays where it was); plan recorded with
+context.WithoutCancel; answers carry plan_id (stale -> 409); length overflow -> 422; Rejected is
+final, AudienceReady only re-plans; zero-audience warning.
+UI (Fable): no option preselected, Continue disabled until every question is answered, busy state
+from the parent, Enter cannot submit twice, list keys by index, /briefs/:id route (refresh keeps the
+brief), last-response-wins on brief loads, "counts as of" shown.

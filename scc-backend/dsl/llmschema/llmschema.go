@@ -1,53 +1,132 @@
 // Package llmschema builds the JSON Schema the LLM's structured output must follow, from one
 // tenant's catalog. The language has one definition: the same closed sets the validators check.
-// Structured outputs guarantee the shape; numeric bounds are not expressible there and are
-// enforced by validate.Limits.
+// No field is nullable: every alternative is its own object with a "kind" (a union).
+// Numeric bounds are not expressible in structured outputs and are enforced by validate.Limits.
 package llmschema
 
 import (
+	"bytes"
+	"encoding/json"
 	"slices"
 
 	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
 )
 
-// For returns the rule schema for a tenant.
-func For(c catalog.Catalog) map[string]any {
-	category := nullable(enum(c.Categories))
-	condition := map[string]any{"anyOf": []any{
-		object(rule.KindAttribute, map[string]any{"field": enum(c.FieldNames()), "op": enum(rule.Ops), "values": array(str())}),
-		object(rule.KindAge, map[string]any{"min_age": nullable(integer()), "max_age": nullable(integer())}),
-		object(rule.KindSignedUp, map[string]any{"within_days": integer()}),
-		object(rule.KindEvent, map[string]any{"event": enum(c.Events), "category": category,
-			"within_days": nullable(integer()), "min_count": nullable(integer()), "negate": boolean()}),
-		object(rule.KindSpend, map[string]any{"over": integer(), "category": category, "within_days": nullable(integer())}),
-	}}
+// Defs returns the rule schema and the unions it uses, as $defs entries. The rule is "#/$defs/rule".
+func Defs(c catalog.Catalog) map[string]any {
+	ref := func(name string) map[string]any { return map[string]any{"$ref": "#/$defs/" + name} }
+	category := enum(append([]rule.Category{rule.AnyCategory}, c.Categories...))
+
 	return map[string]any{
-		"type":                 "object",
-		"properties":           map[string]any{"conditions": array(condition), "channels": array(enum(rule.Channels))},
-		"required":             []string{"conditions", "channels"},
-		"additionalProperties": false,
+		"window": anyOf(
+			kind("ever", nil),
+			kind("last_days", props{"days": integer()}),
+			kind("calendar", props{"period": enum(rule.Periods)}),
+			kind("between", props{"from": date(), "to": date()}),
+		),
+		"times": anyOf(
+			kind("at_least", props{"count": integer()}),
+			kind("fewer_than", props{"count": integer()}),
+			kind("never", nil),
+		),
+		"amount": anyOf(
+			kind("more_than", props{"value": integer()}),
+			kind("at_least", props{"value": integer()}),
+			kind("less_than", props{"value": integer()}),
+			kind("at_most", props{"value": integer()}),
+		),
+		"age_range": anyOf(
+			kind("at_least", props{"years": integer()}),
+			kind("at_most", props{"years": integer()}),
+			kind("between", props{"min": integer(), "max": integer()}),
+		),
+		"condition": anyOf(
+			kind(string(rule.KindAttribute), props{"field": enum(c.FieldNames()), "op": enum(rule.Ops), "values": array(str())}),
+			kind(string(rule.KindAge), props{"range": ref("age_range")}),
+			kind(string(rule.KindSignedUp), props{"window": ref("window")}),
+			kind(string(rule.KindEvent), props{"event": enum(c.Events), "category": category, "window": ref("window"), "times": ref("times")}),
+			kind(string(rule.KindSpend), props{"category": category, "window": ref("window"), "amount": ref("amount")}),
+		),
+		"rule": object(props{"conditions": array(ref("condition")), "channels": array(enum(rule.Channels))}),
 	}
 }
+
+// For returns a standalone schema for one rule.
+func For(c catalog.Catalog) map[string]any {
+	return map[string]any{"$ref": "#/$defs/rule", "$defs": Defs(c)}
+}
+
+type props = map[string]any
 
 func str() map[string]any     { return map[string]any{"type": "string"} }
 func integer() map[string]any { return map[string]any{"type": "integer"} }
-func boolean() map[string]any { return map[string]any{"type": "boolean"} }
+func date() map[string]any    { return map[string]any{"type": "string"} } // YYYY-MM-DD, checked by validate.WindowsAreReal (a format here grows the grammar too much)
 func array(items any) map[string]any {
 	return map[string]any{"type": "array", "items": items}
 }
-func enum[T any](values []T) map[string]any { return map[string]any{"type": "string", "enum": values} }
-func nullable(t map[string]any) map[string]any {
-	return map[string]any{"anyOf": []any{t, map[string]any{"type": "null"}}}
+func enum[T any](values []T) map[string]any       { return map[string]any{"type": "string", "enum": values} }
+func anyOf(alts ...map[string]any) map[string]any { return map[string]any{"anyOf": alts} }
+
+// object: closed, every property required, properties in a fixed order.
+func object(p props) map[string]any { return objectOrdered(sortedKeys(p), p) }
+
+// objectOrdered keeps the property order as given. Order matters to structured outputs: the model
+// writes properties in schema order, so a union's "kind" must come first or the model has to
+// write other fields before it has chosen which alternative it is writing.
+func objectOrdered(keys []string, p props) map[string]any {
+	ordered := make(Ordered, len(keys))
+	for i, k := range keys {
+		ordered[i] = Field{k, p[k]}
+	}
+	return map[string]any{"type": "object", "properties": ordered, "required": keys, "additionalProperties": false}
 }
 
-// object is one condition kind: closed, every property required, "kind" fixed.
-func object(kind rule.Kind, props map[string]any) map[string]any {
-	props["kind"] = map[string]any{"type": "string", "const": kind}
-	required := make([]string, 0, len(props))
-	for k := range props {
-		required = append(required, k)
+// kind is one alternative of a union: an object whose "kind" is fixed, written first.
+func kind(name string, p props) map[string]any {
+	all := props{"kind": map[string]any{"type": "string", "const": name}}
+	for k, v := range p {
+		all[k] = v
 	}
-	slices.Sort(required)
-	return map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}
+	return objectOrdered(append([]string{"kind"}, sortedKeys(p)...), all)
+}
+
+func sortedKeys(p props) []string {
+	keys := make([]string, 0, len(p))
+	for k := range p {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// Ordered is a JSON object whose keys keep their order (Go maps marshal in sorted order).
+type Ordered []Field
+
+type Field struct {
+	Key   string
+	Value any
+}
+
+func (o Ordered) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, f := range o {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		k, err := json.Marshal(f.Key)
+		if err != nil {
+			return nil, err
+		}
+		v, err := json.Marshal(f.Value)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(k)
+		b.WriteByte(':')
+		b.Write(v)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
 }

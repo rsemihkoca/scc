@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"unicode/utf8"
 )
 
@@ -15,21 +16,6 @@ type UnusableError struct {
 
 func (e *UnusableError) Error() string { return "planner output unusable: " + e.Reason }
 
-// Decode reads the planner's JSON strictly and checks the envelope (not the rules: the DSL does that).
-func Decode(raw []byte) (Output, error) {
-	var out Output
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&out); err != nil {
-		return Output{Raw: string(raw)}, &UnusableError{Reason: "not valid JSON: " + err.Error(), Raw: string(raw)}
-	}
-	out.Raw = string(raw)
-	if problem := envelopeProblem(out); problem != "" {
-		return out, &UnusableError{Reason: problem, Raw: string(raw)}
-	}
-	return out, nil
-}
-
 // Limits on the planner's free text: it is shown to the marketer and, for brief_addition, merged
 // into the brief. Long text is a sign of a misread or of injected content.
 const (
@@ -38,44 +24,80 @@ const (
 	MaxFeedbackItems = 20
 )
 
-func envelopeProblem(o Output) string {
-	for i, q := range o.Questions {
-		for j, opt := range q.Options {
-			if utf8.RuneCountInString(opt.Label) > MaxLabel || utf8.RuneCountInString(q.Question) > MaxLabel {
-				return fmt.Sprintf("question %d option %d: question or label longer than %d characters", i+1, j+1, MaxLabel)
-			}
-			if utf8.RuneCountInString(opt.BriefAddition) > MaxBriefAddition {
-				return fmt.Sprintf("question %d option %d: brief_addition longer than %d characters", i+1, j+1, MaxBriefAddition)
-			}
-		}
+// wireReading is the reading as the schema allows it.
+type wireReading struct {
+	Status    Status     `json:"status"`
+	Questions []Question `json:"questions"`
+	Reason    string     `json:"reason"`
+	Feedback  Feedback   `json:"feedback"`
+}
+
+// DecodeReading reads a reading strictly and returns the member of the union its status names.
+func DecodeReading(raw []byte) (Reading, error) {
+	unusable := func(format string, a ...any) error {
+		return &UnusableError{Reason: fmt.Sprintf(format, a...), Raw: string(raw)}
 	}
-	f := o.Feedback
+	var w wireReading
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&w); err != nil {
+		return nil, unusable("not valid JSON: %v", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, unusable("trailing data")
+	}
+	f := w.Feedback.OrEmpty()
 	if len(f.Mapped) > MaxFeedbackItems || len(f.Assumptions) > MaxFeedbackItems || len(f.Unmapped) > MaxFeedbackItems || len(f.Content) > MaxFeedbackItems {
-		return fmt.Sprintf("more than %d feedback items in a list", MaxFeedbackItems)
+		return nil, unusable("more than %d feedback items in a list", MaxFeedbackItems)
 	}
-	switch o.Status {
+	switch w.Status {
 	case Ready:
-		if len(o.Rule) == 0 || string(o.Rule) == "null" {
-			return "status ready without a rule"
+		if len(w.Questions) > 0 || w.Reason != "" {
+			return nil, unusable("status ready must have no questions and no reason")
 		}
+		return ReadyReading{Feedback: f}, nil
+	case Reject:
+		if len(w.Questions) > 0 {
+			return nil, unusable("status reject must have no questions")
+		}
+		if w.Reason == "" {
+			return nil, unusable("status reject without a reason")
+		}
+		return RejectReading{Reason: w.Reason, Feedback: f}, nil
 	case Clarify:
-		if len(o.Questions) == 0 {
-			return "status clarify without questions"
+		if w.Reason != "" {
+			return nil, unusable("status clarify must have no reason")
 		}
-		if len(o.Questions) > MaxQuestions {
-			return fmt.Sprintf("%d questions, max %d", len(o.Questions), MaxQuestions)
+		if problem := questionsProblem(w.Questions); problem != "" {
+			return nil, unusable("%s", problem)
 		}
-		for i, q := range o.Questions {
-			if len(q.Options) == 0 {
-				return fmt.Sprintf("question %d has no options", i+1)
+		return ClarifyReading{Questions: w.Questions, Feedback: f}, nil
+	}
+	return nil, unusable("unknown status %q", w.Status)
+}
+
+func questionsProblem(qs []Question) string {
+	if len(qs) == 0 {
+		return "status clarify without questions"
+	}
+	if len(qs) > MaxQuestions {
+		return fmt.Sprintf("%d questions, max %d", len(qs), MaxQuestions)
+	}
+	for i, q := range qs {
+		if len(q.Options) == 0 {
+			return fmt.Sprintf("question %d has no options", i+1)
+		}
+		if utf8.RuneCountInString(q.Question) > MaxLabel {
+			return fmt.Sprintf("question %d longer than %d characters", i+1, MaxLabel)
+		}
+		for j, o := range q.Options {
+			if utf8.RuneCountInString(o.Label) > MaxLabel {
+				return fmt.Sprintf("question %d option %d: label longer than %d characters", i+1, j+1, MaxLabel)
+			}
+			if o.BriefAddition == "" || utf8.RuneCountInString(o.BriefAddition) > MaxBriefAddition {
+				return fmt.Sprintf("question %d option %d: brief_addition must be 1-%d characters", i+1, j+1, MaxBriefAddition)
 			}
 		}
-	case Reject:
-		if o.RejectReason == nil || *o.RejectReason == "" {
-			return "status reject without a reason"
-		}
-	default:
-		return fmt.Sprintf("unknown status %q", o.Status)
 	}
 	return ""
 }

@@ -64,19 +64,16 @@ func getBrief(d Deps) http.HandlerFunc {
 }
 
 func answerBrief(d Deps) http.HandlerFunc {
-	type request struct {
-		Answers []planning.AnswerInput `json:"answers"`
-	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r)
 		if !ok {
 			return
 		}
-		var req request
+		var req planning.AnswerRequest
 		if !decode(w, r, &req) {
 			return
 		}
-		v, err := d.Planning.Answer(r.Context(), id, req.Answers)
+		v, err := d.Planning.Answer(r.Context(), id, req)
 		respond(d, w, v, err, http.StatusOK)
 	}
 }
@@ -101,7 +98,7 @@ func respond(d Deps, w http.ResponseWriter, v any, err error, okStatus int) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, brief.ErrNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, planning.ErrNoQuestions):
+	case errors.Is(err, planning.ErrNoQuestions), errors.Is(err, planning.ErrStale), errors.Is(err, brief.ErrBadTransition):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		var bad *planning.BadAnswerError

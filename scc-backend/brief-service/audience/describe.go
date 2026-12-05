@@ -8,19 +8,35 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
 )
 
-// describer writes each condition in plain words, with absolute dates (the marketer sees exactly
-// which days a window covers). One method per kind (Visitor).
+// describer writes each condition in plain words, with the absolute dates each window covers in
+// the user's zone. One method per kind (Visitor).
 type describer struct {
-	now time.Time
-	loc *time.Location
+	now      time.Time
+	loc      *time.Location
+	currency string
 }
 
-func (d describer) since(days *int) string {
-	if days == nil {
+func (d describer) window(w rule.Window) string {
+	i, err := rule.Resolve(w, d.now, d.loc)
+	if err != nil {
+		return "(invalid window)"
+	}
+	if i.Unbounded() {
 		return "ever"
 	}
-	from := d.now.Add(-time.Duration(*days) * 24 * time.Hour).In(d.loc)
-	return fmt.Sprintf("in the last %d days (since %s)", *days, from.Format("2 Jan 2006 15:04"))
+	const layout = "2 Jan 2006 15:04"
+	to := i.To
+	if !i.ToInclusive {
+		to = to.Add(-time.Second)
+	}
+	return fmt.Sprintf("between %s and %s", i.From.In(d.loc).Format(layout), to.In(d.loc).Format(layout))
+}
+
+func category(c rule.Category) string {
+	if c == rule.AnyCategory {
+		return ""
+	}
+	return " " + strings.ReplaceAll(string(c), "_", " ")
 }
 
 func (d describer) Attribute(a rule.Attribute) string {
@@ -32,43 +48,54 @@ func (d describer) Attribute(a rule.Attribute) string {
 }
 
 func (d describer) Age(a rule.Age) string {
-	switch {
-	case a.Min != nil && a.Max != nil:
-		return fmt.Sprintf("aged %d–%d", *a.Min, *a.Max)
-	case a.Min != nil:
-		return fmt.Sprintf("aged %d or older", *a.Min)
-	default:
-		return fmt.Sprintf("aged %d or younger", *a.Max)
+	switch r := a.Range.(type) {
+	case rule.AgeAtLeast:
+		return fmt.Sprintf("aged %d or older", r.Years)
+	case rule.AgeAtMost:
+		return fmt.Sprintf("aged %d or younger", r.Years)
+	case rule.AgeBetween:
+		return fmt.Sprintf("aged %d–%d", r.Min, r.Max)
 	}
+	return "age"
 }
 
-func (d describer) SignedUp(s rule.SignedUp) string {
-	return "signed up " + d.since(&s.WithinDays)
-}
+func (d describer) SignedUp(s rule.SignedUp) string { return "signed up " + d.window(s.Window) }
 
 func (d describer) Event(e rule.Event) string {
 	what := map[rule.EventType]string{"page_view": "viewed", "cart_add": "added to cart", "purchase": "purchased"}[e.Event]
 	if what == "" {
 		what = string(e.Event)
 	}
-	if e.Category != nil {
-		what += " " + strings.ReplaceAll(string(*e.Category), "_", " ")
+	what += category(e.Category)
+	switch t := e.Times.(type) {
+	case rule.Never:
+		return fmt.Sprintf("never %s %s", what, d.window(e.Window))
+	case rule.FewerThan:
+		return fmt.Sprintf("%s fewer than %d times %s (zero included)", what, t.Count, d.window(e.Window))
+	case rule.AtLeast:
+		if t.Count == 1 {
+			return fmt.Sprintf("%s %s", what, d.window(e.Window))
+		}
+		return fmt.Sprintf("%s at least %d times %s", what, t.Count, d.window(e.Window))
 	}
-	times := ""
-	if n := e.MinCountOrDefault(); n > 1 {
-		times = fmt.Sprintf(" at least %d times", n)
-	}
-	not := ""
-	if e.Negate {
-		not = "has NOT "
-	}
-	return fmt.Sprintf("%s%s%s %s", not, what, times, d.since(e.WithinDays))
+	return what
 }
 
 func (d describer) Spend(s rule.Spend) string {
-	on := ""
-	if s.Category != nil {
-		on = " on " + strings.ReplaceAll(string(*s.Category), "_", " ")
+	on := category(s.Category)
+	if on != "" {
+		on = " on" + on
 	}
-	return fmt.Sprintf("spent more than %d TL%s %s", s.Over, on, d.since(s.WithinDays))
+	var cmp string
+	switch a := s.Amount.(type) {
+	case rule.MoreThan:
+		cmp = fmt.Sprintf("more than %d", a.Value)
+	case rule.NotLess:
+		cmp = fmt.Sprintf("%d or more", a.Value)
+	case rule.LessThan:
+		cmp = fmt.Sprintf("less than %d (nothing included)", a.Value)
+	case rule.NotMore:
+		cmp = fmt.Sprintf("%d or less (nothing included)", a.Value)
+	}
+	return fmt.Sprintf("spent %s %s%s %s", cmp, d.currency, on, d.window(s.Window))
 }

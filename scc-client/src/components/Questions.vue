@@ -1,20 +1,26 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive } from 'vue'
 import { fmt, type AnswerInput, type Question } from '../api'
 
-const props = defineProps<{ questions: Question[] }>()
+const props = defineProps<{ questions: Question[]; busy: boolean }>()
 const emit = defineEmits<{ answer: [answers: AnswerInput[]] }>()
 
-// For each question: the chosen option index, or -1 for "other" with free text.
-const choice = reactive<number[]>(props.questions.map(() => 0))
+// Per question: an option index, 'text' for "other", or 'none' until the marketer chooses.
+// Nothing is preselected: every reading must be chosen on purpose.
+type Pick = number | 'text' | 'none'
+const pick = reactive<Pick[]>(props.questions.map(() => 'none'))
 const other = reactive<string[]>(props.questions.map(() => ''))
-const sending = ref(false)
+
+const complete = computed(() =>
+  pick.every((p, i) => p !== 'none' && (p !== 'text' || other[i]!.trim() !== '')),
+)
 
 function submit(): void {
-  const answers: AnswerInput[] = props.questions.map((_, i) =>
-    choice[i] === -1 ? { question: i, text: other[i] } : { question: i, option: choice[i] },
+  const answers: AnswerInput[] = pick.map((p, i) =>
+    p === 'text'
+      ? { question: i, choice: { kind: 'text', text: other[i]! } }
+      : { question: i, choice: { kind: 'option', index: p as number } },
   )
-  sending.value = true
   emit('answer', answers)
 }
 </script>
@@ -30,15 +36,15 @@ function submit(): void {
     </template>
 
     <div class="flex flex-col gap-6">
-      <fieldset v-for="(q, qi) in questions" :key="qi" class="flex flex-col gap-2">
+      <fieldset v-for="(q, qi) in questions" :key="qi" class="flex flex-col gap-2" :disabled="busy">
         <legend class="text-sm font-medium text-highlighted mb-2">
           <UBadge :label="q.topic" variant="subtle" size="sm" class="me-2" />{{ q.question }}
         </legend>
         <label v-for="(o, oi) in q.options" :key="oi"
           class="flex items-center justify-between gap-3 rounded-md border border-default px-3 py-2 cursor-pointer"
-          :class="{ 'ring-2 ring-primary': choice[qi] === oi }">
+          :class="{ 'ring-2 ring-primary': pick[qi] === oi }">
           <span class="flex items-center gap-2">
-            <input v-model="choice[qi]" type="radio" :value="oi" :name="'q' + qi" />
+            <input v-model="pick[qi]" type="radio" :value="oi" :name="'q' + qi" />
             <span>{{ o.label }}</span>
           </span>
           <span class="text-xs text-muted whitespace-nowrap">
@@ -46,15 +52,15 @@ function submit(): void {
           </span>
         </label>
         <label class="flex items-center gap-2 rounded-md border border-dashed border-default px-3 py-2"
-          :class="{ 'ring-2 ring-primary': choice[qi] === -1 }">
-          <input v-model="choice[qi]" type="radio" :value="-1" :name="'q' + qi" />
-          <UInput v-model="other[qi]" placeholder="Other: in your own words" variant="none" class="flex-1" @focus="choice[qi] = -1" />
+          :class="{ 'ring-2 ring-primary': pick[qi] === 'text' }">
+          <input v-model="pick[qi]" type="radio" value="text" :name="'q' + qi" />
+          <UInput v-model="other[qi]" placeholder="Other: in your own words" variant="none" class="flex-1" @focus="pick[qi] = 'text'" />
         </label>
       </fieldset>
     </div>
 
     <template #footer>
-      <UButton :loading="sending" label="Continue" icon="i-lucide-arrow-right" @click="submit" />
+      <UButton :loading="busy" :disabled="!complete" label="Continue" icon="i-lucide-arrow-right" @click="submit" />
     </template>
   </UCard>
 </template>

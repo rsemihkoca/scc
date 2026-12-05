@@ -46,12 +46,13 @@ const (
 	Rejected      Status = "rejected"       // cannot or must not be done (reason in the plan)
 )
 
-// transitions lists, for each status, the statuses it may move to.
+// transitions lists, for each status, the statuses it may move to. Rejected is final: a brief that
+// must not be run is not edited into one that may; the marketer writes a new brief.
 var transitions = map[Status][]Status{
 	Draft:         {Clarifying, AudienceReady, Rejected},
 	Clarifying:    {Clarifying, AudienceReady, Rejected},
-	AudienceReady: {Clarifying, AudienceReady, Rejected}, // re-planning is allowed
-	Rejected:      {Clarifying, AudienceReady, Rejected}, // a new version may fix it
+	AudienceReady: {AudienceReady}, // re-planning the same version
+	Rejected:      {},
 }
 
 // CanMoveTo reports whether a brief in status s may move to next.

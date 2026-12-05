@@ -40,31 +40,29 @@ export type Feedback = {
   content: string[]
 }
 
-export type Result = {
-  status: 'ready' | 'clarify' | 'reject' | 'error'
-  audience?: Audience
-  questions?: Question[]
-  reject_reason?: string
-  findings?: { kind: string; phrase: string }[]
-  feedback: Feedback
-  error?: string
-}
+// One planning attempt's outcome: a closed union on "status" (no optional fields, no nulls).
+export type Outcome =
+  | { status: 'ready'; audience: Audience; feedback: Feedback }
+  | { status: 'clarify'; questions: Question[]; feedback: Feedback }
+  | { status: 'reject'; reason: string; findings: { kind: string; phrase: string }[]; feedback: Feedback }
+  | { status: 'error'; error: string }
 
 export type Plan = {
   id: number
   brief_version: number
-  round: number
   reference_at: string
-  status: Result['status']
+  status: Outcome['status']
   model: string
   prompt_version: string
-  result: Result
+  result: Outcome
   duration_ms: number
+  created_at: string
 }
 
-export type BriefView = { brief: Brief; versions: Version[]; plan: Plan | null }
+export type BriefView = { brief: Brief; versions: Version[]; plan: Plan }
 
-export type AnswerInput = { question: number; option?: number; text?: string }
+export type Choice = { kind: 'option'; index: number } | { kind: 'text'; text: string }
+export type AnswerInput = { question: number; choice: Choice }
 
 async function call<T>(method: 'GET' | 'POST', url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -82,8 +80,14 @@ export const api = {
   briefs: () => call<Brief[]>('GET', '/api/briefs'),
   brief: (id: number) => call<BriefView>('GET', `/api/briefs/${id}`),
   createBrief: (text: string) => call<BriefView>('POST', '/api/briefs', { text }),
-  answer: (id: number, answers: AnswerInput[]) => call<BriefView>('POST', `/api/briefs/${id}/answers`, { answers }),
+  answer: (id: number, planId: number, answers: AnswerInput[]) =>
+    call<BriefView>('POST', `/api/briefs/${id}/answers`, { plan_id: planId, answers }),
   replan: (id: number) => call<BriefView>('POST', `/api/briefs/${id}/replan`),
 }
 
 export const fmt = (n: number): string => n.toLocaleString('en-US')
+
+// Something that is loading, loaded or failed: one value, never a null placeholder.
+export type Load<T> = { kind: 'loading' } | { kind: 'ready'; value: T } | { kind: 'failed'; error: string }
+
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))

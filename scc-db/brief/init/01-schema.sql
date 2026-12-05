@@ -23,7 +23,6 @@ CREATE TABLE plans (
   id             bigserial PRIMARY KEY,
   brief_id       bigint NOT NULL REFERENCES briefs (id),
   brief_version  int NOT NULL,
-  round          int NOT NULL,           -- clarification round (1, 2)
   reference_at   timestamptz NOT NULL,   -- "now" every relative window was resolved against
   status         text NOT NULL,          -- ready | clarify | reject | error
   model          text NOT NULL,
