@@ -9,12 +9,16 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/api"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
 )
 
 // tinyCRM is a CRM with the real schema: 3 contacts; sms granted by 2, email by 1; 4 events.
@@ -34,12 +38,25 @@ func tinyCRM(t *testing.T) *pgxpool.Pool {
 	return db
 }
 
+// everyoneInIstanbul is a scripted AI answer for any brief: city in [İstanbul].
+var everyoneInIstanbul = planner.ScriptedAnswer{WhenBriefContains: "", JSON: `{"status":"ready","questions":[],"reject_reason":null,
+	"rule":{"conditions":[{"kind":"attribute","field":"city","op":"in","values":["İstanbul"]}],"channels":[]},
+	"feedback":{"mapped":[],"assumptions":[],"unmapped":[],"content":[]}}`}
+
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	briefs := newStore(t)
+	reader := crm.NewReader(tinyCRM(t))
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := api.NewHandler(api.Deps{
-		Briefs: newStore(t),
-		CRM:    crm.NewReader(tinyCRM(t)),
-		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Briefs: briefs,
+		CRM:    reader,
+		Log:    log,
+		Planning: &planning.Service{
+			Briefs: briefs, Planner: &planner.Scripted{Answers: []planner.ScriptedAnswer{everyoneInIstanbul}},
+			Audience: audience.Service{Counter: reader}, Catalog: reader, TenantName: "L'Oréal",
+			Location: time.UTC, Clock: time.Now, Log: log,
+		},
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -79,16 +96,16 @@ func TestOverviewCountsOnlyGrantedConsents(t *testing.T) {
 
 func TestCreateThenReadBrief(t *testing.T) {
 	srv := newServer(t)
-	var created brief.Brief
+	var created planning.View
 	if code := call(t, srv, "POST", "/api/briefs", `{"text":"Win back skincare customers"}`, &created); code != 201 {
 		t.Fatalf("create: %d", code)
 	}
-	if created.ID == 0 || created.Status != brief.Draft {
+	if created.Brief.ID == 0 || created.Brief.Status != brief.AudienceReady || created.Plan == nil || len(created.Versions) != 1 {
 		t.Fatalf("created = %+v", created)
 	}
 
-	var got brief.Brief
-	if code := call(t, srv, "GET", "/api/briefs/"+strconv.FormatInt(created.ID, 10), "", &got); code != 200 || got.Text != created.Text {
+	var got planning.View
+	if code := call(t, srv, "GET", "/api/briefs/"+strconv.FormatInt(created.Brief.ID, 10), "", &got); code != 200 || got.Brief.Text != created.Brief.Text {
 		t.Fatalf("get: %d %+v", code, got)
 	}
 	var list []brief.Brief
@@ -109,6 +126,7 @@ func TestBadRequestsAreRejected(t *testing.T) {
 		{"unknown id", "GET", "/api/briefs/999", "", 404},
 		{"non-numeric id", "GET", "/api/briefs/abc", "", 404},
 		{"wrong method", "DELETE", "/api/briefs/1", "", 405},
+		{"answers for an unknown brief", "POST", "/api/briefs/999/answers", `{"answers":[{"question":0,"option":0}]}`, 404},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -40,11 +40,31 @@ func TestBriefText(t *testing.T) {
 	}
 }
 
-func TestDraftCannotMoveAnywhereYet(t *testing.T) {
-	for _, next := range []brief.Status{brief.Draft, "approved", "sent", ""} {
-		if brief.Draft.CanMoveTo(next) {
-			t.Errorf("draft -> %q allowed", next)
+func TestLifecycle(t *testing.T) {
+	cases := []struct {
+		from, to brief.Status
+		ok       bool
+	}{
+		{brief.Draft, brief.Clarifying, true},
+		{brief.Draft, brief.AudienceReady, true},
+		{brief.Draft, brief.Rejected, true},
+		{brief.Clarifying, brief.AudienceReady, true},
+		{brief.AudienceReady, brief.Draft, false}, // a planned brief never goes back to draft
+		{brief.Rejected, brief.Draft, false},
+		{brief.Draft, "sent", false},
+	}
+	for _, c := range cases {
+		if got := c.from.CanMoveTo(c.to); got != c.ok {
+			t.Errorf("%s -> %s: got %v, want %v", c.from, c.to, got, c.ok)
 		}
+	}
+}
+
+func TestAnswersBecomeTheNextVersionText(t *testing.T) {
+	got := brief.WithAnswers("VIP müşterilere duyur", []brief.Answer{{Question: "VIP kim?", Choice: "son 12 ayda 5.000 TL üzeri harcayanlar"}})
+	want := "VIP müşterilere duyur\n(Clarified: VIP kim? → son 12 ayda 5.000 TL üzeri harcayanlar)"
+	if got != want {
+		t.Fatalf("got %q", got)
 	}
 }
 
@@ -57,7 +77,7 @@ func TestNewBriefIsAStoredDraft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.Status != brief.Draft || created.Text != "Win back skincare customers" || !created.CreatedAt.Equal(now) {
+	if created.Status != brief.Draft || created.Version != 1 || created.Text != "Win back skincare customers" || !created.CreatedAt.Equal(now) {
 		t.Fatalf("created = %+v", created)
 	}
 	got, err := s.Get(ctx, created.ID)

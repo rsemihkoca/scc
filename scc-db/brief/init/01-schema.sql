@@ -2,7 +2,35 @@
 -- Statuses are defined in Go (brief/brief.go), the single place for them.
 CREATE TABLE briefs (
   id         bigserial PRIMARY KEY,
-  text       text NOT NULL,
+  text       text NOT NULL,              -- the latest version's text
+  version    int NOT NULL DEFAULT 1,     -- the latest version number
   status     text NOT NULL,
   created_at timestamptz NOT NULL
 );
+
+-- Every version of a brief. Never updated: a clarification adds a version (D15).
+CREATE TABLE brief_versions (
+  brief_id   bigint NOT NULL REFERENCES briefs (id),
+  version    int NOT NULL,
+  text       text NOT NULL,
+  source     text NOT NULL CHECK (source IN ('user', 'clarification')),
+  created_at timestamptz NOT NULL,
+  PRIMARY KEY (brief_id, version)
+);
+
+-- Every planning attempt: what the AI was asked, what it answered, what we made of it.
+CREATE TABLE plans (
+  id             bigserial PRIMARY KEY,
+  brief_id       bigint NOT NULL REFERENCES briefs (id),
+  brief_version  int NOT NULL,
+  round          int NOT NULL,           -- clarification round (1, 2)
+  reference_at   timestamptz NOT NULL,   -- "now" every relative window was resolved against
+  status         text NOT NULL,          -- ready | clarify | reject | error
+  model          text NOT NULL,
+  prompt_version text NOT NULL,
+  raw_output     text NOT NULL,          -- the model's output as received (audit)
+  result         jsonb NOT NULL,         -- what the marketer sees: questions with counts, or audience
+  duration_ms    int NOT NULL,
+  created_at     timestamptz NOT NULL
+);
+CREATE INDEX plans_brief ON plans (brief_id, id);
