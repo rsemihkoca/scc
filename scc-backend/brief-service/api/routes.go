@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
@@ -15,12 +16,15 @@ type Deps struct {
 	Briefs   *brief.Store
 	Planning *planning.Service
 	CRM      *crm.Reader
+	Ready    func(context.Context) error // nil error: the service can serve requests
 	Log      *slog.Logger
 }
 
 // NewHandler returns the service's HTTP handler.
 func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", health)      // liveness: the process answers
+	mux.HandleFunc("GET /readyz", readiness(d)) // readiness: its databases answer
 	mux.HandleFunc("GET /api/health", health)
 	mux.HandleFunc("GET /api/overview", overview(d))
 	mux.HandleFunc("GET /api/briefs", listBriefs(d))

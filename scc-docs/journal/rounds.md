@@ -117,3 +117,17 @@ Decisions:
   warning). Open question for the owner: block, extra approval, or allow.
 - The eval is not part of `make test` (it costs money and needs the key); every prompt change must
   run it, and the result file is committed.
+
+## Round 6 — configuration, readiness, read-only by the database itself
+Found: configuration was read with hand-written `envOr` calls; the currency was hard-coded ("TRY")
+while crm.tenant has it (Fable); read-only was enforced by the service (read-only transaction) and by
+the role's grants, but not by the role's defaults; there was no readiness probe.
+Fixed:
+- config.Config: one typed struct read with caarlos0/env (D11); required values stop the start.
+- Catalog currency comes from crm.tenant.
+- crm_reader: `default_transaction_read_only = on`, `statement_timeout = 5s` (03-roles.sql), so
+  every session of the role is read-only and bounded even if code forgets. Applied to the running
+  dev database by hand once (init SQL only runs on an empty volume; `make reset-data` re-applies).
+- /healthz (process) and /readyz (both databases) — tested.
+Decisions: the read-only test now proves both layers: writes fail as "read-only transaction" by
+default and as "permission denied" even inside an explicit read-write transaction.

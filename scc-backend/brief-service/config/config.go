@@ -1,0 +1,22 @@
+// Package config is the service's configuration: one typed struct, read from the environment
+// once, in main. A missing required value stops the service at start, not at first use.
+package config
+
+import (
+	"time"
+
+	"github.com/caarlos0/env/v11"
+)
+
+type Config struct {
+	BriefDatabaseURL string        `env:"BRIEF_DATABASE_URL,required"` // owner of the brief database
+	CRMDatabaseURL   string        `env:"CRM_DATABASE_URL,required"`   // read-only role on the CRM database
+	AnthropicAPIKey  string        `env:"ANTHROPIC_API_KEY"`           // empty: the AI is unavailable and says so
+	Model            string        `env:"LLM_MODEL" envDefault:"claude-haiku-5-5"`
+	TimeZone         string        `env:"USER_TIME_ZONE" envDefault:"Europe/Istanbul"` // the user's zone (Ayşe)
+	Port             string        `env:"PORT" envDefault:"8080"`
+	ShutdownTimeout  time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"10s"`
+}
+
+// Load reads the configuration from the environment.
+func Load() (Config, error) { return env.ParseAs[Config]() }

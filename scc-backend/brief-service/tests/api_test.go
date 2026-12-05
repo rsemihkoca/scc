@@ -1,7 +1,9 @@
 package tests
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -146,5 +148,25 @@ func TestBadRequestsAreRejected(t *testing.T) {
 				t.Fatalf("no error message: %v", body)
 			}
 		})
+	}
+}
+
+func TestHealthAndReadiness(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for name, c := range map[string]struct {
+		ready func(context.Context) error
+		want  int
+	}{
+		"databases answer":   {func(context.Context) error { return nil }, 200},
+		"a database is down": {func(context.Context) error { return errors.New("crm-db: connection refused") }, 503},
+	} {
+		srv := httptest.NewServer(api.NewHandler(api.Deps{Ready: c.ready, Log: log}))
+		if code := call(t, srv, "GET", "/healthz", "", nil); code != 200 {
+			t.Errorf("%s: /healthz %d", name, code)
+		}
+		if code := call(t, srv, "GET", "/readyz", "", nil); code != c.want {
+			t.Errorf("%s: /readyz %d, want %d", name, code, c.want)
+		}
+		srv.Close()
 	}
 }
