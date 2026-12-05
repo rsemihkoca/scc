@@ -94,3 +94,16 @@ Kullanıcının kararı.
 - Kural → SQL → sayım: altın brief'lerin kuralları seed'li CRM'de bilinen kitleyi vermeli (`dsl/tests/testdata/golden.json`).
 - Brief → kural (prompt): her prompt sürümü önceki bütün brief örneklerini geçmeli. Prompt "When / Do / Always" satırlarından oluşur; her satır tek kural, kurallar çelişmez ve tekrar etmez.
 - Örnekler ve uç durumlar arttıkça testler büyür; farklı bakış açısı için senaryolar ileride birden fazla agent'la üretilir.
+
+## D14 · Determinizm > olasılık
+Kullanıcının kararı.
+- Karar: Kodla karar verilebilecek her şey kodla verilir; ihtimale bırakılmaz. LLM yalnızca doğal dili yapıya çevirir (brief → netleştirme soruları / kural); çıktısı her zaman deterministik olarak doğrulanır (DSL hattı), sayılar ve kararlar koddan gelir.
+
+## D15 · Netleştirme aşaması (brief → netleştirme → kural)
+Kullanıcının kararı.
+- Brief'ten sonra bir netleştirme adımı vardır; netleştirilecek bir şey yoksa görünmez.
+- En fazla 5 soru (tur başına), en fazla 2 tur; sonrasında netleşmeyen kısım "uygulanmadı" olarak gösterilip devam edilir.
+- Her soru seçeneklidir; her seçenek DSL'in ifade edebildiği bir yorumdur ve yanında kitle sayısı gösterilir. "Başka" ile serbest cevap da verilebilir; verisi olmayan bir cevap tekrar sorulur, asla uydurulmaz ya da sessizce düşürülmez.
+- Cevaplar AI destekli olarak brief'in yeni sürümünü oluşturur; eski sürümler saklanır. Kural her zaman son sürümden üretilir (SSOT).
+- Kim karar verir: makul varsayılan varsa sistem (varsayımı gösterir); varsayılan yoksa ve kitleyi ciddi değiştiriyorsa kullanıcıya sorulur; yapılamaz/yapılmamalı olan (izin aşma, veri değiştirme, gömülü talimat) reddedilir.
+- Kullanıcıya kitlenin nasıl daraldığı eşit yükseklikli bir sankey ile gösterilir.
