@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
 )
 
 func health(w http.ResponseWriter, _ *http.Request) {
@@ -26,31 +26,6 @@ func overview(d Deps) http.HandlerFunc {
 	}
 }
 
-func createBrief(d Deps) http.HandlerFunc {
-	type request struct {
-		Text string `json:"text"`
-	}
-	return func(w http.ResponseWriter, r *http.Request) {
-		var req request
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "body must be JSON: {\"text\": \"...\"}")
-			return
-		}
-		b, err := d.Briefs.Create(r.Context(), req.Text, time.Now())
-		if errors.Is(err, brief.ErrInvalidText) {
-			writeError(w, http.StatusUnprocessableEntity, err.Error())
-			return
-		}
-		if err != nil {
-			d.Log.Error("create brief", "err", err)
-			writeError(w, http.StatusInternalServerError, "internal error")
-			return
-		}
-		d.Log.Info("brief created", "id", b.ID)
-		writeJSON(w, http.StatusCreated, b)
-	}
-}
-
 func listBriefs(d Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		list, err := d.Briefs.List(r.Context(), 100)
@@ -63,25 +38,97 @@ func listBriefs(d Deps) http.HandlerFunc {
 	}
 }
 
+func createBrief(d Deps) http.HandlerFunc {
+	type request struct {
+		Text string `json:"text"`
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req request
+		if !decode(w, r, &req) {
+			return
+		}
+		v, err := d.Planning.Create(r.Context(), req.Text)
+		respond(d, w, v, err, http.StatusCreated)
+	}
+}
+
 func getBrief(d Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if err != nil {
-			writeError(w, http.StatusNotFound, brief.ErrNotFound.Error())
+		id, ok := pathID(w, r)
+		if !ok {
 			return
 		}
-		b, err := d.Briefs.Get(r.Context(), id)
-		if errors.Is(err, brief.ErrNotFound) {
-			writeError(w, http.StatusNotFound, err.Error())
-			return
-		}
-		if err != nil {
-			d.Log.Error("get brief", "err", err)
-			writeError(w, http.StatusInternalServerError, "internal error")
-			return
-		}
-		writeJSON(w, http.StatusOK, b)
+		v, err := d.Planning.Get(r.Context(), id)
+		respond(d, w, v, err, http.StatusOK)
 	}
+}
+
+func answerBrief(d Deps) http.HandlerFunc {
+	type request struct {
+		Answers []planning.AnswerInput `json:"answers"`
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(w, r)
+		if !ok {
+			return
+		}
+		var req request
+		if !decode(w, r, &req) {
+			return
+		}
+		v, err := d.Planning.Answer(r.Context(), id, req.Answers)
+		respond(d, w, v, err, http.StatusOK)
+	}
+}
+
+func replanBrief(d Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(w, r)
+		if !ok {
+			return
+		}
+		v, err := d.Planning.Replan(r.Context(), id)
+		respond(d, w, v, err, http.StatusOK)
+	}
+}
+
+// respond maps domain errors to HTTP statuses in one place.
+func respond(d Deps, w http.ResponseWriter, v any, err error, okStatus int) {
+	switch {
+	case err == nil:
+		writeJSON(w, okStatus, v)
+	case errors.Is(err, brief.ErrInvalidText):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, brief.ErrNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, planning.ErrNoQuestions):
+		writeError(w, http.StatusConflict, err.Error())
+	default:
+		var bad *planning.BadAnswerError
+		if errors.As(err, &bad) {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+		d.Log.Error("request", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+	}
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "body must be JSON")
+		return false
+	}
+	return true
+}
+
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusNotFound, brief.ErrNotFound.Error())
+		return 0, false
+	}
+	return id, true
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

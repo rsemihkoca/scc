@@ -7,13 +7,15 @@ import (
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
 )
 
-// Deps is everything the handlers use. main builds it; tests build it with test stores.
+// Deps is everything the handlers use. main builds it; tests build it with test doubles.
 type Deps struct {
-	Briefs *brief.Store
-	CRM    *crm.Reader
-	Log    *slog.Logger
+	Briefs   *brief.Store
+	Planning *planning.Service
+	CRM      *crm.Reader
+	Log      *slog.Logger
 }
 
 // NewHandler returns the service's HTTP handler.
@@ -21,8 +23,10 @@ func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", health)
 	mux.HandleFunc("GET /api/overview", overview(d))
-	mux.HandleFunc("POST /api/briefs", createBrief(d))
 	mux.HandleFunc("GET /api/briefs", listBriefs(d))
-	mux.HandleFunc("GET /api/briefs/{id}", getBrief(d))
+	mux.HandleFunc("POST /api/briefs", createBrief(d))              // new brief, then plan it
+	mux.HandleFunc("GET /api/briefs/{id}", getBrief(d))             // brief, versions, latest plan
+	mux.HandleFunc("POST /api/briefs/{id}/answers", answerBrief(d)) // answers -> new version -> plan
+	mux.HandleFunc("POST /api/briefs/{id}/replan", replanBrief(d))  // plan the latest version again
 	return mux
 }

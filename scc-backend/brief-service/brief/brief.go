@@ -1,47 +1,65 @@
-// Package brief is the marketer's request and its lifecycle. Statuses and the moves between
-// them live here and nowhere else.
+// Package brief is the marketer's request, its versions and its lifecycle. Statuses and the
+// moves between them live here and nowhere else.
 package brief
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-// Brief is what the marketer asked for, in their own words. The text is never edited:
-// it is the single source of the campaign's intent.
+// Brief is what the marketer asked for. Its text is never edited in place: a clarification adds
+// a new version (D15), and the rule is always built from the latest one.
 type Brief struct {
 	ID        int64     `json:"id"`
-	Text      string    `json:"text"`
+	Text      string    `json:"text"`    // the latest version's text
+	Version   int       `json:"version"` // the latest version number
 	Status    Status    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+// Version is one version of a brief's text.
+type Version struct {
+	Version   int       `json:"version"`
+	Text      string    `json:"text"`
+	Source    Source    `json:"source"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// Source says who wrote a version.
+type Source string
+
+const (
+	FromUser          Source = "user"          // typed by the marketer
+	FromClarification Source = "clarification" // the marketer's answers, merged into the text
+)
 
 // Status is where a brief is in its lifecycle.
 type Status string
 
 const (
-	Draft Status = "draft" // written, nothing done with it yet
+	Draft         Status = "draft"          // written, not planned yet
+	Clarifying    Status = "clarifying"     // the AI asked questions; waiting for answers
+	AudienceReady Status = "audience_ready" // a valid rule and its audience exist
+	Rejected      Status = "rejected"       // cannot or must not be done (reason in the plan)
 )
 
-// transitions lists, for each status, the statuses it may move to. New steps (audience,
-// messages, approval, sending) add their statuses here.
+// transitions lists, for each status, the statuses it may move to.
 var transitions = map[Status][]Status{
-	Draft: {},
+	Draft:         {Clarifying, AudienceReady, Rejected},
+	Clarifying:    {Clarifying, AudienceReady, Rejected},
+	AudienceReady: {Clarifying, AudienceReady, Rejected}, // re-planning is allowed
+	Rejected:      {Clarifying, AudienceReady, Rejected}, // a new version may fix it
 }
 
 // CanMoveTo reports whether a brief in status s may move to next.
-func (s Status) CanMoveTo(next Status) bool {
-	for _, allowed := range transitions[s] {
-		if allowed == next {
-			return true
-		}
-	}
-	return false
-}
+func (s Status) CanMoveTo(next Status) bool { return slices.Contains(transitions[s], next) }
 
-// MaxLength bounds the brief: it is untrusted input that will go to the LLM.
+var ErrBadTransition = errors.New("brief: status change not allowed")
+
+// MaxLength bounds the brief: it is untrusted input that goes to the LLM.
 const MaxLength = 2000
 
 var ErrInvalidText = errors.New("brief must be 1-2000 characters")
@@ -53,4 +71,25 @@ func CleanText(text string) (string, error) {
 		return "", ErrInvalidText
 	}
 	return text, nil
+}
+
+// Answer is the marketer's answer to one clarification question.
+type Answer struct {
+	Question string // the question, as asked
+	Choice   string // the chosen option's brief addition, or the marketer's own words
+}
+
+// WithAnswers is the next version's text: the brief plus the answers, appended in a fixed form
+// so the history shows exactly what was clarified (deterministic, D14).
+func WithAnswers(text string, answers []Answer) string {
+	var b strings.Builder
+	b.WriteString(text)
+	for _, a := range answers {
+		b.WriteString("\n(Clarified: ")
+		b.WriteString(strings.TrimSpace(a.Question))
+		b.WriteString(" → ")
+		b.WriteString(strings.TrimSpace(a.Choice))
+		b.WriteString(")")
+	}
+	return b.String()
 }

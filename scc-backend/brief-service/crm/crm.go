@@ -5,7 +5,12 @@ package crm
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
+	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
+	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
 )
 
 // Tenant is the company using the platform.
@@ -55,4 +60,38 @@ func (r *Reader) Overview(ctx context.Context) (Overview, error) {
 		&o.Contacts, &o.SMSGranted, &o.EmailGranted,
 		&o.Events.PageView, &o.Events.CartAdd, &o.Events.Purchase)
 	return o, err
+}
+
+// Catalog is the tenant's catalog: our CRM schema's fields, with the values its data holds.
+func (r *Reader) Catalog(ctx context.Context) (catalog.Catalog, error) {
+	read := func(col string) ([]string, error) {
+		// col is one of the constants below, never input.
+		rows, _ := r.db.Query(ctx, `SELECT `+col+` FROM crm.contacts GROUP BY `+col+` ORDER BY COUNT(*) DESC`)
+		return pgx.CollectRows(rows, pgx.RowTo[string])
+	}
+	var v catalog.Values
+	var err error
+	if v.Cities, err = read("city"); err != nil {
+		return catalog.Catalog{}, err
+	}
+	if v.Countries, err = read("country"); err != nil {
+		return catalog.Catalog{}, err
+	}
+	if v.Languages, err = read("language"); err != nil {
+		return catalog.Catalog{}, err
+	}
+	return catalog.CRM(v), nil
+}
+
+// Count runs a compiled audience query: read-only transaction, bounded time (D12).
+func (r *Reader) Count(ctx context.Context, q pipeline.Result) (compile.Counts, error) {
+	var c compile.Counts
+	err := pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {
+			return err
+		}
+		sql, args := q.SQL()
+		return tx.QueryRow(ctx, sql, args...).Scan(&c.Total, &c.SMS, &c.Email)
+	})
+	return c, err
 }
