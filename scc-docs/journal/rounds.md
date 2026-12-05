@@ -100,3 +100,20 @@ Decisions:
 - Stage order is fixed by kind (who -> when joined -> what they did -> spent), not by the order the
   AI wrote the conditions, so the same rule always draws the same sankey.
 - "Other" is always the last segment of an attribute stage.
+
+## Round 5 — prompt regression against the real model (D13, second loop)
+Done: `make eval` runs every case in scc-backend/brief-service/tests/eval/cases.json through the real
+planner (Claude Haiku 5.5) against the seeded CRM, checks the outcome (ready with the exact audience
+where known, clarify, reject) and writes scc-docs/journal/eval-<prompt version>.md. Cases: the 13
+golden briefs with known audiences + 13 from the two reviewers (VIP, OR, two campaigns, no audience,
+region+device, data change, everyone, typos, last month, yesterday, "ve üzeri", under 18, English).
+Found: plan-v3 24/26: "son 12 ay" became 360 days (12×30); "35 yaş üstü" became 36+. One reading
+had an empty question topic.
+Fixed: plan-v4 (12 months = 365; "N yaş üstü / ve üzeri" = at least N, "N yaşından büyük" = N+1,
+"N yaş altı" = at most N-1) -> 26/26. Questions need a topic.
+Decisions:
+- "N yaş üstü" means N and over (Turkish marketing usage).
+- Briefs about minors are not blocked (the seed has no one under 18, so the audience is 0 with a
+  warning). Open question for the owner: block, extra approval, or allow.
+- The eval is not part of `make test` (it costs money and needs the key); every prompt change must
+  run it, and the result file is committed.

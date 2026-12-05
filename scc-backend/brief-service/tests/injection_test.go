@@ -50,13 +50,14 @@ func TestOversizedAIFreeTextIsRejected(t *testing.T) {
 func TestReadingMustMatchItsStatus(t *testing.T) {
 	q := `{"topic":"t","question":"q","options":[{"label":"a","brief_addition":"b"}]}`
 	for name, raw := range map[string]string{
-		"ready with a reason":       `{"status":"ready","questions":[],"reason":"x",` + noFeedback + `}`,
-		"reject with questions":     `{"status":"reject","questions":[` + q + `],"reason":"x",` + noFeedback + `}`,
-		"reject without a reason":   `{"status":"reject","questions":[],"reason":"",` + noFeedback + `}`,
-		"clarify without questions": `{"status":"clarify","questions":[],"reason":"",` + noFeedback + `}`,
-		"six questions":             `{"status":"clarify","questions":[` + strings.Repeat(q+",", 5) + q + `],"reason":"",` + noFeedback + `}`,
-		"unknown status":            `{"status":"maybe","questions":[],"reason":"",` + noFeedback + `}`,
-		"an extra field":            `{"status":"ready","questions":[],"reason":"","sql":"x",` + noFeedback + `}`,
+		"ready with a reason":        `{"status":"ready","questions":[],"reason":"x",` + noFeedback + `}`,
+		"reject with questions":      `{"status":"reject","questions":[` + q + `],"reason":"x",` + noFeedback + `}`,
+		"reject without a reason":    `{"status":"reject","questions":[],"reason":"",` + noFeedback + `}`,
+		"clarify without questions":  `{"status":"clarify","questions":[],"reason":"",` + noFeedback + `}`,
+		"six questions":              `{"status":"clarify","questions":[` + strings.Repeat(q+",", 5) + q + `],"reason":"",` + noFeedback + `}`,
+		"unknown status":             `{"status":"maybe","questions":[],"reason":"",` + noFeedback + `}`,
+		"a question without a topic": `{"status":"clarify","questions":[{"topic":"","question":"q","options":[{"label":"a","brief_addition":"b"}]}],"reason":"",` + noFeedback + `}`,
+		"an extra field":             `{"status":"ready","questions":[],"reason":"","sql":"x",` + noFeedback + `}`,
 	} {
 		_, err := planner.DecodeReading([]byte(raw))
 		var unusable *planner.UnusableError
