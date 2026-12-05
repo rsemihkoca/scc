@@ -75,56 +75,94 @@ func (w conditions) Attribute(a rule.Attribute) pg.BoolExpression {
 // Age compares birth_date with dates computed here, so the column keeps its index.
 func (w conditions) Age(a rule.Age) pg.BoolExpression {
 	today := w.now.In(w.loc)
-	parts := []pg.BoolExpression{pg.Bool(true)}
-	if a.Min != nil { // born on or before today minus Min years
-		parts = append(parts, table.Contacts.BirthDate.LT_EQ(pg.DateT(today.AddDate(-*a.Min, 0, 0))))
+	bornOnOrBefore := func(years int) pg.BoolExpression { // at least `years` old
+		return table.Contacts.BirthDate.LT_EQ(pg.DateT(today.AddDate(-years, 0, 0)))
 	}
-	if a.Max != nil { // younger than Max+1
-		parts = append(parts, table.Contacts.BirthDate.GT(pg.DateT(today.AddDate(-(*a.Max+1), 0, 0))))
+	bornAfter := func(years int) pg.BoolExpression { // younger than years+1
+		return table.Contacts.BirthDate.GT(pg.DateT(today.AddDate(-(years + 1), 0, 0)))
 	}
-	return pg.AND(parts...)
+	switch r := a.Range.(type) {
+	case rule.AgeAtLeast:
+		return bornOnOrBefore(r.Years)
+	case rule.AgeAtMost:
+		return bornAfter(r.Years)
+	case rule.AgeBetween:
+		return bornOnOrBefore(r.Min).AND(bornAfter(r.Max))
+	}
+	panic(fmt.Sprintf("compile: unknown age range %T", a.Range))
 }
 
 func (w conditions) SignedUp(s rule.SignedUp) pg.BoolExpression {
-	return table.Contacts.SignupAt.GT_EQ(pg.TimestampzT(daysBefore(w.now, s.WithinDays)))
+	return within(table.Contacts.SignupAt, w.interval(s.Window))
 }
 
-// Event uses EXISTS / NOT EXISTS (never NOT IN, which breaks on NULLs).
+// Event uses EXISTS / NOT EXISTS (never NOT IN, which breaks on NULLs) and counts otherwise.
 func (w conditions) Event(e rule.Event) pg.BoolExpression {
 	ev := table.Events.AS("e")
-	match := w.events(ev, e.Event, e.Category, e.WithinDays)
-	var has pg.BoolExpression
-	if n := e.MinCountOrDefault(); n == 1 {
-		has = pg.EXISTS(pg.SELECT(ev.ID).FROM(ev).WHERE(match))
-	} else {
-		has = pg.IntExp(pg.SELECT(pg.COUNT(pg.STAR)).FROM(ev).WHERE(match)).GT_EQ(pg.Int(int64(n)))
+	match := w.events(ev, e.Event, e.Category, e.Window)
+	count := pg.IntExp(pg.SELECT(pg.COUNT(pg.STAR)).FROM(ev).WHERE(match))
+	switch t := e.Times.(type) {
+	case rule.AtLeast:
+		if t.Count == 1 {
+			return pg.EXISTS(pg.SELECT(ev.ID).FROM(ev).WHERE(match))
+		}
+		return count.GT_EQ(pg.Int(int64(t.Count)))
+	case rule.FewerThan:
+		return count.LT(pg.Int(int64(t.Count)))
+	case rule.Never:
+		return pg.NOT(pg.EXISTS(pg.SELECT(ev.ID).FROM(ev).WHERE(match)))
 	}
-	if e.Negate {
-		return pg.NOT(has)
-	}
-	return has
+	panic(fmt.Sprintf("compile: unknown occurrence %T", e.Times))
 }
 
+// Spend sums purchases (zero when none) and compares; amounts are in minor units.
 func (w conditions) Spend(s rule.Spend) pg.BoolExpression {
 	ev := table.Events.AS("e")
-	total := pg.SELECT(pg.COALESCE(pg.SUMi(ev.AmountMinor), pg.Int(0))).
-		FROM(ev).WHERE(w.events(ev, rule.Purchase, s.Category, s.WithinDays))
-	return pg.IntExp(total).GT(pg.Int(int64(s.Over) * minorPerMajor))
+	total := pg.IntExp(pg.SELECT(pg.COALESCE(pg.SUMi(ev.AmountMinor), pg.Int(0))).
+		FROM(ev).WHERE(w.events(ev, rule.Purchase, s.Category, s.Window)))
+	minor := func(v int) pg.IntegerExpression { return pg.Int(int64(v) * minorPerMajor) }
+	switch a := s.Amount.(type) {
+	case rule.MoreThan:
+		return total.GT(minor(a.Value))
+	case rule.NotLess:
+		return total.GT_EQ(minor(a.Value))
+	case rule.LessThan:
+		return total.LT(minor(a.Value))
+	case rule.NotMore:
+		return total.LT_EQ(minor(a.Value))
+	}
+	panic(fmt.Sprintf("compile: unknown amount %T", s.Amount))
 }
 
-// events: this contact's events of one type, optionally in a category and within a window that
-// ends at the reference moment (later events never count).
-func (w conditions) events(ev *table.EventsTable, t rule.EventType, cat *rule.Category, within *int) pg.BoolExpression {
-	m := ev.ContactID.EQ(table.Contacts.ID).
-		AND(ev.Type.EQ(pg.String(string(t)))).
-		AND(ev.OccurredAt.LT_EQ(pg.TimestampzT(w.now)))
-	if cat != nil {
-		m = m.AND(ev.Category.EQ(pg.String(string(*cat))))
+// events: this contact's events of one type, optionally in one category, within a window.
+func (w conditions) events(ev *table.EventsTable, t rule.EventType, cat rule.Category, win rule.Window) pg.BoolExpression {
+	m := ev.ContactID.EQ(table.Contacts.ID).AND(ev.Type.EQ(pg.String(string(t))))
+	if cat != rule.AnyCategory {
+		m = m.AND(ev.Category.EQ(pg.String(string(cat))))
 	}
-	if within != nil {
-		m = m.AND(ev.OccurredAt.GT_EQ(pg.TimestampzT(daysBefore(w.now, *within))))
+	return m.AND(within(ev.OccurredAt, w.interval(win)))
+}
+
+func (w conditions) interval(win rule.Window) rule.Interval {
+	i, err := rule.Resolve(win, w.now, w.loc)
+	if err != nil {
+		panic(fmt.Sprintf("compile: %v", err)) // windows are checked in the semantic stage
 	}
-	return m
+	return i
+}
+
+// within: col lies in the interval.
+func within(col pg.ColumnTimestampz, i rule.Interval) pg.BoolExpression {
+	var to pg.BoolExpression
+	if i.ToInclusive {
+		to = col.LT_EQ(pg.TimestampzT(i.To))
+	} else {
+		to = col.LT(pg.TimestampzT(i.To))
+	}
+	if i.Unbounded() {
+		return to
+	}
+	return col.GT_EQ(pg.TimestampzT(i.From)).AND(to)
 }
 
 // column maps a catalog field to its CRM column.
@@ -140,9 +178,4 @@ func column(f rule.Field) pg.ColumnString {
 		return table.Contacts.Language
 	}
 	panic(fmt.Sprintf("compile: no column for field %q", f)) // fields are checked in the schema stage
-}
-
-// daysBefore: "the last 30 days" is the 30*24 hours before the reference moment.
-func daysBefore(now time.Time, days int) time.Time {
-	return now.Add(-time.Duration(days) * 24 * time.Hour)
 }

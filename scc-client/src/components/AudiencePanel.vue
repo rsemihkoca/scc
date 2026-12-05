@@ -32,10 +32,10 @@ const wants = (a: Audience, ch: 'sms' | 'email'): boolean => a.channels.length =
       <template #header><span class="font-semibold">Rule</span></template>
       <p v-if="!audience.conditions.length" class="text-sm text-muted">No filter: every contact.</p>
       <ul class="list-disc ps-5 text-sm">
-        <li v-for="c in audience.conditions" :key="c">{{ c }}</li>
+        <li v-for="(c, i) in audience.conditions" :key="i">{{ c }}</li>
       </ul>
       <p v-if="audience.channels.length" class="text-sm text-muted mt-2">Channels: {{ audience.channels.join(', ') }}</p>
-      <UAlert v-for="w in audience.warnings" :key="w" class="mt-3" color="warning" variant="subtle" :title="w" />
+      <UAlert v-for="(w, i) in audience.warnings" :key="i" class="mt-3" color="warning" variant="subtle" :title="w" />
     </UCard>
   </div>
 </template>

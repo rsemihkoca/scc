@@ -116,7 +116,6 @@ func (s *Store) Versions(ctx context.Context, id int64) ([]Version, error) {
 type PlanRecord struct {
 	ID            int64           `json:"id"`
 	BriefVersion  int             `json:"brief_version"`
-	Round         int             `json:"round"`
 	ReferenceAt   time.Time       `json:"reference_at"`
 	Status        string          `json:"status"`
 	Model         string          `json:"model"`
@@ -129,9 +128,9 @@ type PlanRecord struct {
 
 // AddPlan stores a planning attempt. Never updated.
 func (s *Store) AddPlan(ctx context.Context, briefID int64, p PlanRecord) (PlanRecord, error) {
-	err := s.db.QueryRow(ctx, `INSERT INTO plans (brief_id, brief_version, round, reference_at, status, model,
-		prompt_version, raw_output, result, duration_ms, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-		briefID, p.BriefVersion, p.Round, p.ReferenceAt, p.Status, p.Model, p.PromptVersion, p.RawOutput,
+	err := s.db.QueryRow(ctx, `INSERT INTO plans (brief_id, brief_version, reference_at, status, model,
+		prompt_version, raw_output, result, duration_ms, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+		briefID, p.BriefVersion, p.ReferenceAt, p.Status, p.Model, p.PromptVersion, p.RawOutput,
 		p.Result, p.DurationMS, p.CreatedAt).Scan(&p.ID)
 	return p, err
 }
@@ -139,9 +138,9 @@ func (s *Store) AddPlan(ctx context.Context, briefID int64, p PlanRecord) (PlanR
 // LatestPlan returns the newest planning attempt, or nil if there is none.
 func (s *Store) LatestPlan(ctx context.Context, briefID int64) (*PlanRecord, error) {
 	var p PlanRecord
-	err := s.db.QueryRow(ctx, `SELECT id, brief_version, round, reference_at, status, model, prompt_version,
+	err := s.db.QueryRow(ctx, `SELECT id, brief_version, reference_at, status, model, prompt_version,
 		raw_output, result, duration_ms, created_at FROM plans WHERE brief_id = $1 ORDER BY id DESC LIMIT 1`, briefID).
-		Scan(&p.ID, &p.BriefVersion, &p.Round, &p.ReferenceAt, &p.Status, &p.Model, &p.PromptVersion,
+		Scan(&p.ID, &p.BriefVersion, &p.ReferenceAt, &p.Status, &p.Model, &p.PromptVersion,
 			&p.RawOutput, &p.Result, &p.DurationMS, &p.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

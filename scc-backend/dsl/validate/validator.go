@@ -7,16 +7,25 @@
 package validate
 
 import (
+	"time"
+
 	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
 )
 
+// Context is what a validator may know besides the rule.
+type Context struct {
+	Catalog  catalog.Catalog
+	Now      time.Time
+	Location *time.Location
+}
+
 // Validator is one check (a specification the rule must satisfy).
 type Validator interface {
 	Name() string       // what it checks, in words
 	Stage() issue.Stage // when it runs
-	Validate(r rule.Rule, c catalog.Catalog) []issue.Issue
+	Validate(r rule.Rule, c Context) []issue.Issue
 }
 
 // All is the registry: every validator, in the order they run.
@@ -28,14 +37,17 @@ func All() []Validator {
 		KnownOperators{},
 		KnownEvents{},
 		KnownCategories{},
+		KnownPeriods{},
 		ClosedFieldValues{},
 
 		// semantic: does the rule make sense?
 		Limits{},
+		WindowsAreReal{},
 		ValuesExistInData{},
 		AttributeContradiction{},
 		EventContradiction{},
 		NoDuplicates{},
+		NoTautology{},
 	}
 }
 
@@ -51,7 +63,7 @@ func ForStage(s issue.Stage) []Validator {
 }
 
 // Run runs validators and collects every issue.
-func Run(vs []Validator, r rule.Rule, c catalog.Catalog) []issue.Issue {
+func Run(vs []Validator, r rule.Rule, c Context) []issue.Issue {
 	var out []issue.Issue
 	for _, v := range vs {
 		out = append(out, v.Validate(r, c)...)
@@ -64,6 +76,20 @@ func each[T rule.Condition](r rule.Rule, f func(i int, c T)) {
 	for i, c := range r.Conditions {
 		if t, ok := c.(T); ok {
 			f(i, t)
+		}
+	}
+}
+
+// windows calls f for every condition that has a window.
+func windows(r rule.Rule, f func(i int, w rule.Window)) {
+	for i, c := range r.Conditions {
+		switch c := c.(type) {
+		case rule.SignedUp:
+			f(i, c.Window)
+		case rule.Event:
+			f(i, c.Window)
+		case rule.Spend:
+			f(i, c.Window)
 		}
 	}
 }

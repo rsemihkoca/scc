@@ -5,32 +5,37 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/dsl/llmschema"
 )
 
-// Schema is the structured output contract. The rule part comes from the DSL (one definition).
-func Schema(c catalog.Catalog) map[string]any {
-	str := map[string]any{"type": "string"}
-	array := func(items any) map[string]any { return map[string]any{"type": "array", "items": items} }
-	object := func(props map[string]any, required ...string) map[string]any {
-		return map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}
+func object(props map[string]any) map[string]any {
+	required := make([]string, 0, len(props))
+	for k := range props {
+		required = append(required, k)
 	}
-	rule := map[string]any{"$ref": "#/$defs/rule"}
-	nullable := func(t any) map[string]any { return map[string]any{"anyOf": []any{t, map[string]any{"type": "null"}}} }
-
-	option := object(map[string]any{"label": str, "brief_addition": str, "rule": rule}, "label", "brief_addition", "rule")
-	question := object(map[string]any{"topic": str, "question": str, "options": array(option)}, "topic", "question", "options")
-	feedback := object(map[string]any{
-		"mapped":      array(object(map[string]any{"phrase": str, "meaning": str}, "phrase", "meaning")),
-		"assumptions": array(str),
-		"unmapped":    array(object(map[string]any{"phrase": str, "reason": str}, "phrase", "reason")),
-		"content":     array(str),
-	}, "mapped", "assumptions", "unmapped", "content")
-
-	root := object(map[string]any{
-		"status":        map[string]any{"type": "string", "enum": []Status{Ready, Clarify, Reject}},
-		"rule":          nullable(rule),
-		"questions":     array(question),
-		"reject_reason": nullable(str),
-		"feedback":      feedback,
-	}, "status", "rule", "questions", "reject_reason", "feedback")
-	root["$defs"] = map[string]any{"rule": llmschema.For(c)}
-	return root
+	return map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}
 }
+
+var (
+	str   = map[string]any{"type": "string"}
+	array = func(items any) map[string]any { return map[string]any{"type": "array", "items": items} }
+)
+
+// ReadSchema: the reading, one flat object. Decode turns it into the closed union and rejects
+// fields that do not belong to its status (a reject with questions, a ready with a reason).
+func ReadSchema() map[string]any {
+	feedback := object(map[string]any{
+		"mapped":      array(object(map[string]any{"phrase": str, "meaning": str})),
+		"assumptions": array(str),
+		"unmapped":    array(object(map[string]any{"phrase": str, "reason": str})),
+		"content":     array(str),
+	})
+	option := object(map[string]any{"label": str, "brief_addition": str})
+	question := object(map[string]any{"topic": str, "question": str, "options": array(option)})
+	return object(map[string]any{
+		"status":    map[string]any{"type": "string", "enum": []Status{Ready, Clarify, Reject}},
+		"questions": array(question),
+		"reason":    str,
+		"feedback":  feedback,
+	})
+}
+
+// RuleSchema: one rule, from the DSL (one definition of the language).
+func RuleSchema(c catalog.Catalog) map[string]any { return llmschema.For(c) }

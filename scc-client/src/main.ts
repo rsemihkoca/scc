@@ -5,8 +5,16 @@ import { createRouter, createWebHistory } from 'vue-router'
 import ui from '@nuxt/ui/vue-plugin'
 import App from './App.vue'
 
-// Nuxt UI's dashboard components read the current route, so a router is required even with a
-// single screen. App.vue decides what is shown.
-const router = createRouter({ history: createWebHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
+// Two screens: a new brief (/) and one brief (/briefs/:id). App.vue reads the route; the URL is
+// the single source of what is open, so a refresh keeps it.
+const empty = { render: () => null }
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', name: 'new', component: empty },
+    { path: '/briefs/:id(\\d+)', name: 'brief', component: empty },
+    { path: '/:rest(.*)*', redirect: '/' },
+  ],
+})
 
 createApp(App).use(router).use(ui).mount('#app')

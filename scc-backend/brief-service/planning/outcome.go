@@ -1,0 +1,113 @@
+package planning
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/guard"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
+	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
+)
+
+// Outcome is what the marketer sees after one planning attempt: exactly one of Ready, Clarify,
+// Rejected or Failed. On the wire it is an object with a "status" (a closed union; no nulls).
+type Outcome interface {
+	Status() string
+}
+
+// Ready: the audience, counted.
+type Ready struct {
+	Audience audience.Audience `json:"audience"`
+	Feedback planner.Feedback  `json:"feedback"`
+}
+
+// Clarify: questions whose options are counted.
+type Clarify struct {
+	Questions []QuestionView   `json:"questions"`
+	Feedback  planner.Feedback `json:"feedback"`
+}
+
+// Rejected: the brief cannot or must not be run. Findings is what the guard matched (may be empty).
+type Rejected struct {
+	Reason   string           `json:"reason"`
+	Findings []guard.Finding  `json:"findings"`
+	Feedback planner.Feedback `json:"feedback"`
+}
+
+// Failed: something went wrong that is not the brief's fault; the attempt can be retried.
+type Failed struct {
+	Error string `json:"error"`
+}
+
+const (
+	StatusReady   = "ready"
+	StatusClarify = "clarify"
+	StatusReject  = "reject"
+	StatusError   = "error"
+)
+
+func (Ready) Status() string    { return StatusReady }
+func (Clarify) Status() string  { return StatusClarify }
+func (Rejected) Status() string { return StatusReject }
+func (Failed) Status() string   { return StatusError }
+
+// QuestionView is a clarification question with the audience of each option.
+type QuestionView struct {
+	Topic    string       `json:"topic"`
+	Question string       `json:"question"`
+	Options  []OptionView `json:"options"`
+}
+
+type OptionView struct {
+	Label         string         `json:"label"`
+	BriefAddition string         `json:"brief_addition"`
+	Counts        compile.Counts `json:"counts"`
+}
+
+// MarshalOutcome writes the outcome with its status.
+func MarshalOutcome(o Outcome) (json.RawMessage, error) {
+	b, err := json.Marshal(o)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	m["status"], _ = json.Marshal(o.Status())
+	return json.Marshal(m)
+}
+
+// UnmarshalOutcome reads a stored outcome back into its type.
+func UnmarshalOutcome(raw []byte) (Outcome, error) {
+	var head struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &head); err != nil {
+		return nil, err
+	}
+	var o Outcome
+	var err error
+	switch head.Status {
+	case StatusReady:
+		var v Ready
+		err = json.Unmarshal(raw, &v)
+		o = v
+	case StatusClarify:
+		var v Clarify
+		err = json.Unmarshal(raw, &v)
+		o = v
+	case StatusReject:
+		var v Rejected
+		err = json.Unmarshal(raw, &v)
+		o = v
+	case StatusError:
+		var v Failed
+		err = json.Unmarshal(raw, &v)
+		o = v
+	default:
+		return nil, fmt.Errorf("unknown outcome status %q", head.Status)
+	}
+	return o, err
+}

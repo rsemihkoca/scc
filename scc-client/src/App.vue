@@ -1,44 +1,59 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
-import { api, type Brief, type BriefView as View, type Overview } from './api'
+import { api, errorText, type Brief, type BriefView as View, type Load, type Overview } from './api'
 import NewBrief from './components/NewBrief.vue'
 import BriefView from './components/BriefView.vue'
 
-const overview = ref<Overview | null>(null)
+const route = useRoute()
+const router = useRouter()
+
+const overview = ref<Load<Overview>>({ kind: 'loading' })
 const briefs = ref<Brief[]>([])
-const current = ref<View | null>(null) // null: the "new brief" screen
-const error = ref<string | null>(null)
+const current = ref<Load<View>>({ kind: 'loading' })
+
+// The open brief comes from the URL; 0 means the "new brief" screen.
+const openId = computed<number>(() => (route.name === 'brief' ? Number(route.params.id) : 0))
 
 onMounted(async () => {
   try {
-    ;[overview.value, briefs.value] = await Promise.all([api.overview(), api.briefs()])
+    const [o, list] = await Promise.all([api.overview(), api.briefs()])
+    overview.value = { kind: 'ready', value: o }
+    briefs.value = list
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    overview.value = { kind: 'failed', error: errorText(e) }
   }
 })
 
-async function open(id: number): Promise<void> {
+// Load the brief the URL names; a slower earlier request never overwrites a newer one.
+let request = 0
+watch(openId, async (id) => {
+  if (id === 0) return
+  const mine = ++request
+  current.value = { kind: 'loading' }
   try {
-    current.value = await api.brief(id)
+    const v = await api.brief(id)
+    if (mine === request) current.value = { kind: 'ready', value: v }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    if (mine === request) current.value = { kind: 'failed', error: errorText(e) }
   }
-}
+}, { immediate: true })
 
-// Keep the sidebar in step with the brief shown.
+// A brief was created or changed: show it, keep the sidebar in step.
 function show(v: View): void {
-  current.value = v
+  current.value = { kind: 'ready', value: v }
   const i = briefs.value.findIndex((b) => b.id === v.brief.id)
   if (i === -1) briefs.value = [v.brief, ...briefs.value]
   else briefs.value[i] = v.brief
+  if (openId.value !== v.brief.id) router.push({ name: 'brief', params: { id: v.brief.id } })
 }
 
 const short = (text: string): string => (text.length > 44 ? text.slice(0, 44) + '…' : text)
 const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audience_ready: 'i-lucide-users', rejected: 'i-lucide-ban' } as const
 
 const nav = computed<NavigationMenuItem[]>(() => [
-  { label: 'New brief', icon: 'i-lucide-circle-plus', active: current.value === null, onSelect: () => (current.value = null) },
+  { label: 'New brief', icon: 'i-lucide-circle-plus', to: '/', active: openId.value === 0 },
 ])
 
 const history = computed<NavigationMenuItem[]>(() => [
@@ -46,8 +61,8 @@ const history = computed<NavigationMenuItem[]>(() => [
   ...briefs.value.map((b) => ({
     label: short(b.text),
     icon: icon[b.status],
-    active: b.id === current.value?.brief.id,
-    onSelect: () => open(b.id),
+    to: `/briefs/${b.id}`,
+    active: b.id === openId.value,
   })),
 ])
 </script>
@@ -59,7 +74,7 @@ const history = computed<NavigationMenuItem[]>(() => [
         <template #header="{ collapsed }">
           <div v-if="!collapsed" class="flex flex-col">
             <span class="font-semibold text-highlighted">Smart Campaign Composer</span>
-            <span class="text-xs text-muted">{{ overview?.tenant.name ?? '…' }}</span>
+            <span class="text-xs text-muted">{{ overview.kind === 'ready' ? overview.value.tenant.name : '…' }}</span>
           </div>
           <UDashboardSidebarCollapse class="ms-auto" />
         </template>
@@ -73,9 +88,14 @@ const history = computed<NavigationMenuItem[]>(() => [
 
       <div class="flex-1 flex m-0 lg:m-4 lg:ml-0 rounded-lg lg:ring ring-default bg-default min-w-0 overflow-y-auto">
         <UContainer class="max-w-4xl py-10 flex flex-col gap-6">
-          <UAlert v-if="error" color="error" variant="subtle" :title="error" />
-          <BriefView v-if="current" :key="current.brief.id" :view="current" @updated="show" />
-          <NewBrief v-else :overview="overview" @created="show" />
+          <UAlert v-if="overview.kind === 'failed'" color="error" variant="subtle" :title="overview.error" />
+
+          <NewBrief v-if="openId === 0" :overview="overview" @created="show" />
+          <template v-else>
+            <p v-if="current.kind === 'loading'" class="text-sm text-muted">Loading…</p>
+            <UAlert v-else-if="current.kind === 'failed'" color="error" variant="subtle" :title="current.error" />
+            <BriefView v-else :key="current.value.brief.id" :view="current.value" @updated="show" />
+          </template>
         </UContainer>
       </div>
     </UDashboardGroup>

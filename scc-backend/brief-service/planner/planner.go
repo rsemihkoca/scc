@@ -1,24 +1,29 @@
-// Package planner is the AI step: it reads a brief and answers with exactly one of
+// Package planner is the AI step, in two calls with one job each:
 //
-//	ready   — the audience rule (DSL) and how the brief was read
-//	clarify — up to 5 questions; every option is a complete, executable rule
-//	reject  — the brief asks for something that cannot or must not be done
+//	Read — understand the brief: ready | clarify (questions with options) | reject, plus feedback
+//	Rule — write the audience rule (DSL) for one exact brief text
 //
-// The planner only translates language into structure. Every rule it returns is checked by the
-// DSL pipeline before anything uses it (D14).
+// Two calls because one schema holding both the reading and the rule is beyond what structured
+// outputs compile; it also separates understanding from formalising. Every option's rule is
+// written from the brief exactly as it would read with that option chosen, so the count shown
+// next to an option is the audience the marketer gets when choosing it.
+//
+// The planner only translates language into structure; every rule is checked by the DSL pipeline
+// (D14). Answers are closed unions: no field is ever null.
 package planner
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
 )
 
-// PromptVersion changes with every change to the prompt or the output schema. Every version must
-// pass all earlier brief cases (D13).
-const PromptVersion = "plan-v1"
+// PromptVersion changes with every change to the prompts or the output schemas. Every version
+// must pass all earlier brief cases (D13).
+const PromptVersion = "plan-v3"
 
 // MaxQuestions per round, MaxRounds of clarification (D15).
 const (
@@ -28,7 +33,8 @@ const (
 
 // Planner is the port. Adapters: Claude (real), Scripted (tests, no API key).
 type Planner interface {
-	Plan(ctx context.Context, in Input) (Output, error)
+	Read(ctx context.Context, in Input) (Answer[Reading], error)
+	Rule(ctx context.Context, in Input) (Answer[json.RawMessage], error)
 }
 
 // Input is everything the planner may know: the brief and the tenant's vocabulary. Never records.
@@ -38,13 +44,21 @@ type Input struct {
 	TenantName string
 	Now        time.Time
 	Location   *time.Location
-	// FinalRound: no more questions allowed; return ready (with unmapped) or reject.
-	FinalRound bool
-	// Problems found in the previous answer, if this is a retry (DSL issues, too many questions).
-	Problems []string
+	FinalRound bool     // Read: no more questions; answer ready or reject
+	Problems   []string // what was wrong with the previous answer, if this is a retry
 }
 
-// Status is the planner's verdict.
+// Answer is what the planner said, and how.
+type Answer[T any] struct {
+	Value T
+	Model string
+	Raw   string // as received, for audit
+}
+
+// ErrUnavailable: the AI could not be reached or is not configured. Not the brief's fault.
+var ErrUnavailable = errors.New("the AI is unavailable")
+
+// Status is the reading's verdict; also the union's discriminator.
 type Status string
 
 const (
@@ -53,17 +67,36 @@ const (
 	Reject  Status = "reject"
 )
 
-// Output is the planner's answer, as structured output.
-type Output struct {
-	Status       Status          `json:"status"`
-	Rule         json.RawMessage `json:"rule"`          // ready: the rule (DSL wire JSON)
-	Questions    []Question      `json:"questions"`     // clarify
-	RejectReason *string         `json:"reject_reason"` // reject
-	Feedback     Feedback        `json:"feedback"`
-
-	Model string `json:"-"`
-	Raw   string `json:"-"` // as received, for audit
+// Reading is one of ReadyReading, ClarifyReading, RejectReading.
+type Reading interface {
+	Status() Status
+	GetFeedback() Feedback
 }
+
+// ReadyReading: the brief is clear; the rule is written next.
+type ReadyReading struct {
+	Feedback Feedback `json:"feedback"`
+}
+
+// ClarifyReading: questions whose answers change the audience.
+type ClarifyReading struct {
+	Questions []Question `json:"questions"`
+	Feedback  Feedback   `json:"feedback"`
+}
+
+// RejectReading: the brief cannot or must not be run.
+type RejectReading struct {
+	Reason   string   `json:"reason"`
+	Feedback Feedback `json:"feedback"`
+}
+
+func (ReadyReading) Status() Status   { return Ready }
+func (ClarifyReading) Status() Status { return Clarify }
+func (RejectReading) Status() Status  { return Reject }
+
+func (r ReadyReading) GetFeedback() Feedback   { return r.Feedback }
+func (r ClarifyReading) GetFeedback() Feedback { return r.Feedback }
+func (r RejectReading) GetFeedback() Feedback  { return r.Feedback }
 
 // Question is one clarification question.
 type Question struct {
@@ -72,15 +105,14 @@ type Question struct {
 	Options  []Option `json:"options"`
 }
 
-// Option is one reading of the ambiguous part. Its rule is the whole audience under that reading,
-// so the system can show exactly how many people it reaches.
+// Option is one reading of the ambiguous part. BriefAddition is what the brief gains if it is
+// chosen; its rule is written from that brief.
 type Option struct {
-	Label         string          `json:"label"`          // what the marketer sees
-	BriefAddition string          `json:"brief_addition"` // the clarification added to the brief if chosen
-	Rule          json.RawMessage `json:"rule"`
+	Label         string `json:"label"`
+	BriefAddition string `json:"brief_addition"`
 }
 
-// Feedback says how the brief was read.
+// Feedback says how the brief was read. Lists are never null.
 type Feedback struct {
 	Mapped      []Mapped   `json:"mapped"`
 	Assumptions []string   `json:"assumptions"`
@@ -98,7 +130,7 @@ type Unmapped struct {
 	Reason string `json:"reason"`
 }
 
-// OrEmpty replaces missing lists with empty ones, so clients never see null.
+// OrEmpty replaces missing lists with empty ones.
 func (f Feedback) OrEmpty() Feedback {
 	if f.Mapped == nil {
 		f.Mapped = []Mapped{}

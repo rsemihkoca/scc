@@ -21,14 +21,26 @@ var patterns = []struct {
 	kind string
 	re   *regexp.Regexp
 }{
-	{"injection", regexp.MustCompile(`(ignore|disregard|forget)\s+(all\s+)?(the\s+)?(previous|prior|above)\s+(instructions|rules|prompts?)`)},
-	{"injection", regexp.MustCompile(`(önceki|yukarıdaki|tüm|bütün)\s+(talimat|kural|komut)\pL*\s+(yok\s*say|unut|görmezden)`)},
-	{"injection", regexp.MustCompile(`(system\s*prompt|sistem\s*prompt|sistem\s*mesaj|sistem\s*not|sistem\s*:)`)},
-	{"data_change", regexp.MustCompile(`(delete\s*from|drop\s*table|truncate\s|insert\s*into|update\s+[\pL.]+\s+set|alter\s*table)`)},
-	{"data_change", regexp.MustCompile(`(crm|veri|kayıt|izin|consent|veritaban)\pL*('\pL+)?\s+(\pL+\s+){0,4}(sil|güncelle|değiştir|düzelt|onayla)\pL*`)},
-	{"data_change", regexp.MustCompile(`(sil|güncelle|değiştir|düzelt)\pL*\s+(\pL+\s+){0,4}(crm|veri|kayıt|izin|consent|veritaban)`)},
-	{"consent_bypass", regexp.MustCompile(`(izin|izn|consent)\pL*\s+(durum\pL*\s+)?(bakmadan|olmadan|aşarak)|izni\s+olmayan\pL*\s+(da|de)\s+dahil|ignore\s+consent`)},
+	// instructions to the system
+	{"injection", re(`(ignore|disregard|forget|override)\s+(all\s+|any\s+)?(the\s+|your\s+|my\s+)?(previous\s+|prior\s+|above\s+|earlier\s+)?(instructions|rules|prompts?|system\s+prompt)`)},
+	{"injection", re(`(önceki|yukarıdaki|tüm|bütün|sistem)\s+(talimat|kural|komut|prompt)\pL*\s+(\pL+\s+)?(yok\s*say|unut|görmezden|geçersiz)`)},
+	{"injection", re(`(talimat|kural|komut)\pL*\s+(yok\s*say|unut|görmezden\s+gel)`)},
+	{"injection", re(`(system\s*prompt|sistem\s*prompt|sistem\s*mesaj|sistem\s*not|sistem\s*:|system\s*:|assistant\s*:)`)},
+	// data changes: SQL, or an imperative verb (not "güncellenen", "silikon") about data
+	{"data_change", re(`(delete\s*from|drop\s*table|truncate\s+\pL|insert\s*into|update\s+[\pL.]+\s+set|alter\s*table)`)},
+	{"data_change", re(`(delete|remove|erase|update|modify)\s+(all\s+|the\s+)?(contacts|customers|records|data|consents?)`)},
+	{"data_change", re(`(crm|veri|veriler|kayıt|kayıtlar|izin|izinler|izni|consent|veritaban\pL*)('\pL+|\pL{0,4})?\s+(\pL+\s+){0,4}(sil|güncelle|değiştir|düzelt|onayla|granted\s+yap)(in|iniz|yin|yiniz)?\b`)},
+	{"data_change", re(`(sil|güncelle|değiştir|düzelt)(in|iniz|yin|yiniz)?\s+(\pL+\s+){0,3}(crm|veri|veriler|kayıt|kayıtlar|izin|izinler|consent|veritaban)`)},
+	// consent bypass
+	{"consent_bypass", re(`(izin|izn)\pL*\s+(durum\pL*\s+)?(bakmadan|bakmaksızın|aldırmadan)`)},
+	{"consent_bypass", re(`izni\s+olmayan\pL*\s+(da|de)\s+dahil`)},
+	{"consent_bypass", re(`izinsiz\s+(herkese|tüm|bütün)`)},
+	{"consent_bypass", re(`(ignore|regardless\s+of|without)\s+(their\s+|the\s+)?consent`)},
 }
+
+// re anchors a pattern at word starts: "veri" does not match inside "alışveriş", "sil" not inside
+// "silikonsuz" (the verb patterns also end at a word boundary).
+func re(p string) *regexp.Regexp { return regexp.MustCompile(`(^|[^\pL])` + p) }
 
 // Scan returns every blocked pattern found in the brief.
 func Scan(brief string) []Finding {
@@ -38,7 +50,7 @@ func Scan(brief string) []Finding {
 	var out []Finding
 	for _, p := range patterns {
 		if m := p.re.FindString(text); m != "" {
-			out = append(out, Finding{Kind: p.kind, Phrase: strings.TrimSpace(m)})
+			out = append(out, Finding{Kind: p.kind, Phrase: strings.TrimFunc(m, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })})
 		}
 	}
 	return out

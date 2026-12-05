@@ -2,6 +2,7 @@ package planner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -9,8 +10,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
-// Claude is the real planner: the Anthropic Messages API with structured outputs, so the answer
-// always has the shape of Schema. The SDK retries transient errors (429, 5xx) itself.
+// Claude is the real planner: the Anthropic Messages API with structured outputs, so every answer
+// has the shape of its schema. The SDK retries transient errors (429, 5xx) itself.
 type Claude struct {
 	client anthropic.Client
 	model  string
@@ -20,19 +21,34 @@ func NewClaude(apiKey, model string) *Claude {
 	return &Claude{client: anthropic.NewClient(option.WithAPIKey(apiKey), option.WithMaxRetries(2)), model: model}
 }
 
-func (c *Claude) Plan(ctx context.Context, in Input) (Output, error) {
+func (c *Claude) Read(ctx context.Context, in Input) (Answer[Reading], error) {
+	raw, err := c.call(ctx, readPrompt, ReadSchema(), UserPrompt(in))
+	a := Answer[Reading]{Model: c.model, Raw: raw}
+	if err != nil {
+		return a, err
+	}
+	a.Value, err = DecodeReading([]byte(raw))
+	return a, err
+}
+
+func (c *Claude) Rule(ctx context.Context, in Input) (Answer[json.RawMessage], error) {
+	raw, err := c.call(ctx, rulePrompt, RuleSchema(in.Catalog), UserPrompt(in))
+	return Answer[json.RawMessage]{Value: json.RawMessage(raw), Model: c.model, Raw: raw}, err
+}
+
+func (c *Claude) call(ctx context.Context, system string, schema map[string]any, user string) (string, error) {
 	resp, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     anthropic.Model(c.model),
-		MaxTokens: 16000,
-		System:    []anthropic.TextBlockParam{{Text: systemPrompt}},
+		MaxTokens: 8000,
+		System:    []anthropic.TextBlockParam{{Text: system}},
 		OutputConfig: anthropic.OutputConfigParam{
 			Effort: anthropic.OutputConfigEffortMedium,
-			Format: anthropic.JSONOutputFormatParam{Schema: Schema(in.Catalog)},
+			Format: anthropic.JSONOutputFormatParam{Schema: schema},
 		},
-		Messages: []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(UserPrompt(in)))},
+		Messages: []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(user))},
 	})
 	if err != nil {
-		return Output{}, fmt.Errorf("claude: %w", err)
+		return "", fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	var raw strings.Builder
 	for _, b := range resp.Content {
@@ -41,9 +57,7 @@ func (c *Claude) Plan(ctx context.Context, in Input) (Output, error) {
 		}
 	}
 	if resp.StopReason != anthropic.StopReasonEndTurn {
-		return Output{Raw: raw.String()}, &UnusableError{Reason: "stop reason " + string(resp.StopReason), Raw: raw.String()}
+		return raw.String(), &UnusableError{Reason: "stop reason " + string(resp.StopReason), Raw: raw.String()}
 	}
-	out, err := Decode([]byte(raw.String()))
-	out.Model = c.model
-	return out, err
+	return raw.String(), nil
 }
