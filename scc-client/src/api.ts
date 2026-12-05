@@ -16,9 +16,10 @@ export type Brief = { id: number; text: string; version: number; status: BriefSt
 
 export type Version = { version: number; text: string; source: 'user' | 'clarification'; created_at: string }
 
-export type Counts = { total: number; sms: number; email: number }
+export type Counts = { total: number; sms: number; email: number; both: number }
 
-export type Step = { label: string; count: number }
+export type Segment = { label: string; count: number; kept: boolean }
+export type Stage = { label: string; segments: Segment[] }
 
 export type Audience = {
   rule: unknown
@@ -26,7 +27,7 @@ export type Audience = {
   conditions: string[]
   channels: ('sms' | 'email')[]
   counts: Counts
-  funnel: Step[]
+  stages: Stage[]
   warnings: string[]
 }
 

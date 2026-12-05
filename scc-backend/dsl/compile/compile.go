@@ -17,11 +17,12 @@ import (
 // minorPerMajor: amounts are stored in minor units (kuruş); rules speak in major units (TL).
 const minorPerMajor = 100
 
-// Counts is the compiled query's single result row.
+// Counts is the compiled query's single result row. Both: granted sms and email.
 type Counts struct {
 	Total int64 `json:"total"`
 	SMS   int64 `json:"sms"`
 	Email int64 `json:"email"`
+	Both  int64 `json:"both"`
 }
 
 // Audience returns: how many contacts match r, and how many of them granted sms / email.
@@ -31,21 +32,39 @@ func Audience(r rule.Rule, now time.Time, loc *time.Location) pg.SelectStatement
 	sms := table.Consents.AS("sms")
 	email := table.Consents.AS("email")
 
-	where := conditions{now: now, loc: loc}
-	filters := []pg.BoolExpression{pg.Bool(true)}
-	for _, c := range r.Conditions {
-		filters = append(filters, rule.Visit[pg.BoolExpression](c, where))
-	}
+	both := pg.CASE().WHEN(sms.ContactID.IS_NOT_NULL().AND(email.ContactID.IS_NOT_NULL())).THEN(contacts.ID)
 
 	return pg.SELECT(
 		pg.COUNT(contacts.ID).AS("total"),
 		pg.COUNT(sms.ContactID).AS("sms"),
 		pg.COUNT(email.ContactID).AS("email"),
+		pg.COUNT(both).AS("both"),
 	).FROM(
 		contacts.
 			LEFT_JOIN(sms, granted(sms, rule.SMS)).
 			LEFT_JOIN(email, granted(email, rule.Email)),
-	).WHERE(pg.AND(filters...))
+	).WHERE(where(r, now, loc))
+}
+
+// Breakdown returns, for the contacts matching r, how many hold each value of field (largest
+// first): the sankey's split of one stage.
+func Breakdown(r rule.Rule, field rule.Field, now time.Time, loc *time.Location) pg.SelectStatement {
+	col := column(field)
+	return pg.SELECT(col.AS("value"), pg.COUNT(pg.STAR).AS("count")).
+		FROM(table.Contacts).
+		WHERE(where(r, now, loc)).
+		GROUP_BY(col).
+		ORDER_BY(pg.COUNT(pg.STAR).DESC(), col.ASC())
+}
+
+// where is the rule as one boolean expression over crm.contacts.
+func where(r rule.Rule, now time.Time, loc *time.Location) pg.BoolExpression {
+	w := conditions{now: now, loc: loc}
+	filters := []pg.BoolExpression{pg.Bool(true)}
+	for _, c := range r.Conditions {
+		filters = append(filters, rule.Visit[pg.BoolExpression](c, w))
+	}
+	return pg.AND(filters...)
 }
 
 func granted(c *table.ConsentsTable, ch rule.Channel) pg.BoolExpression {

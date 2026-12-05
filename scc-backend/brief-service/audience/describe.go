@@ -99,3 +99,42 @@ func (d describer) Spend(s rule.Spend) string {
 	}
 	return fmt.Sprintf("spent %s %s%s %s", cmp, d.currency, on, d.window(s.Window))
 }
+
+// short is a condition without its dates, for the sankey's narrow labels ("purchased · last 30 days").
+func short(c rule.Condition) string {
+	window := func(w rule.Window) string {
+		switch w := w.(type) {
+		case rule.Ever:
+			return "ever"
+		case rule.LastDays:
+			return fmt.Sprintf("last %d days", w.Days)
+		case rule.Calendar:
+			return strings.ReplaceAll(string(w.Period), "_", " ")
+		case rule.Between:
+			return fmt.Sprintf("%s – %s", w.From, w.To)
+		}
+		return ""
+	}
+	switch c := c.(type) {
+	case rule.Age:
+		return describer{}.Age(c)
+	case rule.SignedUp:
+		return "signed up · " + window(c.Window)
+	case rule.Event:
+		what := map[rule.EventType]string{"page_view": "viewed", "cart_add": "added to cart", "purchase": "purchased"}[c.Event] + category(c.Category)
+		switch t := c.Times.(type) {
+		case rule.Never:
+			what = "never " + what
+		case rule.FewerThan:
+			what = fmt.Sprintf("%s < %d×", what, t.Count)
+		case rule.AtLeast:
+			if t.Count > 1 {
+				what = fmt.Sprintf("%s ≥ %d×", what, t.Count)
+			}
+		}
+		return what + " · " + window(c.Window)
+	case rule.Spend:
+		return "spend · " + window(c.Window)
+	}
+	return string(c.Kind())
+}

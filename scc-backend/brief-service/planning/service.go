@@ -248,7 +248,7 @@ func (s *Service) decide(ctx context.Context, b brief.Brief, now time.Time) (Out
 		return Rejected{Reason: r.Reason, Findings: []guard.Finding{}, Feedback: feedback}, audit
 
 	case planner.ReadyReading:
-		a, failed := s.ruleFor(ctx, in, b.Text, &audit)
+		a, failed := s.ruleFor(ctx, in, b.Text, audience.WithStages, &audit)
 		if failed != nil {
 			return failed, audit
 		}
@@ -287,7 +287,7 @@ func (s *Service) read(ctx context.Context, b brief.Brief, in planner.Input, aud
 
 // ruleFor writes the rule for one exact brief text and evaluates it, retrying once with the
 // DSL's problems.
-func (s *Service) ruleFor(ctx context.Context, base planner.Input, text string, audit *planner.Answer[string]) (audience.Audience, Outcome) {
+func (s *Service) ruleFor(ctx context.Context, base planner.Input, text string, detail audience.Detail, audit *planner.Answer[string]) (audience.Audience, Outcome) {
 	in := base
 	in.Brief, in.Problems = text, nil
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -302,7 +302,7 @@ func (s *Service) ruleFor(ctx context.Context, base planner.Input, text string, 
 		case err != nil:
 			return audience.Audience{}, s.unavailable(brief.Brief{}, err)
 		default:
-			aud, err := s.Audience.Evaluate(ctx, a.Value, base.Catalog, base.Now, s.Location)
+			aud, err := s.Audience.Evaluate(ctx, a.Value, base.Catalog, base.Now, s.Location, detail)
 			var invalid *issue.InvalidError
 			switch {
 			case errors.As(err, &invalid):
@@ -335,7 +335,7 @@ func (s *Service) countOptions(ctx context.Context, in planner.Input, text strin
 			go func() {
 				defer wg.Done()
 				chosen := brief.WithAnswers(text, []brief.Answer{{Question: q.Question, Choice: o.BriefAddition}})
-				a, failed := s.ruleFor(ctx, in, chosen, audit)
+				a, failed := s.ruleFor(ctx, in, chosen, audience.CountsOnly, audit)
 				results <- result{qi, oi, a, failed}
 			}()
 		}

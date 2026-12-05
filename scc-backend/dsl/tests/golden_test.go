@@ -41,7 +41,10 @@ func TestGoldenBriefsGiveTheirAudience(t *testing.T) {
 		t.Run(g.ID, func(t *testing.T) {
 			q, err := pipeline.Run(g.Rule, env)
 			require.NoError(t, err)
-			require.Equal(t, g.Want, count(t, db, q), g.Brief)
+			got := count(t, db, q)
+			require.Equal(t, g.Want, compile.Counts{Total: got.Total, SMS: got.SMS, Email: got.Email}, g.Brief)
+			require.LessOrEqual(t, got.Both, min(got.SMS, got.Email))
+			require.GreaterOrEqual(t, got.Both, got.SMS+got.Email-got.Total)
 		})
 	}
 }

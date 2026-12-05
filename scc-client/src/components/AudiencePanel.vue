@@ -25,7 +25,7 @@ const wants = (a: Audience, ch: 'sms' | 'email'): boolean => a.channels.length =
 
     <UCard>
       <template #header><span class="font-semibold">How the audience narrows</span></template>
-      <Sankey :steps="audience.funnel" />
+      <Sankey :stages="audience.stages" />
     </UCard>
 
     <UCard>

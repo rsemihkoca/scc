@@ -81,3 +81,22 @@ final, AudienceReady only re-plans; zero-audience warning.
 UI (Fable): no option preselected, Continue disabled until every question is answered, busy state
 from the parent, Enter cannot submit twice, list keys by index, /briefs/:id route (refresh keeps the
 brief), last-response-wins on brief loads, "counts as of" shown.
+
+## Round 4 — sankey with the filters as stages (owner's request)
+Asked: every filter is a stage; e.g. the city stage shows İstanbul, the two largest other cities
+and "other"; the flow continues only from İstanbul; then the gender stage splits it into male /
+female and continues from male. Screenshot: scc-docs/journal/round4-sankey.jpg.
+Done:
+- DSL: compile.Breakdown (value, count) over the contacts matching the conditions before a stage
+  (a SELECT like every other query); Counts gained Both (sms and email) for the consent split.
+- audience.Stages: one stage per condition in funnel order (country, city, gender, language, age,
+  signed up, events, spend), attribute stages split by value (named values + 2 largest others +
+  other), behaviour stages split kept/others, then Consent: SMS and email / SMS only / Email only /
+  No consent. Computed only for the chosen audience, not for every clarification option.
+- UI: equal-height columns, kept segments coloured and flowing on, dropped ones grey, short labels.
+- Tests: each stage's segments add up to what entered it, what a stage keeps is what the next
+  stage receives, the consent stage adds up to the audience.
+Decisions:
+- Stage order is fixed by kind (who -> when joined -> what they did -> spent), not by the order the
+  AI wrote the conditions, so the same rule always draws the same sankey.
+- "Other" is always the last segment of an attribute stage.

@@ -8,9 +8,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
 )
 
 // Tenant is the company using the platform.
@@ -83,15 +83,34 @@ func (r *Reader) Catalog(ctx context.Context) (catalog.Catalog, error) {
 	return catalog.CRM(v), nil
 }
 
-// Count runs a compiled audience query: read-only transaction, bounded time (D12).
-func (r *Reader) Count(ctx context.Context, q pipeline.Result) (compile.Counts, error) {
+// Count runs a compiled audience query. Read-only transaction, bounded time (D12).
+func (r *Reader) Count(ctx context.Context, q audience.Query) (compile.Counts, error) {
 	var c compile.Counts
-	err := pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+	err := r.readOnly(ctx, func(tx pgx.Tx) error {
+		sql, args := q.Sql()
+		return tx.QueryRow(ctx, sql, args...).Scan(&c.Total, &c.SMS, &c.Email, &c.Both)
+	})
+	return c, err
+}
+
+// Breakdown runs a compiled breakdown query (value, count rows).
+func (r *Reader) Breakdown(ctx context.Context, q audience.Query) ([]audience.Group, error) {
+	var out []audience.Group
+	err := r.readOnly(ctx, func(tx pgx.Tx) error {
+		sql, args := q.Sql()
+		rows, _ := tx.Query(ctx, sql, args...)
+		var err error
+		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[audience.Group])
+		return err
+	})
+	return out, err
+}
+
+func (r *Reader) readOnly(ctx context.Context, f func(pgx.Tx) error) error {
+	return pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {
 			return err
 		}
-		sql, args := q.SQL()
-		return tx.QueryRow(ctx, sql, args...).Scan(&c.Total, &c.SMS, &c.Email)
+		return f(tx)
 	})
-	return c, err
 }
