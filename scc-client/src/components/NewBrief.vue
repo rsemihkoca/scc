@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { api, type Brief, type Overview } from '../api'
+import { api, fmt, type BriefView, type Overview } from '../api'
 
 defineProps<{ overview: Overview | null }>()
-const emit = defineEmits<{ created: [brief: Brief] }>()
+const emit = defineEmits<{ created: [view: BriefView] }>()
 
 const text = ref('')
 const saving = ref(false)
@@ -23,7 +23,6 @@ async function submit(): Promise<void> {
   }
 }
 
-const fmt = (n: number): string => n.toLocaleString('en-US')
 </script>
 
 <template>
@@ -41,6 +40,7 @@ const fmt = (n: number): string => n.toLocaleString('en-US')
       <UChatPromptSubmit :status="saving ? 'submitted' : 'ready'" />
     </UChatPrompt>
 
+    <p v-if="saving" class="text-sm text-muted">Reading your brief and counting the audience…</p>
     <UAlert v-if="error" color="error" variant="subtle" :title="error" />
   </div>
 </template>
