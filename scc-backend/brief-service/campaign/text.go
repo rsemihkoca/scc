@@ -48,7 +48,7 @@ type Problem struct {
 // Check checks a message against the specs. A text that is too long even with the shortest form a
 // name can take (an initial, "A.") is a too_long warning.
 func Check(m Message) []Problem {
-	var out []Problem
+	out := []Problem{}
 	for i, spec := range Specs {
 		text := m.texts()[i]
 		if strings.TrimSpace(text) == "" {

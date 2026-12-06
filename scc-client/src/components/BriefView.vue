@@ -1,21 +1,27 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { api, errorText, type AnswerInput, type BriefView } from '@/api'
-import { useBriefAction } from '@/queries'
+import { useBriefAction, useCampaign } from '@/queries'
 import Questions from '@/components/Questions.vue'
 import AudiencePanel from '@/components/AudiencePanel.vue'
 import FeedbackPanel from '@/components/FeedbackPanel.vue'
 import Steps from '@/components/Steps.vue'
+import CampaignPanel from '@/components/CampaignPanel.vue'
 
 const props = defineProps<{ view: BriefView }>()
 const result = computed(() => props.view.plan.outcome)
 const action = useBriefAction() // answer, retry, undo
 const busy = computed(() => action.isPending.value)
 
-// The step of the whole flow this brief is at.
+// The step of the whole flow this brief is at: the brief's plan, then its campaign.
+const campaign = useCampaign(computed(() => props.view.brief.id))
 const step = computed<number>(() => {
   switch (result.value.status) {
-    case 'ready': return 2
+    case 'ready': {
+      const c = campaign.data.value
+      if (c?.kind !== 'some' || c.value.campaign.message_version === 0) return 3
+      return c.value.campaign.status === 'approved' ? 5 : 4
+    }
     case 'clarify': return 1
     default: return props.view.brief.version > 1 ? 1 : 0
   }
@@ -70,6 +76,7 @@ const undo = () => action.mutate(() => api.undo(id(), props.view.plan.id))
     <Questions v-if="result.status === 'clarify'" :key="view.plan.id" :questions="result.questions" :busy="busy" @answer="answer" />
 
     <AudiencePanel v-if="result.status === 'ready'" :audience="result.audience" />
+    <CampaignPanel v-if="result.status === 'ready'" :brief-id="view.brief.id" />
 
     <UAlert v-if="result.status === 'reject'" color="error" variant="subtle" icon="i-lucide-ban"
       :title="view.brief.version > 1 ? 'Your last answer cannot be used' : 'This brief cannot be run'">

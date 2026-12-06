@@ -2,12 +2,56 @@
 // and refreshing after a change are the library's; this file only says which data and when.
 import { computed, type Ref } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { api, ApiError, type BriefView } from '@/api'
+import { api, ApiError, type BriefView, type CampaignDetails } from '@/api'
 
 export const keys = {
   overview: ['overview'] as const,
   briefs: ['briefs'] as const,
   brief: (id: number) => ['brief', id] as const,
+  campaign: (briefId: number) => ['campaign', briefId] as const,
+  review: (campaignId: number, version: number) => ['review', campaignId, version] as const,
+}
+
+// A brief's campaign, or none yet (a 404 is an answer here, not an error).
+export type CampaignState = { kind: 'none' } | { kind: 'some'; value: CampaignDetails }
+
+export function useCampaign(briefId: Ref<number>) {
+  return useQuery({
+    queryKey: computed(() => keys.campaign(briefId.value)),
+    queryFn: async (): Promise<CampaignState> => {
+      try {
+        return { kind: 'some', value: await api.briefCampaign(briefId.value) }
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return { kind: 'none' }
+        throw e
+      }
+    },
+  })
+}
+
+// What approval would freeze, counted now; only while the campaign is a draft with messages.
+export function useReview(c: Ref<CampaignDetails>) {
+  return useQuery({
+    queryKey: computed(() => keys.review(c.value.campaign.id, c.value.campaign.message_version)),
+    queryFn: () => api.review(c.value.campaign.id),
+    enabled: computed(() => c.value.campaign.status === 'draft' && c.value.campaign.message_version > 0 &&
+      c.value.problems.every((p) => p.kind === 'too_long')),
+  })
+}
+
+// An action that returns a campaign (create, edit, approve): the result goes into the cache.
+export function useCampaignAction(briefId: Ref<number>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (action: () => Promise<CampaignDetails>) => action(),
+    onSuccess: (v) => {
+      const next: CampaignState = { kind: 'some', value: v }
+      qc.setQueryData(keys.campaign(briefId.value), next)
+    },
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 409) qc.invalidateQueries({ queryKey: keys.campaign(briefId.value) })
+    },
+  })
 }
 
 export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: api.overview, staleTime: Infinity })

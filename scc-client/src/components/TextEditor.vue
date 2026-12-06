@@ -1,0 +1,81 @@
+<script setup lang="ts">
+// A plain-text editor that shows what is invisible, like a word processor: spaces as ·, line ends
+// as ¶, and {{first_name}} as a chip. CodeMirror 6 does the editing; this only configures it.
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { EditorState } from '@codemirror/state'
+import {
+  Decoration, EditorView, MatchDecorator, ViewPlugin, WidgetType, highlightWhitespace,
+  type DecorationSet, type ViewUpdate,
+} from '@codemirror/view'
+
+const props = defineProps<{ singleLine?: boolean; disabled?: boolean }>()
+const model = defineModel<string>({ required: true })
+const host = ref<HTMLElement>()
+let view: EditorView | undefined
+
+class Pilcrow extends WidgetType {
+  toDOM(): HTMLElement {
+    const s = document.createElement('span')
+    s.className = 'cm-pilcrow'
+    s.textContent = '¶'
+    return s
+  }
+}
+
+// ¶ at the end of every line but the last: where a new line starts.
+const lineEnds = ViewPlugin.fromClass(class {
+  decorations: DecorationSet
+  constructor(v: EditorView) { this.decorations = this.build(v) }
+  update(u: ViewUpdate) { if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view) }
+  build(v: EditorView): DecorationSet {
+    const marks = []
+    for (let n = 1; n < v.state.doc.lines; n++) {
+      marks.push(Decoration.widget({ widget: new Pilcrow(), side: 1 }).range(v.state.doc.line(n).to))
+    }
+    return Decoration.set(marks)
+  }
+}, { decorations: (p) => p.decorations })
+
+const placeholders = new MatchDecorator({ regexp: /\{\{\s*[^{}]*?\s*\}\}/g, decoration: Decoration.mark({ class: 'cm-placeholder' }) })
+const chips = ViewPlugin.fromClass(class {
+  decorations: DecorationSet
+  constructor(v: EditorView) { this.decorations = placeholders.createDeco(v) }
+  update(u: ViewUpdate) { this.decorations = placeholders.updateDeco(u, this.decorations) }
+}, { decorations: (p) => p.decorations })
+
+onMounted(() => {
+  view = new EditorView({
+    parent: host.value,
+    state: EditorState.create({
+      doc: model.value,
+      extensions: [
+        highlightWhitespace(),
+        lineEnds,
+        chips,
+        EditorView.lineWrapping,
+        EditorView.editable.of(!props.disabled),
+        props.singleLine ? EditorState.transactionFilter.of((tr) => (tr.newDoc.lines > 1 ? [] : tr)) : [],
+        EditorView.updateListener.of((u) => { if (u.docChanged) model.value = u.state.doc.toString() }),
+      ],
+    }),
+  })
+})
+
+// A new value from outside (the AI's draft, a reload) replaces the text.
+watch(model, (v) => {
+  if (view && v !== view.state.doc.toString()) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: v } })
+})
+onBeforeUnmount(() => view?.destroy())
+</script>
+
+<template>
+  <div ref="host" class="scc-editor rounded-md ring ring-default bg-default text-sm" :class="{ 'opacity-60': disabled }" />
+</template>
+
+<style>
+.scc-editor .cm-editor { padding: 0.5rem 0.75rem; }
+.scc-editor .cm-editor.cm-focused { outline: 2px solid var(--ui-primary); border-radius: 0.375rem; }
+.scc-editor .cm-highlightSpace { background-image: radial-gradient(circle at 50% 55%, var(--ui-text-dimmed) 15%, transparent 20%); }
+.scc-editor .cm-pilcrow { color: var(--ui-text-dimmed); padding-left: 1px; }
+.scc-editor .cm-placeholder { background: color-mix(in oklab, var(--ui-primary) 20%, transparent); border-radius: 4px; padding: 0 2px; }
+</style>

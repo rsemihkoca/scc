@@ -56,6 +56,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/briefs/{id}/campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The brief's campaign, if it has one */
+        get: operations["brief-campaign"];
+        put?: never;
+        /** The brief's campaign (created from its ready audience the first time) */
+        post: operations["create-campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/briefs/{id}/replan": {
         parameters: {
             query?: never;
@@ -84,6 +102,91 @@ export interface paths {
         put?: never;
         /** Take back an answer the AI rejected (no AI call) */
         post: operations["undo-answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A campaign and its message versions */
+        get: operations["get-campaign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve the latest messages and freeze the recipients */
+        post: operations["approve-campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The AI writes the messages; the text is streamed as it is written */
+        post: operations["generate-messages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save the marketer's version of the messages */
+        post: operations["edit-messages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What approval would freeze, counted now, and what to accept first */
+        get: operations["review-campaign"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -153,6 +256,12 @@ export interface components {
              */
             plan_id: number;
         };
+        ApproveInputBody: {
+            /** @description the ids of every warning of the review */
+            acknowledged: string[];
+            /** Format: int64 */
+            message_version: number;
+        };
         Audience: {
             /** @description empty means both */
             channels: ("sms" | "email")[];
@@ -181,6 +290,25 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        Campaign: {
+            /** Format: int64 */
+            brief_id: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description the latest message version; 0: none yet
+             */
+            message_version: number;
+            /** Format: int64 */
+            plan_id: number;
+            rule: unknown;
+            rule_hash: string;
+            /** @enum {string} */
+            status: "draft" | "approved";
+        };
         Clarify: {
             feedback: components["schemas"]["Feedback"];
             questions: components["schemas"]["QuestionView"][];
@@ -203,6 +331,20 @@ export interface components {
         CreateInputBody: {
             /** @description what the marketer wants, in their own words */
             text: string;
+        };
+        Details: {
+            campaign: components["schemas"]["Campaign"];
+            problems: components["schemas"]["Problem"][];
+            specs: components["schemas"]["Spec"][];
+            versions: components["schemas"]["Revision"][];
+        };
+        EditInputBody: {
+            /**
+             * Format: int64
+             * @description the version being edited (stale check)
+             */
+            expected_version: number;
+            message: components["schemas"]["Message"];
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -261,6 +403,9 @@ export interface components {
              */
             status: "error";
         };
+        FailedEvent: {
+            detail: string;
+        };
         Feedback: {
             assumptions: string[];
             content: string[];
@@ -287,6 +432,11 @@ export interface components {
         Mapped: {
             meaning: string;
             phrase: string;
+        };
+        Message: {
+            email_body: string;
+            email_subject: string;
+            sms: string;
         };
         OptionChoice: {
             /** Format: int64 */
@@ -345,6 +495,13 @@ export interface components {
              */
             status: "planning";
         };
+        Problem: {
+            /** @enum {string} */
+            field: "sms" | "email_subject" | "email_body";
+            /** @enum {string} */
+            kind: "empty" | "unknown_placeholder" | "too_long";
+            message: string;
+        };
         QuestionView: {
             options: components["schemas"]["OptionView"][];
             question: string;
@@ -369,6 +526,61 @@ export interface components {
              */
             status: "reject";
         };
+        RetryEvent: {
+            /** @description why the draft goes back to the model; the text restarts */
+            problems: string[];
+        };
+        Review: {
+            /** Format: int64 */
+            email_recipients: number;
+            /**
+             * Format: int64
+             * @description matching people now
+             */
+            matching: number;
+            /** Format: int64 */
+            message_version: number;
+            /**
+             * Format: int64
+             * @description matching people when the audience was planned
+             */
+            planned: number;
+            /**
+             * Format: int64
+             * @description SMS recipients whose name is shortened to fit 160 (D28)
+             */
+            shortened_names: number;
+            /** @enum {string} */
+            sms_encoding: "GSM-7" | "UCS-2";
+            /**
+             * Format: int64
+             * @description SMS parts for the longest rendered SMS
+             */
+            sms_parts: number;
+            /** Format: int64 */
+            sms_recipients: number;
+            warnings: components["schemas"]["Warning"][];
+        };
+        Revision: {
+            /** Format: date-time */
+            created_at: string;
+            message: components["schemas"]["Message"];
+            model: string;
+            /** @enum {string} */
+            source: "ai" | "human";
+            /** Format: int64 */
+            version: number;
+        };
+        Spec: {
+            /** @enum {string} */
+            field: "sms" | "email_subject" | "email_body";
+            /**
+             * Format: int64
+             * @description after {{first_name}} is filled in; 0: no limit
+             */
+            max_chars: number;
+            placeholders: string[];
+        };
         StatusOutputBody: {
             /** @enum {string} */
             status: "ok" | "ready";
@@ -391,6 +603,10 @@ export interface components {
              */
             kind: "text";
             text: string;
+        };
+        TextEvent: {
+            /** @description the next piece of the model's JSON answer */
+            delta: string;
         };
         UndoInputBody: {
             /**
@@ -416,6 +632,11 @@ export interface components {
             brief: components["schemas"]["Brief"];
             plan: components["schemas"]["Plan"];
             versions: components["schemas"]["Version"][];
+        };
+        Warning: {
+            /** @description stable for the same situation; sent back in acknowledged */
+            id: string;
+            text: string;
         };
     };
     responses: never;
@@ -554,6 +775,68 @@ export interface operations {
             };
         };
     };
+    "brief-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Details"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Details"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "replan-brief": {
         parameters: {
             query?: never;
@@ -607,6 +890,213 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["View"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Details"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "approve-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Details"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "generate-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": ({
+                        data: components["schemas"]["Details"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "done";
+                        /** @description The event ID. */
+                        id?: number | string;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    } | {
+                        data: components["schemas"]["FailedEvent"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "failed";
+                        /** @description The event ID. */
+                        id?: number | string;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    } | {
+                        data: components["schemas"]["RetryEvent"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "retry";
+                        /** @description The event ID. */
+                        id?: number | string;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    } | {
+                        data: components["schemas"]["TextEvent"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "text";
+                        /** @description The event ID. */
+                        id?: number | string;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    })[];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "edit-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Details"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "review-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
                 };
             };
             /** @description Error */

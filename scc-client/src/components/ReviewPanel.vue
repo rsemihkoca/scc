@@ -1,0 +1,55 @@
+<script setup lang="ts">
+// Before approval: the audience counted now (D19), and every warning the marketer must accept
+// (D22, D28). Approval freezes the messages and the recipients (D17).
+import { computed, ref, toRef } from 'vue'
+import { api, errorText, fmt, type CampaignDetails } from '@/api'
+import { useCampaignAction, useReview } from '@/queries'
+
+const props = defineProps<{ details: CampaignDetails; briefId: number }>()
+const review = useReview(toRef(props, 'details'))
+const action = useCampaignAction(toRef(props, 'briefId'))
+const accepted = ref<string[]>([])
+
+const r = computed(() => review.data.value)
+const ready = computed(() => !!r.value && r.value.warnings.every((w) => accepted.value.includes(w.id)))
+const approved = computed(() => props.details.campaign.status === 'approved')
+
+function approve(): void {
+  if (!r.value) return
+  const id = props.details.campaign.id
+  const version = r.value.message_version
+  action.mutate(() => api.approve(id, version, accepted.value))
+}
+</script>
+
+<template>
+  <UCard>
+    <template #header><span class="font-semibold">{{ approved ? 'Approved' : 'Review and approve' }}</span></template>
+    <p v-if="approved" class="text-sm">
+      The messages (version {{ details.campaign.message_version }}) and the recipients are frozen. Sending is the next stage.
+    </p>
+    <template v-else>
+      <p v-if="review.isPending.value" class="text-sm text-muted">Counting the audience now…</p>
+      <UAlert v-else-if="review.isError.value" color="error" variant="subtle" :title="errorText(review.error.value)" />
+      <div v-else-if="r" class="flex flex-col gap-4">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+          <div><div class="text-xs text-muted">Matching now</div><div class="text-lg font-semibold">{{ fmt(r.matching) }}</div></div>
+          <div><div class="text-xs text-muted">SMS recipients</div><div class="text-lg font-semibold">{{ fmt(r.sms_recipients) }}</div></div>
+          <div><div class="text-xs text-muted">Email recipients</div><div class="text-lg font-semibold">{{ fmt(r.email_recipients) }}</div></div>
+          <div><div class="text-xs text-muted">SMS</div><div class="text-lg font-semibold">{{ r.sms_parts }} part{{ r.sms_parts > 1 ? 's' : '' }}</div>
+            <div class="text-xs text-muted">{{ r.sms_encoding }}{{ r.sms_encoding === 'UCS-2' ? ' (Turkish characters: 70 per part)' : '' }}</div></div>
+        </div>
+        <div v-if="r.warnings.length" class="flex flex-col gap-2">
+          <span class="text-sm font-medium">Accept before approving:</span>
+          <UCheckbox v-for="w in r.warnings" :key="w.id" :label="w.text" color="warning"
+            :model-value="accepted.includes(w.id)"
+            @update:model-value="(v: boolean | 'indeterminate') => (accepted = v ? [...accepted, w.id] : accepted.filter((a) => a !== w.id))" />
+        </div>
+        <UAlert v-if="action.isError.value" color="error" variant="subtle" :title="errorText(action.error.value)" />
+        <div>
+          <UButton icon="i-lucide-badge-check" label="Approve messages and recipients" :disabled="!ready" :loading="action.isPending.value" @click="approve" />
+        </div>
+      </div>
+    </template>
+  </UCard>
+</template>

@@ -341,6 +341,12 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 		if r.ShortenedNames > 0 {
 			warn(fmt.Sprintf("shortened:%d", r.ShortenedNames), "%d SMS recipients get a shortened first name so the SMS fits 160 characters.", r.ShortenedNames)
 		}
+		if r.SMSParts > 1 {
+			per := map[string]int{"GSM-7": 153, "UCS-2": 67}[r.SMSEncoding]
+			warn(fmt.Sprintf("parts:%d:%s", r.SMSParts, r.SMSEncoding),
+				"Each SMS is sent (and charged) as up to %d parts: the text uses %s, %d characters per part%s.", r.SMSParts, r.SMSEncoding, per,
+				map[bool]string{true: " (Turkish letters such as ş, ğ, ı need UCS-2)", false: ""}[r.SMSEncoding == "UCS-2"])
+		}
 		if over > 0 {
 			warn("sms_over", "%d SMS are longer than 160 characters even with an initial: they are sent in more than one part.", over)
 		}

@@ -183,3 +183,30 @@ Q-LESS requires a purchase).
   group and drops the rest, so ribbons carry no information; a list reads on a phone and as text).
 - The seed has no one under 18 (youngest is exactly 18), so the D16 warning never shows with this data;
   the count is computed for every audience. Changing the seed would move every golden count.
+
+## Round 9 — refactor (review round 2) and the message stage
+
+**Refactor (Fable 5.2, all 10 proposals the owner approved):** see `scc-docs/reviews/2026-12-06-code-simplicity/README.md`.
+**Client and code layout (D29):** imports from `@/`, Go workspace instead of `replace ../dsl`, Bun ≥ 1.4 pinned, stricter TS.
+
+**Message stage (backend + UI):**
+- One campaign per brief (D19), created from the brief's ready audience; the rule is copied, never re-read.
+- The AI writes one SMS and one email (planner `MessageCall`, structured output) and the text is
+  **streamed** (Claude streaming → Huma SSE → `fetch` + `eventsource-parser` + `partial-json`) into a
+  phone bubble and an email preview as it is written. Code checks the result (D14): unknown placeholders,
+  empty texts, limits with the shortest name; problems go back to the AI once (the stream restarts).
+- Edits are new versions (stale-checked). The editor is CodeMirror 6 with spaces as `·`, line ends as `¶`
+  and `{{first_name}}` as a chip; counters use the limits served by the API (`specs`).
+- Review counts the audience again (D19) through the read-only role, reads first names only through the new
+  `crm_sender` role, shortens names deterministically to fit 160 (D28) and lists every warning to accept:
+  everyone, unapplied filters, minors, changed audience, shortened names, SMS over 160, subject over 80, and
+  **SMS parts** (Turkish letters force UCS-2: 70 per part — the owner wants the cost known).
+- Approval (one transaction): status draft → approved only for the reviewed version, the approval with the
+  accepted warnings, and the recipients frozen as `deliveries` rows (UNIQUE per contact and channel).
+- Verified in Chrome with Haiku: generate → edit view → accept warning → approve (brief 57: 70 SMS + 80 email).
+
+**Decisions taken without asking:**
+- Approval data lives in its own `approvals` table (no nullable `approved_at` columns: owner's no-null rule).
+- SMS parts > 1 is a warning to accept (the case's limit is characters; the cost must still be visible).
+- The editor's counter uses a sample name (Ayşe); the server's review is the authority (longest real names).
+- Huma registers schemas by type name: `campaign.View`/`Version` clashed with existing ones → `Details`/`Revision`.

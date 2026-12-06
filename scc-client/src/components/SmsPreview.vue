@@ -1,0 +1,20 @@
+<script setup lang="ts">
+// The SMS as a phone shows it, with a sample name in {{first_name}}.
+import { computed } from 'vue'
+import { fill } from '@/message'
+
+const props = defineProps<{ text: string; writing?: boolean }>()
+const shown = computed(() => fill(props.text))
+</script>
+
+<template>
+  <div class="mx-auto w-64 rounded-[2rem] ring-4 ring-accented bg-elevated p-3">
+    <div class="text-center text-xs text-muted mb-3">L'Oréal · SMS</div>
+    <div class="min-h-24 flex flex-col justify-end">
+      <div class="self-start max-w-[90%] rounded-2xl rounded-bl-sm bg-accented px-3 py-2 text-sm whitespace-pre-wrap text-highlighted">
+        <template v-for="(part, i) in shown" :key="i"><span :class="{ 'text-primary font-medium': part.name }">{{ part.text }}</span></template>
+        <span v-if="writing" class="animate-pulse">▍</span>
+      </div>
+    </div>
+  </div>
+</template>

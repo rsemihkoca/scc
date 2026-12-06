@@ -15,6 +15,11 @@ export type Funnel = S['Funnel']
 export type Question = S['QuestionView']
 export type Feedback = S['Feedback']
 export type AnswerInput = S['AnswerRequest']['answers'][number]
+export type CampaignDetails = S['Details']
+export type Message = S['Message']
+export type Review = S['Review']
+export type Problem = S['Problem']
+export type Spec = S['Spec']
 
 const client = createClient<paths>({ baseUrl: '' })
 
@@ -44,6 +49,13 @@ export const api = {
   answer: (id: number, planId: number, answers: AnswerInput[]) =>
     unwrap(client.POST('/api/briefs/{id}/answers', { params: { path: { id } }, body: { plan_id: planId, answers } })),
   replan: (id: number) => unwrap(client.POST('/api/briefs/{id}/replan', { params: { path: { id } } })),
+  createCampaign: (briefId: number) => unwrap(client.POST('/api/briefs/{id}/campaign', { params: { path: { id: briefId } } })),
+  briefCampaign: (briefId: number) => unwrap(client.GET('/api/briefs/{id}/campaign', { params: { path: { id: briefId } } })),
+  editMessages: (id: number, expected: number, message: Message) =>
+    unwrap(client.POST('/api/campaigns/{id}/messages', { params: { path: { id } }, body: { expected_version: expected, message } })),
+  review: (id: number) => unwrap(client.GET('/api/campaigns/{id}/review', { params: { path: { id } } })),
+  approve: (id: number, version: number, acknowledged: string[]) =>
+    unwrap(client.POST('/api/campaigns/{id}/approve', { params: { path: { id } }, body: { message_version: version, acknowledged } })),
   undo: (id: number, planId: number) =>
     unwrap(client.POST('/api/briefs/{id}/undo', { params: { path: { id } }, body: { plan_id: planId } })),
 }
