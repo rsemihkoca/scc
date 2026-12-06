@@ -134,8 +134,8 @@ const variableMenuAll = (f: keyof Message) => [
     onSelect: () => removeVariable(f, ph) })),
 ]
 
-// Options from the AI on the marketer's request: three per channel; a click puts one in the editor
-// (the autosave then makes it a version). Nothing changes until one is picked.
+// Options from the AI on the marketer's request: three per channel; select one per channel and
+// Apply puts them in the editor (the autosave then makes them a version). Nothing changes before.
 type Asking = { kind: 'idle' } | { kind: 'asking' } | { kind: 'shown'; alt: Alternatives } | { kind: 'failed'; error: string }
 const asking = ref<Asking>({ kind: 'idle' })
 const request = ref('')
@@ -143,6 +143,8 @@ async function ask(): Promise<void> {
   const c = details.value
   if (!c || asking.value.kind === 'asking') return // once
   asking.value = { kind: 'asking' }
+  picked.sms = -1
+  picked.email = -1
   try {
     asking.value = { kind: 'shown', alt: await api.options(c.campaign.id, request.value) }
     request.value = ''
@@ -159,8 +161,19 @@ const quick = [
   { label: 'Friendlier', icon: 'i-lucide-smile', request: 'Make them friendlier and warmer.' },
 ]
 function askWith(r: string): void { request.value = r; ask() }
-function pickSMS(i: number, text: string): void { edit.sms = text; picked.sms = i }
-function pickEmail(i: number, subject: string, body: string): void { edit.email_subject = subject; edit.email_body = body; picked.email = i }
+// A click selects (again: unselects); Apply puts the selected ones in the editor and closes.
+function pickSMS(i: number): void { picked.sms = picked.sms === i ? -1 : i }
+function pickEmail(i: number): void { picked.email = picked.email === i ? -1 : i }
+function applyPicked(): void {
+  if (asking.value.kind !== 'shown') return
+  const alt = asking.value.alt
+  const sms = alt.sms[picked.sms]
+  const email = alt.emails[picked.email]
+  if (sms) edit.sms = sms.text
+  if (email) { edit.email_subject = email.subject; edit.email_body = email.body }
+  closeOptions()
+}
+function closeOptions(): void { asking.value = { kind: 'idle' }; picked.sms = -1; picked.email = -1 }
 
 // The one note above the card: why something is not saved or could not be written.
 const notice = computed<string>(() => {
@@ -325,14 +338,14 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
       <Transition name="fade">
         <section v-if="asking.kind === 'shown'" class="flex flex-col gap-3 max-h-[45dvh] overflow-auto">
           <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold">Options from the AI · pick one per channel</span>
-            <UButton size="xs" icon="i-lucide-x" color="neutral" variant="ghost" aria-label="Close" @click="asking = { kind: 'idle' }" />
+            <span class="text-sm font-semibold">Options from the AI · select one per channel, then Apply</span>
+            <UButton size="xs" icon="i-lucide-x" color="neutral" variant="ghost" aria-label="Close" @click="closeOptions" />
           </div>
           <div class="grid gap-2 md:grid-cols-3">
             <button v-for="(o, i) in asking.alt.sms" :key="`s${i}`" type="button" :disabled="o.problems.length > 0"
               class="text-start text-sm rounded-md border px-3 py-2 transition-colors disabled:opacity-50"
               :class="picked.sms === i ? 'border-primary bg-primary/10' : 'border-default hover:border-primary/60'"
-              @click="pickSMS(i, o.text)">
+              @click="pickSMS(i)">
               <span class="flex items-center gap-1.5 text-xs text-muted mb-1"><UIcon name="i-lucide-message-square" class="size-3.5" />SMS {{ i + 1 }}</span>
               {{ o.text }}
               <span v-for="(p, pi) in o.problems" :key="pi" class="block text-xs text-warning mt-1">{{ p }}</span>
@@ -342,12 +355,19 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
             <button v-for="(o, i) in asking.alt.emails" :key="`e${i}`" type="button" :disabled="o.problems.length > 0"
               class="text-start text-sm rounded-md border px-3 py-2 transition-colors disabled:opacity-50"
               :class="picked.email === i ? 'border-primary bg-primary/10' : 'border-default hover:border-primary/60'"
-              @click="pickEmail(i, o.subject, o.body)">
+              @click="pickEmail(i)">
               <span class="flex items-center gap-1.5 text-xs text-muted mb-1"><UIcon name="i-lucide-mail" class="size-3.5" />Email {{ i + 1 }}</span>
               <span class="block font-medium text-highlighted">{{ o.subject }}</span>
               <span class="block text-muted line-clamp-3 whitespace-pre-wrap">{{ o.body }}</span>
               <span v-for="(p, pi) in o.problems" :key="pi" class="block text-xs text-warning mt-1">{{ p }}</span>
             </button>
+          </div>
+          <div class="flex items-center justify-end gap-2">
+            <span class="me-auto text-xs text-muted">
+              {{ picked.sms >= 0 ? `SMS ${picked.sms + 1}` : 'SMS unchanged' }} · {{ picked.email >= 0 ? `Email ${picked.email + 1}` : 'email unchanged' }}
+            </span>
+            <UButton size="sm" variant="ghost" color="neutral" label="Cancel" @click="closeOptions" />
+            <UButton size="sm" color="primary" variant="solid" icon="i-lucide-check" label="Apply" :disabled="picked.sms < 0 && picked.email < 0" @click="applyPicked" />
           </div>
         </section>
       </Transition>
