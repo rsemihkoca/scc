@@ -262,3 +262,8 @@ Kullanıcının isteği (6 Aralık), H28'deki gözlemlenebilirlik sözleşmesi �
 - `scc-client/src/theme.ts` her durumun rengini ve etiketini tutar (brief, kampanya, gönderim → `Tone`). Bileşenler bir durum için kendi rengini seçmez. Satır içi stiller için `s(n)`/`vs(n)` yardımcıları da buradadır.
 - Palet Nuxt UI'ın semantik renklerinden gelir ve tek düzendir (`vite.config.ts`): **mor** iyi giden ya da süren her şey (primary, success, info), **amber** yalnızca bakılması gereken (warning), **rose** yalnızca başarısız olan (error), geri kalanı **zinc**. Yeşil, mavi, turkuaz yok. AI küresi de mor tonlarında. (Insider One paleti denendi, kullanıcı beğenmedi.)
 - **Tek ekran:** her sayfa aşağı kaydırmadan tek ekrana sığar. Kitle sayfasında kartlar bir satır, koşullar ve iki funnel yan yana üç sütun; mesaj sayfasında önizleme solda, düzenleme sağda; netleştirme soruları tek tek, yatay kayarak; gönderim listesi kendi içinde kayar. Stepper üst barda.
+
+## D39 · Hiç kimseyi saymayan netleştirme seçeneği
+- AI seçenekleri CRM'i görmeden yazar (D24); kaç kişinin eşleşeceği, seçenek yazıldıktan sonra kuralı sayılınca belli olur. 0 çıkabilir ve AI bunu önceden bilemez.
+- **Karar (kullanıcı, 6 Aralık):** 0 kişilik seçenek gösterilir ama seçilemez; kartında "bugün bu okumayla kimse eşleşmiyor; aşağıya başka bir okuma yazabilirsin" yazar. Bilgi saklanmaz (D22), ek AI çağrısı yok.
+- **Alternatifler:** sunucuda atmak (pazarlamacı nedenini bilmez); AI'a "0 kişi, başka okuma öner" diye geri göndermek (her 0 için ek çağrı, günlük kotada pahalı).

@@ -74,7 +74,7 @@ function submit(): void {
               <span class="font-medium text-highlighted">{{ o.label }}</span>
               <span class="text-2xl font-bold tabular-nums text-highlighted">{{ fmt(o.counts.total) }}</span>
               <!-- An option nobody matches cannot be chosen: it would make an empty campaign. -->
-              <span v-if="o.counts.total === 0" class="text-xs text-muted">No one matches this reading today</span>
+              <span v-if="o.counts.total === 0" class="text-xs text-muted">No one matches this reading today; write another reading below</span>
               <span v-if="o.counts.total > 0" class="flex items-center gap-2 text-xs text-muted">
                 <UIcon name="i-lucide-message-square" class="size-3.5" />{{ fmt(o.counts.sms) }}
                 <UIcon name="i-lucide-mail" class="size-3.5" />{{ fmt(o.counts.email) }}
