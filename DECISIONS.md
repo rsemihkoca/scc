@@ -135,3 +135,25 @@ Case'e göre değerlendirildi (6 Aralık): case'in kuralı "aynı kişiye aynı 
 ## D21 · Restate değerlendirildi, şimdilik yok
 - Restate (dayanıklı yürütme) brief planlamasında şunları kendiliğinden verirdi: brief başına tek yazıcı (virtual object, bizim kilidimiz), her AI çağrısının günlüğe yazılması (servis çökerse kaldığı adımdan devam, ödenmiş çağrı tekrar edilmez), "planlanıyor" durumunun ve yarım kalan planı yeniden başlatmanın ücretsiz gelmesi. Gönderimde de duraklat/devam/dur için uygun.
 - Elendi (şimdilik): ayrı bir sunucu ve SDK modeli ekler; değerlendirenin de bunu öğrenmesi gerekir. Bir marka = bir servis örneği olduğu için süreç içi kilit + Postgres'te saklanan "planning" durumu + outbox aynı garantileri bu ölçekte veriyor. Gönderim birden fazla örneğe çıkarsa yeniden değerlendirilir.
+
+## D22 · AI'ın hesap verebilirliği: açık > örtük
+Kullanıcının kararı (6 Aralık). Mimari ilke.
+- Karar: Pazarlamacı hiçbir zaman "AI burayı nasıl yorumladı?" diye sormak zorunda kalmamalı. AI'ın her çıktısı insanın rahatça denetleyebileceği biçimde gösterilir: neyi anladı (brief'teki kelime → anlamı), neyi varsaydı, neyi uygulayamadı ve neden, ve sonuçta tam olarak neyin sayıldığı.
+- Sayılan şeyin tarifi AI'ın kendi anlatımından değil, kuraldan kodla üretilir (huni satırları: "added to cart between …"). AI'ın açıklaması ile kural ayrışırsa geçerli olan kuraldır ve ekranda kuralın kendisi görünür.
+- Kitleyi genişleten her şey (bir filtrenin uygulanamaması, "herkes") kodla işaretlenir ve pazarlamacının açık onayı olmadan kampanyaya geçemez.
+- Gerekçe: AI'ın çıktısı ancak denetlenebildiği ölçüde güvenilirdir (accountability). Her AI cevabı ayrıca kaydedilir (D18).
+
+## D23 · Rıza gönderim anında yeniden kontrol edilir (TOCTOU)
+Kullanıcının kararı (6 Aralık).
+- Sorun: Kontrol anı ile kullanım anı farklıdır (time-of-check to time-of-use). Kitle onayda dondurulur (D17), gönderim dakikalar ya da (duraklatılırsa) günler sonra olur; bu arada kişi iznini geri çekebilir. Onaydaki kontrole güvenmek, izni olmayan birine mesaj göndermek demektir.
+- Karar: Her gönderimden hemen önce kişinin o kanaldaki izni CRM'den yeniden okunur; izin yoksa ya da bilinmiyorsa gönderilmez (fail closed) ve "rıza yok" olarak işaretlenir. Kontrol ile gönderim arasında kalan milisaniyelik pencere kabul edilir ve belgelenir.
+- Gerekçe: İzinsiz ticari ileti yasal bir yükümlülük ihlalidir (Türkiye'de İYS / 6563 sayılı kanun, AB'de GDPR/ePrivacy); bu yüzden kural koddadır, AI'a ya da önceki bir kontrole bırakılmaz.
+
+## D24 · Müşterinin veritabanında değişiklik yapmayız
+Kullanıcının kararı (6 Aralık).
+- Karar: CRM müşterinindir. Ona yalnızca okuma yetkisiyle bağlanırız; index, tablo, view ya da başka bir şema değişikliği yapmayız ve sorgularımızın belirli index'lere güvenmesini varsaymayız. Seed'deki index'ler yalnızca bizim yerel kopyamız içindir.
+- Sonuç: Performans gerektiğinde çözüm bizim tarafımızdadır (sorgu sayısını azaltmak, tek okuma anında toplamak, sonuçları kendi veritabanımızda tutmak), müşterinin şemasında değil.
+
+## D25 · AI çağrı bütçesi
+Kullanıcının kararı (6 Aralık).
+- Karar: Değerlendirme süresince AI'a giden istekler günde 5, ayda 50 ile sınırlıdır (ortam değişkeniyle değiştirilebilir). Sayım veritabanında tutulur, servis yeniden başlasa da sıfırlanmaz. Sınır dolunca kayıtlı briefler (D18, kayıttan oynatma) çalışmaya devam eder.

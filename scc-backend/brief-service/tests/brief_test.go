@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"github.com/stretchr/testify/require"
 	"context"
 	"errors"
 	"strings"
@@ -152,4 +153,17 @@ func TestAnyBriefHasAPlanFromItsCreation(t *testing.T) {
 	if p, err := s.LatestPlan(ctx, b.ID); err != nil || p.ID == 0 {
 		t.Fatalf("plan %+v, %v", p, err)
 	}
+}
+
+// D25: the AI budget is counted in the database; the request after the limit is refused.
+func TestAIBudgetStopsAtTheDailyLimit(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now()
+	require.NoError(t, s.SpendAI(ctx, 2, 50, now, time.UTC))
+	require.NoError(t, s.SpendAI(ctx, 2, 50, now, time.UTC))
+	var over *brief.BudgetError
+	require.ErrorAs(t, s.SpendAI(ctx, 2, 50, now, time.UTC), &over)
+	require.NoError(t, s.SpendAI(ctx, 2, 50, now.Add(24*time.Hour), time.UTC), "a new day")
+	require.ErrorAs(t, s.SpendAI(ctx, 9, 3, now.Add(48*time.Hour), time.UTC), &over, "the month's limit")
 }

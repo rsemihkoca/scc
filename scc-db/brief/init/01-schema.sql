@@ -33,3 +33,10 @@ CREATE TABLE plans (
   created_at     timestamptz NOT NULL
 );
 CREATE INDEX plans_brief ON plans (brief_id, id);
+
+-- One row per planning attempt that calls the AI: the daily and monthly budget (D25) counts these.
+CREATE TABLE ai_requests (
+  id bigserial PRIMARY KEY,
+  at timestamptz NOT NULL
+);
+CREATE INDEX ai_requests_at ON ai_requests (at);

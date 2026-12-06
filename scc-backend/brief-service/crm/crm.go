@@ -87,18 +87,21 @@ func (r *Reader) Catalog(ctx context.Context) (catalog.Catalog, error) {
 	return c, nil
 }
 
-// Count runs a compiled audience query. Read-only transaction, bounded time (D12).
-func (r *Reader) Count(ctx context.Context, q audience.Query) (compile.Counts, error) {
-	var c compile.Counts
-	err := r.readOnly(ctx, func(tx pgx.Tx) error {
-		sql, args := q.Sql()
-		return tx.QueryRow(ctx, sql, args...).Scan(&c.Total, &c.SMS, &c.Email, &c.Both)
+// Snapshot runs f's counts in one read-only, repeatable-read transaction: one consistent view of the
+// CRM for all of them. Each statement is bounded in time (D12).
+func (r *Reader) Snapshot(ctx context.Context, f func(count audience.CountFunc) error) error {
+	return r.readOnly(ctx, func(tx pgx.Tx) error {
+		return f(func(ctx context.Context, q audience.Query) (compile.Counts, error) {
+			var c compile.Counts
+			sql, args := q.Sql()
+			err := tx.QueryRow(ctx, sql, args...).Scan(&c.Total, &c.SMS, &c.Email, &c.Both)
+			return c, err
+		})
 	})
-	return c, err
 }
 
 func (r *Reader) readOnly(ctx context.Context, f func(pgx.Tx) error) error {
-	return pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+	return pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {
 			return err
 		}

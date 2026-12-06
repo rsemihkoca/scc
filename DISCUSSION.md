@@ -242,3 +242,19 @@ Hedef: seed DB'de olsun; arayüzde "L'Oréal: N müşteri, SMS izinli X, email i
 ## Bonus fikirleri (çekirdek bitmeden yapılmaz)
 - ⏳ **Müşteri simülatörü (sen, 6 Aralık):** L'Oréal'in 10k kişisi için "canlı" bir önizleme ekranı. Her kişinin gelen kutusunda ona giden SMS ve email'ler görünür (gerçekten geldi mi?). Kişi oradan iznini değiştirebilir; değişiklik CRM'e ve gönderime yansır mı görülür. Liste sayfalı/sanal yüklenir, 10k aynı anda yüklenmez. Mock provider'ın kayıtlarından beslenir.
 - ⏳ AI ile üretilen örnek brief önerileri (başlangıç ekranı; şimdilik sabit örnekler var).
+
+
+## Teslim: son yapılacaklar (sen, 6 Aralık) — hedef 120 puan (case tamamen + üstüne bonuslar)
+- ⏳ Loom videosu (sen kaydedeceksin; akış ve kararlar).
+- ⏳ `ai-sessions/` export'u: Claude Code session'ları, API key, kişisel bilgi, yollar ve diğer projelere ait notlar temizlenmiş.
+- ⏳ Export'un ve GitHub geçmişinin secret/PII taraması (gitleaks + elle okuma); AI kayıtlarından sadece gözden geçirilmiş örnekler kalır.
+- ⏳ Bonuslar: zamanlanmış gönderim, A/B varyantları, kullanıcının diline göre içerik, CI; müşteri simülatörü.
+- ⏳ Deploy: elitebook'ta, cloudflared tunnel ile dışarı açık; kullanıcılar (login) hazır.
+- ⏳ AI bütçesi: günde 5, ayda 40-50 istek (D25).
+- ⏳ Teslim maili: reply-all, repo linki, deploy linki, giriş bilgileri, video.
+- ⏳ README: her önemli milestone'da güncellenir.
+
+## Sıradaki aşamalar (sen, 6 Aralık)
+1. Mesaj üretimi: stream, SMS/email önizleme, düzenleyici (· ¶), 160/80, `{{first_name}}`, onay.
+2. Ayrı parça: kuyruk + gönderim + mock provider. 3. Ayrı parça: canlı dashboard + metrics. Sonra ikisi birleştirilir.
+- Restate gönderim (ve belki planlama) için ayrıntılı değerlendiriliyor; artısı belirgin fark atıyorsa geçilir.

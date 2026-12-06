@@ -38,6 +38,9 @@ type Service struct {
 	Location   *time.Location   // the user's zone
 	Clock      func() time.Time // the reference moment of every plan
 	Log        *slog.Logger
+	// Budget takes one AI request from the budget before an attempt calls the AI (D25); nil: no
+	// budget (tests, replayed answers).
+	Budget func(ctx context.Context) error
 
 	running sync.Map // brief id -> struct{}: one planning attempt per brief at a time
 }
@@ -242,6 +245,15 @@ func (s *Service) plan(ctx context.Context, b brief.Brief, known map[string]json
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), planTimeout)
 	defer cancel()
 	start, now := time.Now(), s.Clock() // now: the one reference moment of this attempt
+	if s.Budget != nil {
+		if err := s.Budget(ctx); err != nil {
+			var over *brief.BudgetError
+			if !errors.As(err, &over) {
+				return View{}, err
+			}
+			return s.record(ctx, b, Failed{Error: over.Msg}, planner.Answer[string]{}, now, start)
+		}
+	}
 	o, ans := s.decide(ctx, b, now, known)
 	return s.record(ctx, b, o, ans, now, start)
 }

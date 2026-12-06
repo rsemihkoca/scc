@@ -59,6 +59,7 @@ func run(log *slog.Logger) error {
 
 	// With a key: the model, every answer recorded (D18). Without: the recorded answers replayed.
 	var ai planner.Planner = planner.Unconfigured{}
+	replaying := false // replayed answers cost nothing: no AI budget
 	switch {
 	case cfg.AnthropicAPIKey != "":
 		ai = planner.NewClaude(cfg.AnthropicAPIKey, cfg.Model)
@@ -71,6 +72,7 @@ func run(log *slog.Logger) error {
 			return err
 		}
 		ai = replay
+		replaying = true
 		log.Warn("ANTHROPIC_API_KEY is not set: replaying recorded AI answers", "answers", replay.Len())
 	default:
 		log.Warn("ANTHROPIC_API_KEY is not set: briefs are not read by the AI")
@@ -91,6 +93,11 @@ func run(log *slog.Logger) error {
 		Location:   loc,
 		Clock:      time.Now,
 		Log:        log,
+	}
+	if !replaying {
+		planningService.Budget = func(ctx context.Context) error {
+			return briefs.SpendAI(ctx, cfg.AIDailyLimit, cfg.AIMonthlyLimit, time.Now(), loc)
+		}
 	}
 
 	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, CRM: crmReader, Ready: ready(briefDB, crmDB), Log: log,

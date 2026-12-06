@@ -48,6 +48,8 @@ services:
       CRM_DATABASE_URL: postgres://crm_reader:crm-reader-local-dev@crm-db:5432/crm?sslmode=disable
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_RECORDINGS_DIR: /ai-recordings
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-5} # D25: the reviewers' budget
+      AI_MONTHLY_LIMIT: ${AI_MONTHLY_LIMIT:-50}
     working_dir: /src/brief-service
     volumes:
       - ./scc-backend:/src # brief-service imports ../dsl

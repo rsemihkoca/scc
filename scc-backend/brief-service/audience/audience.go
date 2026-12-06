@@ -18,9 +18,14 @@ import (
 // Query is a compiled SELECT (jet statements implement it).
 type Query interface{ Sql() (string, []any) }
 
-// Counter runs compiled queries read-only (port; the crm package implements it).
+// CountFunc runs one compiled audience query.
+type CountFunc func(ctx context.Context, q Query) (compile.Counts, error)
+
+// Counter runs compiled queries read-only (port; the crm package implements it). Every count of one
+// evaluation runs in one Snapshot: the headline, the minors and every funnel step see the CRM at the
+// same moment, so they always add up even while the CRM is being written.
 type Counter interface {
-	Count(ctx context.Context, q Query) (compile.Counts, error)
+	Snapshot(ctx context.Context, f func(count CountFunc) error) error
 }
 
 // Audience is a rule's evaluation.
@@ -69,7 +74,17 @@ func (s Service) Evaluate(ctx context.Context, rawRule []byte, cat catalog.Catal
 	if err != nil {
 		return Audience{}, err
 	}
-	counts, err := s.Counter.Count(ctx, res.Statement)
+	var a Audience
+	err = s.Counter.Snapshot(ctx, func(count CountFunc) error {
+		var err error
+		a, err = s.evaluate(ctx, count, res, cat, now, loc, detail)
+		return err
+	})
+	return a, err
+}
+
+func (s Service) evaluate(ctx context.Context, count CountFunc, res pipeline.Result, cat catalog.Catalog, now time.Time, loc *time.Location, detail Detail) (Audience, error) {
+	counts, err := count(ctx, res.Statement)
 	if err != nil {
 		return Audience{}, err
 	}
@@ -94,14 +109,14 @@ func (s Service) Evaluate(ctx context.Context, rawRule []byte, cat catalog.Catal
 	if counts.Total > 0 {
 		minors := res.Rule
 		minors.Conditions = append(slices.Clone(minors.Conditions), rule.Age{Range: rule.AgeAtMost{Years: 17}})
-		m, err := s.Counter.Count(ctx, compile.Audience(minors, now, loc))
+		m, err := count(ctx, compile.Audience(minors, now, loc))
 		if err != nil {
 			return Audience{}, err
 		}
 		a.Minors = m.Total
 	}
 	if detail == WithFunnels {
-		if a.Funnels, err = s.funnels(ctx, conds, a.Conditions, counts, a.Channels, now, loc); err != nil {
+		if a.Funnels, err = s.funnels(ctx, count, conds, a.Conditions, counts, a.Channels, now, loc); err != nil {
 			return Audience{}, err
 		}
 	}
@@ -111,10 +126,10 @@ func (s Service) Evaluate(ctx context.Context, rawRule []byte, cat catalog.Catal
 // funnels: one per channel the rule targets. Everyone, then who gave consent on that channel, then
 // each condition in turn; every step counts who is still in on that channel. One count query per
 // step (each returns both channels), the last one is the audience itself.
-func (s Service) funnels(ctx context.Context, conds []rule.Condition, describe []string, final compile.Counts, channels []rule.Channel, now time.Time, loc *time.Location) ([]Funnel, error) {
+func (s Service) funnels(ctx context.Context, count CountFunc, conds []rule.Condition, describe []string, final compile.Counts, channels []rule.Channel, now time.Time, loc *time.Location) ([]Funnel, error) {
 	prefix := make([]compile.Counts, len(conds)+1) // prefix[i]: the first i conditions
 	for i := range conds {
-		c, err := s.Counter.Count(ctx, compile.Audience(rule.Rule{Conditions: conds[:i]}, now, loc))
+		c, err := count(ctx, compile.Audience(rule.Rule{Conditions: conds[:i]}, now, loc))
 		if err != nil {
 			return nil, err
 		}

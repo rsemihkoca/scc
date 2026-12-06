@@ -190,3 +190,34 @@ func (s *Store) LatestPlan(ctx context.Context, briefID int64) (PlanRecord, erro
 	}
 	return p, err
 }
+
+// BudgetError: the AI budget for the day or the month is used up (D25).
+type BudgetError struct{ Msg string }
+
+func (e *BudgetError) Error() string { return e.Msg }
+
+// SpendAI takes one AI request from the budget, or returns *BudgetError. Days and months are
+// counted in loc. One at a time (advisory lock), so two requests cannot both take the last one.
+func (s *Store) SpendAI(ctx context.Context, daily, monthly int, now time.Time, loc *time.Location) error {
+	local := now.In(loc)
+	day := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
+	month := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc)
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(25)`); err != nil {
+			return err
+		}
+		var today, thisMonth int
+		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE at >= $1), COUNT(*) FROM ai_requests WHERE at >= $2`,
+			day, month).Scan(&today, &thisMonth); err != nil {
+			return err
+		}
+		switch {
+		case today >= daily:
+			return &BudgetError{fmt.Sprintf("The AI limit of %d requests a day is used up; it resets at midnight. Recorded briefs (the examples) still work.", daily)}
+		case thisMonth >= monthly:
+			return &BudgetError{fmt.Sprintf("The AI limit of %d requests a month is used up. Recorded briefs (the examples) still work.", monthly)}
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO ai_requests (at) VALUES ($1)`, now.UTC())
+		return err
+	})
+}
