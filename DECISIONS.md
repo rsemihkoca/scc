@@ -203,6 +203,7 @@ Kullanıcının kararı (6 Aralık), H28 expo uygulamasındaki düzenden.
 ## D34 · SQL'i elle yazmayız: Jet
 Kullanıcının kararı (6 Aralık).
 - Karar: Bütün sorgular go-jet ile tipli kurulur: CRM'e giden DSL sorguları (D12) ve kendi veritabanımızın (brief, kampanya, bütçe) sorguları. Tablo tipleri veritabanından üretilir (`make dsl-gen`, `make brief-gen`); bir kolonun adı değişirse kod derlenmez.
+- Uygulama: `briefdb` paketi Jet ifadelerini pgx ile çalıştırır (`One`, `All`, `Scan`, `Exec`, `Named`); store'larda, bütçede ve CRM okuyucularında elle SQL yoktur. İstisnalar: toplu alıcı yazımı pgx `CopyFrom` (COPY protokolü, SQL metni değil) ve testlerin fixture verisi.
 - Elendi: sqlc (SQL'i elle yazıp ondan Go üretir; elle SQL istemiyoruz ve iki araç olurdu).
 
 ## D35 · Şema değişikliği: Atlas (deklaratif)

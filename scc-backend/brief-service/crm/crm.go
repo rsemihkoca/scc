@@ -4,6 +4,9 @@ package crm
 
 import (
 	"context"
+	"fmt"
+	pg "github.com/go-jet/jet/v2/postgres"
+	ct "github.com/rsemihkoca/scc/scc-backend/dsl/crm/table"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -46,42 +49,48 @@ func NewReader(db *pgxpool.Pool) *Reader { return &Reader{db: db} }
 
 // Overview counts the tenant's contacts, consents and events.
 func (r *Reader) Overview(ctx context.Context) (Overview, error) {
+	n := 0
+	count := func(from pg.ReadableTable, where pg.BoolExpression) pg.Projection {
+		n++ // a sub-select is a projection with a name
+		return pg.SELECT(pg.COUNT(pg.STAR)).FROM(from).WHERE(where).AS(fmt.Sprintf("count_%d", n))
+	}
+	granted := func(ch string) pg.BoolExpression {
+		return ct.Consents.Channel.EQ(pg.String(ch)).AND(ct.Consents.Status.EQ(pg.String("granted")))
+	}
+	events := func(kind string) pg.BoolExpression { return ct.Events.Type.EQ(pg.String(kind)) }
+	stmt := pg.SELECT(ct.Tenant.ID, ct.Tenant.Name, ct.Tenant.Sector, ct.Tenant.Currency,
+		count(ct.Contacts, ct.Contacts.ID.IS_NOT_NULL()), count(ct.Consents, granted("sms")), count(ct.Consents, granted("email")),
+		count(ct.Events, events("page_view")), count(ct.Events, events("cart_add")), count(ct.Events, events("purchase")),
+	).FROM(ct.Tenant)
 	var o Overview
-	err := r.db.QueryRow(ctx, `
-		SELECT t.id, t.name, t.sector, t.currency,
-		  (SELECT COUNT(*) FROM crm.contacts),
-		  (SELECT COUNT(*) FROM crm.consents WHERE channel = 'sms'   AND status = 'granted'),
-		  (SELECT COUNT(*) FROM crm.consents WHERE channel = 'email' AND status = 'granted'),
-		  (SELECT COUNT(*) FROM crm.events WHERE type = 'page_view'),
-		  (SELECT COUNT(*) FROM crm.events WHERE type = 'cart_add'),
-		  (SELECT COUNT(*) FROM crm.events WHERE type = 'purchase')
-		FROM crm.tenant t`,
-	).Scan(&o.Tenant.ID, &o.Tenant.Name, &o.Tenant.Sector, &o.Tenant.Currency,
-		&o.Contacts, &o.SMSGranted, &o.EmailGranted,
-		&o.Events.PageView, &o.Events.CartAdd, &o.Events.Purchase)
+	sql, args := stmt.Sql()
+	err := r.db.QueryRow(ctx, sql, args...).Scan(&o.Tenant.ID, &o.Tenant.Name, &o.Tenant.Sector, &o.Tenant.Currency,
+		&o.Contacts, &o.SMSGranted, &o.EmailGranted, &o.Events.PageView, &o.Events.CartAdd, &o.Events.Purchase)
 	return o, err
 }
 
-// Catalog is the tenant's catalog: our CRM schema's fields, with the values its data holds.
+// Catalog is the tenant's catalog: our CRM schema's fields, with the values its data holds (most
+// common first).
 func (r *Reader) Catalog(ctx context.Context) (catalog.Catalog, error) {
-	read := func(col string) ([]string, error) {
-		// col is one of the constants below, never input.
-		rows, _ := r.db.Query(ctx, `SELECT `+col+` FROM crm.contacts GROUP BY `+col+` ORDER BY COUNT(*) DESC`)
+	read := func(col pg.ColumnString) ([]string, error) {
+		sql, args := pg.SELECT(col).FROM(ct.Contacts).GROUP_BY(col).ORDER_BY(pg.COUNT(pg.STAR).DESC(), col).Sql()
+		rows, _ := r.db.Query(ctx, sql, args...)
 		return pgx.CollectRows(rows, pgx.RowTo[string])
 	}
 	var v catalog.Values
 	var err error
-	if v.Cities, err = read("city"); err != nil {
+	if v.Cities, err = read(ct.Contacts.City); err != nil {
 		return catalog.Catalog{}, err
 	}
-	if v.Countries, err = read("country"); err != nil {
+	if v.Countries, err = read(ct.Contacts.Country); err != nil {
 		return catalog.Catalog{}, err
 	}
-	if v.Languages, err = read("language"); err != nil {
+	if v.Languages, err = read(ct.Contacts.Language); err != nil {
 		return catalog.Catalog{}, err
 	}
 	c := catalog.CRM(v)
-	if err := r.db.QueryRow(ctx, `SELECT currency FROM crm.tenant`).Scan(&c.Currency); err != nil {
+	sql, args := pg.SELECT(ct.Tenant.Currency).FROM(ct.Tenant).Sql()
+	if err := r.db.QueryRow(ctx, sql, args...).Scan(&c.Currency); err != nil {
 		return catalog.Catalog{}, err
 	}
 	return c, nil
@@ -130,7 +139,12 @@ func NewNames(db *pgxpool.Pool) *Names { return &Names{db: db} }
 
 // FirstNames returns the first name of each contact id.
 func (n *Names) FirstNames(ctx context.Context, ids []int64) (map[int64]string, error) {
-	rows, err := n.db.Query(ctx, `SELECT id, first_name FROM crm.contacts WHERE id = ANY($1)`, ids)
+	in := make([]pg.Expression, len(ids))
+	for i, id := range ids {
+		in[i] = pg.Int(id)
+	}
+	sql, args := pg.SELECT(ct.Contacts.ID, ct.Contacts.FirstName).FROM(ct.Contacts).WHERE(ct.Contacts.ID.IN(in...)).Sql()
+	rows, err := n.db.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -2,7 +2,7 @@
 # docker compose reads by itself; without it the service replays recorded AI answers (D18).
 TEST_DB := postgres://brief:brief-local-dev@brief-db:5432/postgres?sslmode=disable
 
-.PHONY: migrate-plan dev down reset-data logs test eval crm-data dsl-gen api-types
+.PHONY: brief-gen migrate-plan dev down reset-data logs test eval crm-data dsl-gen api-types
 
 dev: ## start everything with hot reload; UI at http://localhost:5173
 	@test -f .env || echo "no .env: copy .env.example to .env and set ANTHROPIC_API_KEY to use the AI"
@@ -13,6 +13,14 @@ down:
 
 reset-data: ## delete the databases; they load their init SQL again on the next start
 	docker compose down -v
+
+BRIEF_READER := postgres://brief_app:brief-app-local-dev@brief-db:5432/brief?sslmode=disable
+
+brief-gen: ## regenerate the typed brief-database tables (brief-service/briefdb/table) from the running brief-db
+	docker compose up -d --wait brief-db && docker compose run --rm brief-migrate
+	docker compose run --rm --no-deps brief-service sh -c '\
+	  rm -rf /tmp/jet && go run $(JET) -dsn=$(BRIEF_READER) -schema=public -path=/tmp/jet && \
+	  rm -rf briefdb/table && mkdir -p briefdb && cp -r /tmp/jet/brief/public/table briefdb/table'
 
 migrate-plan: ## show what Atlas would change in the brief database to match scc-db/brief/schema.sql (changes nothing)
 	docker compose run --rm brief-migrate schema apply --dry-run \

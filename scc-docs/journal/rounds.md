@@ -210,3 +210,17 @@ Q-LESS requires a purchase).
 - SMS parts > 1 is a warning to accept (the case's limit is characters; the cost must still be visible).
 - The editor's counter uses a sample name (Ayşe); the server's review is the authority (longest real names).
 - Huma registers schemas by type name: `campaign.View`/`Version` clashed with existing ones → `Details`/`Revision`.
+
+## Round 10 — Jet everywhere, Atlas for the schema, sending forked
+
+- **D34 Jet only:** the brief database's tables are generated (`make brief-gen` → `briefdb/table`); the brief,
+  campaign and budget stores and the CRM overview/catalog/names readers are Jet statements run through pgx
+  (`briefdb.One/All/Scan/Exec`). Gotchas logged: Jet sub-selects need `.AS(name)` to get parentheses;
+  `pg.Json` wants `[]byte`/`string`, not `json.RawMessage`; untyped `pg.Int` params inside CASE become text
+  (`COUNT(CASE … THEN col)` instead of `SUM(… 1 ELSE 0)`); the advisory lock became `LOCK ai_requests IN
+  SHARE ROW EXCLUSIVE MODE` (a Jet statement).
+- **D35 Atlas:** `scc-db/brief/schema.sql` is the desired state; the `brief-migrate` compose service applies the
+  difference before the service starts (verified: no diff on the existing DB; a fresh project builds every
+  table and `brief_app` gets its grants through default privileges). `make migrate-plan` is the dry run.
+- **Sending** runs in a separate fork (own worktree, own compose project `scc-sending`) with River, the mock
+  provider and a large scenario test suite; merged when it is done.

@@ -53,10 +53,10 @@ const genTimeout = 2 * time.Minute
 
 // Details is a campaign with its message versions; Problems are the latest version's.
 type Details struct {
-	Campaign Campaign  `json:"campaign"`
+	Campaign Campaign   `json:"campaign"`
 	Versions []Revision `json:"versions"`
-	Problems []Problem `json:"problems"`
-	Specs    []Spec    `json:"specs"`
+	Problems []Problem  `json:"problems"`
+	Specs    []Spec     `json:"specs"`
 }
 
 // Create returns the brief's campaign, creating it from the brief's ready audience (D19).

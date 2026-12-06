@@ -7,13 +7,18 @@ import (
 	"fmt"
 	"time"
 
+	pg "github.com/go-jet/jet/v2/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb"
+	t "github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb/table"
 )
 
 var ErrNotFound = errors.New("brief not found")
 
-// Store keeps briefs, their versions and their plans. Schema: scc-db/brief/schema.sql.
+// Store keeps briefs, their versions and their plans (schema: scc-db/brief/schema.sql). Every
+// query is built with Jet (D34).
 type Store struct {
 	db *pgxpool.Pool
 }
@@ -23,8 +28,15 @@ func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }
 // DB is the brief database (the campaign store shares it; tests read it).
 func (s *Store) DB() *pgxpool.Pool { return s.db }
 
+var (
+	briefColumns   = briefdb.Named(t.Briefs.ID, t.Briefs.Text, t.Briefs.Version, t.Briefs.Status, t.Briefs.CreatedAt)
+	versionColumns = briefdb.Named(t.BriefVersions.Version, t.BriefVersions.Text, t.BriefVersions.Source, t.BriefVersions.CreatedAt)
+	planColumns    = briefdb.Named(t.Plans.ID, t.Plans.BriefVersion, t.Plans.ReferenceAt, t.Plans.Status, t.Plans.Model,
+		t.Plans.PromptVersion, t.Plans.RawOutput, t.Plans.Result, t.Plans.DurationMs, t.Plans.CreatedAt)
+)
+
 // Create stores a new draft brief as version 1, with its first plan record (normally the
-// "not planned yet" placeholder), in one transaction: a brief never exists without a plan.
+// "planning" placeholder), in one transaction: a brief never exists without a plan.
 func (s *Store) Create(ctx context.Context, text string, now time.Time, first PlanRecord) (Brief, error) {
 	text, err := CleanText(text)
 	if err != nil {
@@ -32,13 +44,12 @@ func (s *Store) Create(ctx context.Context, text string, now time.Time, first Pl
 	}
 	b := Brief{Text: text, Version: 1, Status: Draft, CreatedAt: now.UTC().Truncate(time.Second)}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx,
-			`INSERT INTO briefs (text, version, status, created_at) VALUES ($1, 1, $2, $3) RETURNING id`,
-			b.Text, b.Status, b.CreatedAt).Scan(&b.ID); err != nil {
+		insert := t.Briefs.INSERT(t.Briefs.Text, t.Briefs.Version, t.Briefs.Status, t.Briefs.CreatedAt).
+			VALUES(b.Text, 1, string(b.Status), b.CreatedAt).RETURNING(t.Briefs.ID)
+		if err := briefdb.Scan(ctx, tx, insert, &b.ID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO brief_versions (brief_id, version, text, source, created_at) VALUES ($1, 1, $2, $3, $4)`,
-			b.ID, b.Text, FromUser, b.CreatedAt); err != nil {
+		if err := insertVersion(ctx, tx, b.ID, 1, b.Text, FromUser, b.CreatedAt); err != nil {
 			return err
 		}
 		first.BriefVersion = 1
@@ -51,26 +62,28 @@ func (s *Store) Create(ctx context.Context, text string, now time.Time, first Pl
 // ErrStaleVersion: the brief changed since the caller read it (another tab, a double submit).
 var ErrStaleVersion = errors.New("the brief has changed since it was read")
 
-// AddVersion stores the next version, if the brief is still at version expected.
-// The version's first plan record (the "planning" placeholder) is stored with it, in the same
-// transaction: until the attempt finishes, every reader sees that this version is being planned.
+// AddVersion stores the next version, if the brief is still at version expected. The version's
+// first plan record (the "planning" placeholder) is stored with it, in the same transaction: until
+// the attempt finishes, every reader sees that this version is being planned.
 func (s *Store) AddVersion(ctx context.Context, id int64, expected int, text string, source Source, now time.Time, first PlanRecord) (Brief, error) {
 	text, err := CleanText(text)
 	if err != nil {
 		return Brief{}, err
 	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		bump := t.Briefs.UPDATE(t.Briefs.Text, t.Briefs.Version).
+			SET(pg.String(text), t.Briefs.Version.ADD(pg.Int(1))).
+			WHERE(t.Briefs.ID.EQ(pg.Int(id)).AND(t.Briefs.Version.EQ(pg.Int(int64(expected))))).
+			RETURNING(t.Briefs.Version)
 		var v int
-		err := tx.QueryRow(ctx, `UPDATE briefs SET text = $3, version = version + 1 WHERE id = $1 AND version = $2 RETURNING version`,
-			id, expected, text).Scan(&v)
+		err := briefdb.Scan(ctx, tx, bump, &v)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrStaleVersion
 		}
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO brief_versions (brief_id, version, text, source, created_at) VALUES ($1, $2, $3, $4, $5)`,
-			id, v, text, source, now.UTC().Truncate(time.Second)); err != nil {
+		if err := insertVersion(ctx, tx, id, v, text, source, now.UTC().Truncate(time.Second)); err != nil {
 			return err
 		}
 		first.BriefVersion = v
@@ -88,8 +101,9 @@ func (s *Store) AddVersion(ctx context.Context, id int64, expected int, text str
 // lifecycle allows the event in its status (ErrBadTransition). Nothing is stored otherwise.
 func (s *Store) Record(ctx context.Context, briefID int64, p PlanRecord, events ...Event) (Brief, error) {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		lock := pg.SELECT(t.Briefs.Version).FROM(t.Briefs).WHERE(t.Briefs.ID.EQ(pg.Int(briefID))).FOR(pg.UPDATE())
 		var current int
-		if err := tx.QueryRow(ctx, `SELECT version FROM briefs WHERE id = $1 FOR UPDATE`, briefID).Scan(&current); err != nil {
+		if err := briefdb.Scan(ctx, tx, lock, &current); err != nil {
 			return err
 		}
 		if current != p.BriefVersion {
@@ -97,11 +111,13 @@ func (s *Store) Record(ctx context.Context, briefID int64, p PlanRecord, events 
 		}
 		for _, e := range events {
 			m := Moves[e]
-			tag, err := tx.Exec(ctx, `UPDATE briefs SET status = $2 WHERE id = $1 AND status = ANY($3)`, briefID, m.To, m.From)
+			move := t.Briefs.UPDATE(t.Briefs.Status).SET(pg.String(string(m.To))).
+				WHERE(t.Briefs.ID.EQ(pg.Int(briefID)).AND(t.Briefs.Status.IN(statuses(m.From)...)))
+			n, err := briefdb.Exec(ctx, tx, move)
 			if err != nil {
 				return err
 			}
-			if tag.RowsAffected() == 0 {
+			if n == 0 {
 				return fmt.Errorf("%w: %s", ErrBadTransition, e)
 			}
 		}
@@ -114,19 +130,35 @@ func (s *Store) Record(ctx context.Context, briefID int64, p PlanRecord, events 
 	return s.Get(ctx, briefID)
 }
 
+func statuses(ss []Status) []pg.Expression {
+	out := make([]pg.Expression, len(ss))
+	for i, st := range ss {
+		out[i] = pg.String(string(st))
+	}
+	return out
+}
+
+func insertVersion(ctx context.Context, tx pgx.Tx, briefID int64, version int, text string, source Source, at time.Time) error {
+	_, err := briefdb.Exec(ctx, tx, t.BriefVersions.
+		INSERT(t.BriefVersions.BriefID, t.BriefVersions.Version, t.BriefVersions.Text, t.BriefVersions.Source, t.BriefVersions.CreatedAt).
+		VALUES(briefID, version, text, string(source), at))
+	return err
+}
+
 func insertPlan(ctx context.Context, tx pgx.Tx, briefID int64, p PlanRecord) (int64, error) {
 	var id int64
-	err := tx.QueryRow(ctx, `INSERT INTO plans (brief_id, brief_version, reference_at, status, model,
-		prompt_version, raw_output, result, duration_ms, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-		briefID, p.BriefVersion, p.ReferenceAt, p.Status, p.Model, p.PromptVersion, p.RawOutput,
-		p.Result, p.DurationMS, p.CreatedAt).Scan(&id)
+	err := briefdb.Scan(ctx, tx, t.Plans.
+		INSERT(t.Plans.BriefID, t.Plans.BriefVersion, t.Plans.ReferenceAt, t.Plans.Status, t.Plans.Model, t.Plans.PromptVersion,
+			t.Plans.RawOutput, t.Plans.Result, t.Plans.DurationMs, t.Plans.CreatedAt).
+		VALUES(briefID, p.BriefVersion, p.ReferenceAt, p.Status, p.Model, p.PromptVersion, p.RawOutput, pg.Json([]byte(p.Result)),
+			p.DurationMS, p.CreatedAt).
+		RETURNING(t.Plans.ID), &id)
 	return id, err
 }
 
 // Get returns one brief.
 func (s *Store) Get(ctx context.Context, id int64) (Brief, error) {
-	rows, _ := s.db.Query(ctx, `SELECT id, text, version, status, created_at FROM briefs WHERE id = $1`, id)
-	b, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Brief])
+	b, err := briefdb.One[Brief](ctx, s.db, briefdb.Select(briefColumns).FROM(t.Briefs).WHERE(t.Briefs.ID.EQ(pg.Int(id))))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Brief{}, ErrNotFound
 	}
@@ -136,21 +168,18 @@ func (s *Store) Get(ctx context.Context, id int64) (Brief, error) {
 
 // List returns the newest briefs first.
 func (s *Store) List(ctx context.Context, limit int) ([]Brief, error) {
-	rows, _ := s.db.Query(ctx, `SELECT id, text, version, status, created_at FROM briefs ORDER BY id DESC LIMIT $1`, limit)
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByName[Brief])
+	list, err := briefdb.All[Brief](ctx, s.db, briefdb.Select(briefColumns).FROM(t.Briefs).
+		ORDER_BY(t.Briefs.ID.DESC()).LIMIT(int64(limit)))
 	for i := range list {
 		list[i].CreatedAt = list[i].CreatedAt.UTC()
-	}
-	if list == nil {
-		list = []Brief{}
 	}
 	return list, err
 }
 
 // Versions returns every version of a brief, oldest first.
 func (s *Store) Versions(ctx context.Context, id int64) ([]Version, error) {
-	rows, _ := s.db.Query(ctx, `SELECT version, text, source, created_at FROM brief_versions WHERE brief_id = $1 ORDER BY version`, id)
-	vs, err := pgx.CollectRows(rows, pgx.RowToStructByName[Version])
+	vs, err := briefdb.All[Version](ctx, s.db, briefdb.Select(versionColumns).FROM(t.BriefVersions).
+		WHERE(t.BriefVersions.BriefID.EQ(pg.Int(id))).ORDER_BY(t.BriefVersions.Version))
 	for i := range vs {
 		vs[i].CreatedAt = vs[i].CreatedAt.UTC()
 	}
@@ -171,12 +200,10 @@ type PlanRecord struct {
 	CreatedAt     time.Time       `db:"created_at"`
 }
 
-const planColumns = `id, brief_version, reference_at, status, model, prompt_version, raw_output, result, duration_ms, created_at`
-
-// newestPlan returns the newest plan row matching where (a constant condition, never input).
-func (s *Store) newestPlan(ctx context.Context, where string, args ...any) (PlanRecord, error) {
-	rows, _ := s.db.Query(ctx, `SELECT `+planColumns+` FROM plans WHERE `+where+` ORDER BY id DESC LIMIT 1`, args...)
-	p, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[PlanRecord])
+// newestPlan returns the newest plan row matching where.
+func (s *Store) newestPlan(ctx context.Context, where pg.BoolExpression) (PlanRecord, error) {
+	p, err := briefdb.One[PlanRecord](ctx, s.db, briefdb.Select(planColumns).FROM(t.Plans).
+		WHERE(where).ORDER_BY(t.Plans.ID.DESC()).LIMIT(1))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PlanRecord{}, ErrNotFound
 	}
@@ -185,19 +212,18 @@ func (s *Store) newestPlan(ctx context.Context, where string, args ...any) (Plan
 
 // LatestPlan returns the newest planning attempt (every brief has one from its creation).
 func (s *Store) LatestPlan(ctx context.Context, briefID int64) (PlanRecord, error) {
-	return s.newestPlan(ctx, `brief_id = $1`, briefID)
+	return s.newestPlan(ctx, t.Plans.BriefID.EQ(pg.Int(briefID)))
+}
+
+// PlanFor returns the newest planning attempt of one version.
+func (s *Store) PlanFor(ctx context.Context, briefID int64, version int) (PlanRecord, error) {
+	return s.newestPlan(ctx, t.Plans.BriefID.EQ(pg.Int(briefID)).AND(t.Plans.BriefVersion.EQ(pg.Int(int64(version)))))
 }
 
 // Interrupted returns the briefs whose newest attempt is still "planning": at startup, attempts
 // the previous process did not finish.
 func (s *Store) Interrupted(ctx context.Context) ([]Brief, error) {
-	rows, _ := s.db.Query(ctx, `SELECT b.id, b.text, b.version, b.status, b.created_at FROM briefs b
-		JOIN LATERAL (SELECT status FROM plans p WHERE p.brief_id = b.id ORDER BY p.id DESC LIMIT 1) last ON true
-		WHERE last.status = 'planning'`)
-	return pgx.CollectRows(rows, pgx.RowToStructByName[Brief])
-}
-
-// PlanFor returns the newest planning attempt of one version.
-func (s *Store) PlanFor(ctx context.Context, briefID int64, version int) (PlanRecord, error) {
-	return s.newestPlan(ctx, `brief_id = $1 AND brief_version = $2`, briefID, version)
+	newest := pg.SELECT(t.Plans.Status).FROM(t.Plans).WHERE(t.Plans.BriefID.EQ(t.Briefs.ID)).ORDER_BY(t.Plans.ID.DESC()).LIMIT(1)
+	return briefdb.All[Brief](ctx, s.db, briefdb.Select(briefColumns).FROM(t.Briefs).
+		WHERE(pg.StringExp(newest).EQ(pg.String("planning"))))
 }

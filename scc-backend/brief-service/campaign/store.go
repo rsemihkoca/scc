@@ -7,43 +7,63 @@ import (
 	"fmt"
 	"time"
 
+	pg "github.com/go-jet/jet/v2/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb"
+	t "github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb/table"
 )
 
 // Store keeps campaigns, their message versions, approvals and frozen recipients (brief database;
-// schema: scc-db/brief/schema.sql).
+// schema: scc-db/brief/schema.sql). Every query is built with Jet (D34).
 type Store struct {
 	db *pgxpool.Pool
 }
 
 func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }
 
-const campaignColumns = `id, brief_id, plan_id, rule, rule_hash, status, message_version, created_at`
+var campaignColumns = briefdb.Named(t.Campaigns.ID, t.Campaigns.BriefID, t.Campaigns.PlanID, t.Campaigns.Rule,
+	t.Campaigns.RuleHash, t.Campaigns.Status, t.Campaigns.MessageVersion, t.Campaigns.CreatedAt)
+
+// revisionRow is a message_versions row (the message's three texts are columns).
+type revisionRow struct {
+	Version      int       `db:"version"`
+	Source       Source    `db:"source"`
+	SMS          string    `db:"sms"`
+	EmailSubject string    `db:"email_subject"`
+	EmailBody    string    `db:"email_body"`
+	Model        string    `db:"model"`
+	CreatedAt    time.Time `db:"created_at"`
+}
+
+var revisionColumns = briefdb.Named(t.MessageVersions.Version, t.MessageVersions.Source, t.MessageVersions.Sms,
+	t.MessageVersions.EmailSubject, t.MessageVersions.EmailBody, t.MessageVersions.Model, t.MessageVersions.CreatedAt)
 
 // Create stores a brief's campaign, or returns the one it already has (one per brief, D19).
 func (s *Store) Create(ctx context.Context, briefID, planID int64, rule json.RawMessage, hash string, now time.Time) (Campaign, error) {
-	_, err := s.db.Exec(ctx, `INSERT INTO campaigns (brief_id, plan_id, rule, rule_hash, status, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (brief_id) DO NOTHING`, briefID, planID, rule, hash, Draft, now.UTC())
+	c := t.Campaigns
+	_, err := briefdb.Exec(ctx, s.db, c.INSERT(c.BriefID, c.PlanID, c.Rule, c.RuleHash, c.Status, c.CreatedAt).
+		VALUES(briefID, planID, pg.Json([]byte(rule)), hash, string(Draft), now.UTC()).
+		ON_CONFLICT(c.BriefID).DO_NOTHING())
 	if err != nil {
 		return Campaign{}, err
 	}
-	return s.one(ctx, `brief_id = $1`, briefID)
+	return s.one(ctx, c.BriefID.EQ(pg.Int(briefID)))
 }
 
 // Get returns one campaign.
 func (s *Store) Get(ctx context.Context, id int64) (Campaign, error) {
-	return s.one(ctx, `id = $1`, id)
+	return s.one(ctx, t.Campaigns.ID.EQ(pg.Int(id)))
 }
 
 // ForBrief returns a brief's campaign.
 func (s *Store) ForBrief(ctx context.Context, briefID int64) (Campaign, error) {
-	return s.one(ctx, `brief_id = $1`, briefID)
+	return s.one(ctx, t.Campaigns.BriefID.EQ(pg.Int(briefID)))
 }
 
-func (s *Store) one(ctx context.Context, where string, arg any) (Campaign, error) {
-	rows, _ := s.db.Query(ctx, `SELECT `+campaignColumns+` FROM campaigns WHERE `+where, arg)
-	c, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Campaign])
+func (s *Store) one(ctx context.Context, where pg.BoolExpression) (Campaign, error) {
+	c, err := briefdb.One[Campaign](ctx, s.db, briefdb.Select(campaignColumns).FROM(t.Campaigns).WHERE(where))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Campaign{}, ErrNotFound
 	}
@@ -55,17 +75,20 @@ func (s *Store) one(ctx context.Context, where string, arg any) (Campaign, error
 // (another tab or another marketer may have saved first: ErrStaleVersion).
 func (s *Store) AddVersion(ctx context.Context, id int64, expected int, v Revision, raw string) (Revision, error) {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `UPDATE campaigns SET message_version = message_version + 1
-			WHERE id = $1 AND message_version = $2 AND status = $3 RETURNING message_version`, id, expected, Draft).Scan(&v.Version)
+		c := t.Campaigns
+		bump := c.UPDATE(c.MessageVersion).SET(c.MessageVersion.ADD(pg.Int(1))).
+			WHERE(c.ID.EQ(pg.Int(id)).AND(c.MessageVersion.EQ(pg.Int(int64(expected)))).AND(c.Status.EQ(pg.String(string(Draft))))).
+			RETURNING(c.MessageVersion)
+		err := briefdb.Scan(ctx, tx, bump, &v.Version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrStaleVersion
 		}
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO message_versions (campaign_id, version, source, sms, email_subject, email_body, model, raw_output, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, id, v.Version, v.Source, v.Message.SMS, v.Message.EmailSubject,
-			v.Message.EmailBody, v.Model, raw, v.CreatedAt.UTC())
+		m := t.MessageVersions
+		_, err = briefdb.Exec(ctx, tx, m.INSERT(m.CampaignID, m.Version, m.Source, m.Sms, m.EmailSubject, m.EmailBody, m.Model, m.RawOutput, m.CreatedAt).
+			VALUES(id, v.Version, string(v.Source), v.Message.SMS, v.Message.EmailSubject, v.Message.EmailBody, v.Model, raw, v.CreatedAt.UTC()))
 		return err
 	})
 	return v, err
@@ -73,21 +96,14 @@ func (s *Store) AddVersion(ctx context.Context, id int64, expected int, v Revisi
 
 // Versions returns every message version, oldest first.
 func (s *Store) Versions(ctx context.Context, id int64) ([]Revision, error) {
-	rows, err := s.db.Query(ctx, `SELECT version, source, sms, email_subject, email_body, model, created_at
-		FROM message_versions WHERE campaign_id = $1 ORDER BY version`, id)
-	if err != nil {
-		return nil, err
+	rows, err := briefdb.All[revisionRow](ctx, s.db, briefdb.Select(revisionColumns).FROM(t.MessageVersions).
+		WHERE(t.MessageVersions.CampaignID.EQ(pg.Int(id))).ORDER_BY(t.MessageVersions.Version))
+	out := make([]Revision, len(rows))
+	for i, r := range rows {
+		out[i] = Revision{Version: r.Version, Source: r.Source, Model: r.Model, CreatedAt: r.CreatedAt.UTC(),
+			Message: Message{SMS: r.SMS, EmailSubject: r.EmailSubject, EmailBody: r.EmailBody}}
 	}
-	out := []Revision{}
-	for rows.Next() {
-		var v Revision
-		if err := rows.Scan(&v.Version, &v.Source, &v.Message.SMS, &v.Message.EmailSubject, &v.Message.EmailBody, &v.Model, &v.CreatedAt); err != nil {
-			return nil, err
-		}
-		v.CreatedAt = v.CreatedAt.UTC()
-		out = append(out, v)
-	}
-	return out, rows.Err()
+	return out, err
 }
 
 // Recipient is one contact on one channel.
@@ -101,24 +117,31 @@ type Recipient struct {
 // frozen (D17), each contact once per channel (D27).
 func (s *Store) Approve(ctx context.Context, id int64, a Approval, recipients []Recipient) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		m := Moves[Approve]
-		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = $2 WHERE id = $1 AND status = ANY($3) AND message_version = $4`,
-			id, m.To, m.From, a.MessageVersion)
+		mv, c := Moves[Approve], t.Campaigns
+		from := make([]pg.Expression, len(mv.From))
+		for i, st := range mv.From {
+			from[i] = pg.String(string(st))
+		}
+		n, err := briefdb.Exec(ctx, tx, c.UPDATE(c.Status).SET(pg.String(string(mv.To))).
+			WHERE(c.ID.EQ(pg.Int(id)).AND(c.Status.IN(from...)).AND(c.MessageVersion.EQ(pg.Int(int64(a.MessageVersion))))))
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
+		if n == 0 {
 			return fmt.Errorf("%w (or the messages changed since they were shown)", ErrBadTransition)
 		}
 		acks, err := json.Marshal(a.Acknowledged)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO approvals (campaign_id, message_version, acknowledged, sms_recipients, email_recipients, approved_at)
-			VALUES ($1, $2, $3, $4, $5, $6)`, id, a.MessageVersion, acks, a.SMSRecipients, a.EmailRecipients, a.ApprovedAt.UTC()); err != nil {
+		ap := t.Approvals
+		if _, err := briefdb.Exec(ctx, tx, ap.INSERT(ap.CampaignID, ap.MessageVersion, ap.Acknowledged, ap.SmsRecipients, ap.EmailRecipients, ap.ApprovedAt).
+			VALUES(id, a.MessageVersion, pg.Json(acks), a.SMSRecipients, a.EmailRecipients, a.ApprovedAt.UTC())); err != nil {
 			return err
 		}
-		_, err = tx.CopyFrom(ctx, pgx.Identifier{"deliveries"}, []string{"campaign_id", "contact_id", "channel", "status", "created_at"},
+		// Bulk copy (COPY protocol), not a SQL statement.
+		_, err = tx.CopyFrom(ctx, pgx.Identifier{t.Deliveries.TableName()},
+			[]string{t.Deliveries.CampaignID.Name(), t.Deliveries.ContactID.Name(), t.Deliveries.Channel.Name(), t.Deliveries.Status.Name(), t.Deliveries.CreatedAt.Name()},
 			pgx.CopyFromSlice(len(recipients), func(i int) ([]any, error) {
 				return []any{id, recipients[i].ContactID, recipients[i].Channel, "pending", a.ApprovedAt.UTC()}, nil
 			}))
@@ -126,18 +149,26 @@ func (s *Store) Approve(ctx context.Context, id int64, a Approval, recipients []
 	})
 }
 
+// approvalRow is an approvals row.
+type approvalRow struct {
+	MessageVersion  int       `db:"message_version"`
+	Acknowledged    []byte    `db:"acknowledged"`
+	SMSRecipients   int       `db:"sms_recipients"`
+	EmailRecipients int       `db:"email_recipients"`
+	ApprovedAt      time.Time `db:"approved_at"`
+}
+
 // ApprovalOf returns a campaign's approval.
 func (s *Store) ApprovalOf(ctx context.Context, id int64) (Approval, error) {
-	var a Approval
-	var acks []byte
-	err := s.db.QueryRow(ctx, `SELECT message_version, acknowledged, sms_recipients, email_recipients, approved_at
-		FROM approvals WHERE campaign_id = $1`, id).Scan(&a.MessageVersion, &acks, &a.SMSRecipients, &a.EmailRecipients, &a.ApprovedAt)
+	ap := t.Approvals
+	cols := briefdb.Named(ap.MessageVersion, ap.Acknowledged, ap.SmsRecipients, ap.EmailRecipients, ap.ApprovedAt)
+	r, err := briefdb.One[approvalRow](ctx, s.db, briefdb.Select(cols).FROM(ap).WHERE(ap.CampaignID.EQ(pg.Int(id))))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Approval{}, ErrNotFound
 	}
 	if err != nil {
 		return Approval{}, err
 	}
-	a.ApprovedAt = a.ApprovedAt.UTC()
-	return a, json.Unmarshal(acks, &a.Acknowledged)
+	a := Approval{MessageVersion: r.MessageVersion, SMSRecipients: r.SMSRecipients, EmailRecipients: r.EmailRecipients, ApprovedAt: r.ApprovedAt.UTC()}
+	return a, json.Unmarshal(r.Acknowledged, &a.Acknowledged)
 }
