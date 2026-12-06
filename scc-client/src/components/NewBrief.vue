@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { api, errorText, fmt, type Overview } from '@/api'
 import { useBriefAction } from '@/queries'
 import Working from '@/components/Working.vue'
+import Composer from '@/components/Composer.vue'
 
 // overview: undefined while it loads. initial/answered: going back to an existing brief's first step
 // (its own words in the box, what clarification settled listed under it).
@@ -45,10 +46,7 @@ const examples = [
       </p>
     </div>
 
-    <UChatPrompt v-model="text" :maxlength="2000" placeholder="Describe who you want to reach and what to send…"
-      variant="subtle" class="w-full" :ui="{ root: 'rounded-3xl' }" @submit="submit">
-      <UChatPromptSubmit :status="create.isPending.value ? 'submitted' : 'ready'" />
-    </UChatPrompt>
+    <Composer v-model="text" placeholder="Describe who you want to reach and what to send…" :busy="create.isPending.value" @submit="submit" />
 
     <!-- Going back: what was settled before, and what sending does (a new brief; this one stays). -->
     <div v-if="editing" class="w-full flex flex-col gap-1 text-sm">

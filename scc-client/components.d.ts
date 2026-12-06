@@ -17,6 +17,7 @@ declare module 'vue' {
     BriefLibrary: typeof import('./src/components/BriefLibrary.vue')['default']
     BriefView: typeof import('./src/components/BriefView.vue')['default']
     CampaignPanel: typeof import('./src/components/CampaignPanel.vue')['default']
+    Composer: typeof import('./src/components/Composer.vue')['default']
     DeliveryList: typeof import('./src/components/DeliveryList.vue')['default']
     EditView: typeof import('./src/components/EditView.vue')['default']
     EmailPreview: typeof import('./src/components/EmailPreview.vue')['default']
