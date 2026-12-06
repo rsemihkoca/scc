@@ -1,14 +1,11 @@
-# Everything is scripted (GitOps). The Anthropic key is decrypted by sops on the owner's Mac
-# (age key in ~/.config/sops/age) straight into docker compose's environment; never written to a file.
-SECRETS := scc-infra/coolify-sops/production/scc/secrets.env
+# Everything is scripted (GitOps). The Anthropic key comes from .env (cp .env.example .env), which
+# docker compose reads by itself; without it the service runs and says the AI is not available.
 TEST_DB := postgres://brief:brief-local-dev@brief-db:5432/postgres?sslmode=disable
 
-.PHONY: dev dev-nokey down reset-data logs test eval crm-data dsl-gen api-types
+.PHONY: dev down reset-data logs test eval crm-data dsl-gen api-types
 
 dev: ## start everything with hot reload; UI at http://localhost:5173
-	sops exec-env $(SECRETS) 'docker compose up -d --build'
-
-dev-nokey: ## same, without the LLM key
+	@test -f .env || echo "no .env: copy .env.example to .env and set ANTHROPIC_API_KEY to use the AI"
 	docker compose up -d --build
 
 down:

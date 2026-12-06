@@ -237,3 +237,8 @@ Hedef: seed DB'de olsun; arayüzde "L'Oréal: N müşteri, SMS izinli X, email i
   - Sipariş id yok.
   - İsim uzunluğu sınırsız (76 karakterlik düşmanca isim SMS limitini etkiler).
   - Seed v2 mevcut DB'de çalışmaz.
+
+
+## Bonus fikirleri (çekirdek bitmeden yapılmaz)
+- ⏳ **Müşteri simülatörü (sen, 6 Aralık):** L'Oréal'in 10k kişisi için "canlı" bir önizleme ekranı. Her kişinin gelen kutusunda ona giden SMS ve email'ler görünür (gerçekten geldi mi?). Kişi oradan iznini değiştirebilir; değişiklik CRM'e ve gönderime yansır mı görülür. Liste sayfalı/sanal yüklenir, 10k aynı anda yüklenmez. Mock provider'ın kayıtlarından beslenir.
+- ⏳ AI ile üretilen örnek brief önerileri (başlangıç ekranı; şimdilik sabit örnekler var).

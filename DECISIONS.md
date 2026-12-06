@@ -52,19 +52,19 @@ Kullanıcının kararı.
 - Gerekçe: "customer" belirsizdi (bizim müşterimiz L'Oréal, onun müşterileri contact). Generic isimler her tenant için aynı.
 
 ## D07 · Kod yapısı: parçalı ve sade
-- Karar: Repo kökünde sadece sistemi kaldıran şeyler (docker-compose.yml, Makefile) ve dokümanlar. Her parça kendi klasöründe, kendi Dockerfile'ı ve kendi `go.mod`'u ile: `scc-backend/<servis>` (şimdilik `brief-service`), `scc-db`, `scc-seed`, `scc-client`, `scc-infra`, `scc-docs`.
+- Karar: Repo kökünde sadece sistemi kaldıran şeyler (docker-compose.yml, Makefile) ve dokümanlar. Her parça kendi klasöründe, kendi Dockerfile'ı ve kendi `go.mod`'u ile: `scc-backend/<servis>` (şimdilik `brief-service`), `scc-db`, `scc-seed`, `scc-client`, `scc-docs`.
 - Go servisi içinde: `main.go` sadece config + elle bağlama (DI container yok), tüm endpoint'ler tek dosyada (`api/routes.go`), paketler özelliğe göre (`brief`, `crm`), statüler typed sabit (`brief.Status`) ve geçiş kuralları tek yerde.
 - Gerekçe: Hızlı okunur, hızlı review edilir; az kod, net sorumluluk. Kaynak: go.dev "Organizing a Go module", Mat Ryer "How I write HTTP services in Go after 13 years", Ben Johnson "Standard Package Layout".
 - Alternatif: `cmd/` + `internal/` katmanları, tek go.mod. Elendi: küçük bir servis için fazla katman.
 
 ## D08 · GitOps
 Kullanıcının kararı.
-- Karar: Her şey git'te yazılı. Manuel operasyon yok; her işlem script'li (Makefile, compose). Her şey bir agent tarafından okunabilir, denetlenebilir, çalıştırılabilir ve gözlemlenebilir olmalı. Secret'lar da git'te, sops (age) ile şifreli (`scc-infra/`); değerleri sadece sahibinin Mac'i çözer.
+- Karar: Her şey git'te yazılı. Manuel operasyon yok; her işlem script'li (Makefile, compose). Her şey bir agent tarafından okunabilir, denetlenebilir, çalıştırılabilir ve gözlemlenebilir olmalı. Tek secret (Anthropic anahtarı) git'te değil: gitignore'lu `.env` dosyasında; şablonu `.env.example` (6 Aralık: değerlendirenler çalıştırabilsin diye sops kaldırıldı).
 - Gerekçe: Tekrarlanabilirlik ve denetlenebilirlik; ortam bilgisi kimsenin kafasında ya da elle yapılmış bir ayarda kalmaz.
 
 ## D09 · Tek ortam, tek repo
 Kullanıcının kararı.
-- Karar: Tek ortam bu Mac (docker compose, hot reload). Coolify ve uzak ortamlar kullanılmıyor. Tek repo `rsemihkoca/scc`; altyapı (`scc-infra`) da bu repoda.
+- Karar: Tek ortam bu Mac (docker compose, hot reload). Coolify ve uzak ortamlar kullanılmıyor. Tek repo `rsemihkoca/scc`. Anahtar `.env`'den okunur (case'in istediği gibi); sops/`scc-infra` 6 Aralık'ta kaldırıldı.
 
 ## D10 · Hazır, güvenilir açık kaynak bileşen > kendi yazdığımız
 Kullanıcının kararı. Mimari ilke.
@@ -121,3 +121,17 @@ Kullanıcının kararı (6 Aralık).
 Kullanıcının kararı (6 Aralık).
 - Modelin her cevabı (istek, prompt sürümü, model, ham çıktı, hata, süre) veritabanından bağımsız, repoda duran bir kayıt dosyasına da yazılır. Veritabanı sıfırlansa da kayıtlar durur.
 - Amaç: hataları bu gerçek cevaplardan teste çevirmek ve anahtar olmadan çalışan bir "kayıttan oynatan" LLM provider'ı (demo, `docker compose up`) beslemek.
+
+## D19 · Her brief'ten tek kampanya; kitle her seferinde baştan hesaplanır
+Kullanıcının kararı (6 Aralık).
+- Bir brief'ten tek kampanya çıkar (`UNIQUE(brief_id)`); ikinci oluşturma mevcut kampanyayı döner.
+- Kitle hiçbir zaman önceki bir hesaplamadan alınmaz: her plan ve onay anında kural CRM'e karşı yeniden sayılır (izinler, şehirler, davranışlar değişir). Onayda yeniden sayılan sonuç dondurulur (D17); ekranda planlamadaki sayıyla farkı gösterilir.
+
+## D20 · Aynı kişiye aynı gün başka kampanya: engel yok
+Case'e göre değerlendirildi (6 Aralık): case'in kuralı "aynı kişiye aynı mesaj iki kez gitmez"; frekans sınırı istemiyor.
+- Karar: Aynı mesajın iki kez gitmemesi kampanya + kişi + kanal tekilliğiyle garanti edilir. Farklı kampanyalar arasında frekans sınırı yok; çekirdek akışa ek karmaşıklık getirmemek için uyarı da şimdilik yok.
+- İleride: onay ekranında "bu kişilerden N'i son 24 saatte başka bir kampanya aldı" bilgisi (Fable önerisi).
+
+## D21 · Restate değerlendirildi, şimdilik yok
+- Restate (dayanıklı yürütme) brief planlamasında şunları kendiliğinden verirdi: brief başına tek yazıcı (virtual object, bizim kilidimiz), her AI çağrısının günlüğe yazılması (servis çökerse kaldığı adımdan devam, ödenmiş çağrı tekrar edilmez), "planlanıyor" durumunun ve yarım kalan planı yeniden başlatmanın ücretsiz gelmesi. Gönderimde de duraklat/devam/dur için uygun.
+- Elendi (şimdilik): ayrı bir sunucu ve SDK modeli ekler; değerlendirenin de bunu öğrenmesi gerekir. Bir marka = bir servis örneği olduğu için süreç içi kilit + Postgres'te saklanan "planning" durumu + outbox aynı garantileri bu ölçekte veriyor. Gönderim birden fazla örneğe çıkarsa yeniden değerlendirilir.

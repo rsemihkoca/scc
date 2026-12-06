@@ -13,8 +13,8 @@ Teslim: 6 Aralık 2026 dahil.
 Agent secret değerini görmez: `sops -d`, `sops exec-env` çalıştırmaz, `.env` içeriğini okumaz.
 
 ## Yapı
-- `scc-backend/brief-service/` Go servisi · `scc-db/` Postgres server'ları (crm, brief; init SQL) · `scc-seed/` CRM verisini üreten araç · `scc-client/` Vue · `scc-infra/` sops secrets · `scc-docs/` case + `archive/` (eski kod, derlenmez).
-- Çalıştırma: `make dev` (anahtarla) / `make dev-nokey`, test: `make test`. Sadece http://localhost:5173 açık.
+- `scc-backend/brief-service/` Go servisi · `scc-db/` Postgres server'ları (crm, brief; init SQL) · `scc-seed/` CRM verisini üreten araç · `scc-client/` Vue · `scc-docs/` case + `archive/` (eski kod, derlenmez).
+- Çalıştırma: `make dev` (anahtar `.env`'den), test: `make test`. Sadece http://localhost:5173 açık.
 
 ## Kararlar
 - `DECISIONS.md`: kilitlenmiş kararlar. Bunlarla çelişen bir şey yapılmaz.
