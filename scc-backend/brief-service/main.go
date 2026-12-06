@@ -101,6 +101,7 @@ func run(log *slog.Logger) error {
 		Location:   loc,
 		Clock:      time.Now,
 		Log:        log,
+		Background: true, // the UI follows each attempt's progress
 	}
 	campaigns := &campaign.Service{
 		Store:      campaign.NewStore(briefDB),

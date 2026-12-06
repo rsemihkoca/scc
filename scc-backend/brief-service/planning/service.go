@@ -32,24 +32,29 @@ type Service struct {
 	Location   *time.Location   // the user's zone
 	Clock      func() time.Time // the reference moment of every plan
 	Log        *slog.Logger
+	// Background: create, answer and retry return at once and the attempt runs on (the UI follows
+	// its progress). Off in tests, which wait for the outcome.
+	Background bool
 	// Budget takes one AI request from the budget before an attempt calls the AI (D25); nil: no
 	// budget (tests, replayed answers).
 	Budget func(ctx context.Context) error
 
-	running sync.Map // brief id -> struct{}: one planning attempt per brief at a time
+	running sync.Map // brief id -> *auditLog (or a placeholder): one planning attempt per brief at a time
 }
 
 // planTimeout bounds one attempt. Attempts are detached from the HTTP request: a refreshed page or
 // a closed tab does not cancel them, the result is stored and the next read shows it.
 const planTimeout = 2 * time.Minute
 
-// claim marks the brief as being planned; false if an attempt is already running.
-func (s *Service) claim(id int64) bool {
-	_, busy := s.running.LoadOrStore(id, struct{}{})
-	return !busy
+// claim marks the brief as being planned; false if an attempt is already running. The attempt that
+// starts takes the claim over (plan), so a release only frees a claim that started nothing.
+func (s *Service) claim(id int64) (*auditLog, bool) {
+	l := &auditLog{progress: AttemptProgress{Step: "reading"}}
+	_, busy := s.running.LoadOrStore(id, l)
+	return l, !busy
 }
 
-func (s *Service) release(id int64) { s.running.Delete(id) }
+func (s *Service) release(id int64, l *auditLog) { s.running.CompareAndDelete(id, l) }
 
 // View is a brief with its versions and its latest plan. Plan is always set.
 type View struct {
@@ -69,8 +74,8 @@ func (s *Service) Create(ctx context.Context, text string) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	s.claim(b.ID) // a new brief: nobody else knows its id yet
-	defer s.release(b.ID)
+	l, _ := s.claim(b.ID) // a new brief: nobody else knows its id yet
+	defer s.release(b.ID, l)
 	if findings := guard.Scan(b.Text); len(findings) > 0 {
 		return s.record(ctx, b, Rejected{Reason: guardReason, Findings: findings, Feedback: planner.Feedback{}.OrEmpty()},
 			planner.Answer[string]{Model: "guard", Raw: "{}"}, now, time.Now())
@@ -80,7 +85,7 @@ func (s *Service) Create(ctx context.Context, text string) (View, error) {
 
 // placeholder is the plan a version has while its planning attempt runs.
 func (s *Service) placeholder(now time.Time) brief.PlanRecord {
-	raw, _ := MarshalOutcome(Planning{Since: now.UTC()})
+	raw, _ := MarshalOutcome(Planning{Since: now.UTC(), Progress: AttemptProgress{Step: "reading"}})
 	return brief.PlanRecord{ReferenceAt: now, Status: StatusPlanning, Model: "none", PromptVersion: planner.PromptVersion,
 		RawOutput: "", Result: raw, CreatedAt: now.UTC()}
 }
@@ -90,10 +95,11 @@ const guardReason = "The brief contains instructions to the system, asks to chan
 
 // Answer turns the answers into the brief's next version and plans it again.
 func (s *Service) Answer(ctx context.Context, id int64, req AnswerRequest) (View, error) {
-	if !s.claim(id) {
+	l, ok := s.claim(id)
+	if !ok {
 		return View{}, ErrBusy
 	}
-	defer s.release(id)
+	defer s.release(id, l)
 	b, err := s.Briefs.Get(ctx, id)
 	if err != nil {
 		return View{}, err
@@ -194,10 +200,11 @@ func (s *Service) answers(qs []QuestionView, in []AnswerInput) ([]brief.Answer, 
 // restart is recorded as failed at startup). A brief with an answer (ready, questions, rejected) is
 // not planned again: the marketer's view of it does not change behind their back.
 func (s *Service) Replan(ctx context.Context, id int64) (View, error) {
-	if !s.claim(id) {
+	l, ok := s.claim(id)
+	if !ok {
 		return View{}, ErrBusy
 	}
-	defer s.release(id)
+	defer s.release(id, l)
 	b, err := s.Briefs.Get(ctx, id)
 	if err != nil {
 		return View{}, err
@@ -209,6 +216,11 @@ func (s *Service) Replan(ctx context.Context, id int64) (View, error) {
 	if last.Status != StatusError {
 		return View{}, ErrNotRetryable
 	}
+	again := s.placeholder(s.Clock())
+	again.BriefVersion = b.Version
+	if b, err = s.Briefs.Record(ctx, id, again); err != nil { // "planning" again
+		return View{}, err
+	}
 	return s.plan(ctx, b, []knownRule{})
 }
 
@@ -219,10 +231,11 @@ var ErrNothingToUndo = errors.New("only an answer the AI rejected can be undone"
 // new version, with the questions it had (copied, no AI call). The rejected version stays in the
 // history.
 func (s *Service) Undo(ctx context.Context, id, planID int64) (View, error) {
-	if !s.claim(id) {
+	l, ok := s.claim(id)
+	if !ok {
 		return View{}, ErrBusy
 	}
-	defer s.release(id)
+	defer s.release(id, l)
 	b, err := s.Briefs.Get(ctx, id)
 	if err != nil {
 		return View{}, err
@@ -293,6 +306,15 @@ func (s *Service) view(ctx context.Context, b brief.Brief) (View, error) {
 	p, err := s.Briefs.LatestPlan(ctx, b.ID)
 	if err != nil {
 		return View{}, err
+	}
+	if p.Status == StatusPlanning { // show where the running attempt is
+		if l, ok := s.running.Load(b.ID); ok {
+			if o, err := UnmarshalOutcome(p.Result); err == nil {
+				planning := o.(Planning)
+				planning.Progress = l.(*auditLog).now()
+				p.Result, _ = MarshalOutcome(planning)
+			}
+		}
 	}
 	return View{Brief: b, Versions: vs, Plan: p}, nil
 }

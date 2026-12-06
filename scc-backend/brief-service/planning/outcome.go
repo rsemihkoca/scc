@@ -23,7 +23,8 @@ type Outcome interface {
 // Planning: an attempt is running for this version (stored with the version, so every reader,
 // another tab or a refreshed page, sees it and nobody starts a second one).
 type Planning struct {
-	Since time.Time `json:"since"`
+	Since    time.Time       `json:"since"`
+	Progress AttemptProgress `json:"progress" doc:"where the attempt is now (not stored)"`
 }
 
 // Ready: the audience, counted.

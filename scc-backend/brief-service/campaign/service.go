@@ -314,16 +314,16 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 		r.Warnings = append(r.Warnings, Warning{id, fmt.Sprintf(format, a...)})
 	}
 	if len(res.Rule.Conditions) == 0 {
-		warn("everyone", "This campaign goes to everyone who gave consent: the audience rule has no filter.")
+		warn("everyone", "No filter: goes to everyone with consent.")
 	}
 	for _, u := range ready.Feedback.Unmapped {
-		warn("unmapped:"+u.Phrase, "Not applied: “%s” (%s). The audience is wider than the brief.", u.Phrase, u.Reason)
+		warn("unmapped:"+u.Phrase, "Not applied: “%s”, so the audience is wider than the brief.", u.Phrase)
 	}
 	if ready.Audience.Minors > 0 {
-		warn("minors", "%d people in the audience are under 18.", ready.Audience.Minors)
+		warn("minors", "%d recipients are under 18.", ready.Audience.Minors)
 	}
 	if r.Matching != r.Planned {
-		warn(fmt.Sprintf("changed:%d", r.Matching), "The audience changed since it was planned: %d then, %d now.", r.Planned, r.Matching)
+		warn(fmt.Sprintf("changed:%d", r.Matching), "Audience changed since planning: %d → %d.", r.Planned, r.Matching)
 	}
 	if len(smsIDs) > 0 {
 		names, err := s.Names.FirstNames(ctx, smsIDs)
@@ -344,20 +344,18 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 			}
 		}
 		if r.ShortenedNames > 0 {
-			warn(fmt.Sprintf("shortened:%d", r.ShortenedNames), "%d SMS recipients get a shortened first name so the SMS fits 160 characters.", r.ShortenedNames)
+			warn(fmt.Sprintf("shortened:%d", r.ShortenedNames), "%d names shortened to fit 160 characters.", r.ShortenedNames)
 		}
 		if r.SMSParts > 1 {
-			per := map[string]int{"GSM-7": 153, "UCS-2": 67}[r.SMSEncoding]
-			warn(fmt.Sprintf("parts:%d:%s", r.SMSParts, r.SMSEncoding),
-				"Each SMS is sent (and charged) as up to %d parts: the text uses %s, %d characters per part%s.", r.SMSParts, r.SMSEncoding, per,
-				map[bool]string{true: " (Turkish letters such as ş, ğ, ı need UCS-2)", false: ""}[r.SMSEncoding == "UCS-2"])
+			why := map[bool]string{true: "Turkish letters: 67 per part", false: "153 per part"}[r.SMSEncoding == "UCS-2"]
+			warn(fmt.Sprintf("parts:%d:%s", r.SMSParts, r.SMSEncoding), "Each SMS is billed as up to %d SMS (%s).", r.SMSParts, why)
 		}
 		if over > 0 {
-			warn("sms_over", "%d SMS are longer than 160 characters even with an initial: they are sent in more than one part.", over)
+			warn("sms_over", "%d SMS exceed 160 characters even with an initial.", over)
 		}
 	}
 	if Length(msg.EmailSubject, "A.") > 80 {
-		warn("subject_over", "The email subject is longer than 80 characters even with the shortest name.")
+		warn("subject_over", "Email subject exceeds 80 characters.")
 	}
 	return r, nil
 }
@@ -365,6 +363,10 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 // Approve freezes the latest message version and the recipients counted now (D17, D19), only if
 // the marketer accepted every warning of this review.
 func (s *Service) Approve(ctx context.Context, id int64, version int, acknowledged []string) (Details, error) {
+	// The same approval again (a double click, a retried request) is an answer, not an error.
+	if a, err := s.Store.ApprovalOf(ctx, id); err == nil && a.MessageVersion == version {
+		return s.Get(ctx, id)
+	}
 	r, err := s.Review(ctx, id)
 	if err != nil {
 		return Details{}, err

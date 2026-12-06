@@ -111,8 +111,11 @@ func TestCampaignFromBriefToApproval(t *testing.T) {
 	require.NoError(t, plan.Briefs.DB().QueryRow(ctx, `SELECT COUNT(*) FROM deliveries WHERE campaign_id = $1`, c.Campaign.ID).Scan(&frozen))
 	require.Equal(t, 448+507, frozen)
 
-	_, err = svc.Approve(ctx, c.Campaign.ID, 2, ids)
-	require.Error(t, err, "approving twice never freezes the recipients twice")
+	again2, err := svc.Approve(ctx, c.Campaign.ID, 2, ids)
+	require.NoError(t, err, "the same approval again (a double click) is answered, not refused")
+	require.Equal(t, c.Campaign.Status, again2.Campaign.Status)
+	require.NoError(t, plan.Briefs.DB().QueryRow(ctx, `SELECT COUNT(*) FROM deliveries WHERE campaign_id = $1`, c.Campaign.ID).Scan(&frozen))
+	require.Equal(t, 448+507, frozen, "and never freezes the recipients twice")
 	_, err = svc.Edit(ctx, c.Campaign.ID, 2, edited)
 	require.ErrorIs(t, err, campaign.ErrStaleVersion, "an approved campaign's messages are frozen")
 }

@@ -71,8 +71,26 @@ type knownRule struct {
 	rule json.RawMessage
 }
 
-// plan runs one planning attempt on the brief's latest version and records it.
+// plan runs one planning attempt on the brief's latest version and records it. With Background
+// set, it returns at once with the brief as it is ("planning", with its progress) and the attempt
+// runs on; readers follow it by reading the brief.
 func (s *Service) plan(ctx context.Context, b brief.Brief, known []knownRule) (View, error) {
+	audit := &auditLog{progress: AttemptProgress{Step: "reading"}}
+	s.running.Store(b.ID, audit) // this attempt holds the brief now; readers see its progress
+	if !s.Background {
+		defer s.running.CompareAndDelete(b.ID, audit)
+		return s.attempt(ctx, b, known, audit)
+	}
+	go func() {
+		defer s.running.CompareAndDelete(b.ID, audit)
+		if _, err := s.attempt(ctx, b, known, audit); err != nil {
+			s.Log.Error("attempt", "brief", b.ID, "err", err)
+		}
+	}()
+	return s.view(ctx, b)
+}
+
+func (s *Service) attempt(ctx context.Context, b brief.Brief, known []knownRule, audit *auditLog) (View, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), planTimeout)
 	defer cancel()
 	start, now := time.Now(), s.Clock() // now: the one reference moment of this attempt
@@ -85,7 +103,6 @@ func (s *Service) plan(ctx context.Context, b brief.Brief, known []knownRule) (V
 			return s.record(ctx, b, Failed{Error: over.Msg}, planner.Answer[string]{}, now, start)
 		}
 	}
-	audit := &auditLog{}
 	o, err := s.decide(ctx, b, now, known, audit)
 	var f failure
 	if errors.As(err, &f) {
@@ -156,12 +173,18 @@ func (s *Service) decide(ctx context.Context, b brief.Brief, now time.Time, know
 	case planner.RejectReading:
 		return Rejected{Reason: r.Reason, Findings: []guard.Finding{}, Feedback: feedback}, nil
 	case planner.ReadyReading:
+		audit.at("writing_rule", 0)
 		a, err := s.audienceFor(ctx, in, env, known, audit)
 		if err != nil {
 			return nil, err
 		}
 		return Ready{Audience: a, Feedback: feedback}, nil
 	case planner.ClarifyReading:
+		n := 0
+		for _, q := range r.Questions {
+			n += len(q.Options)
+		}
+		audit.at("counting_options", n)
 		qs, err := s.countOptions(ctx, in, env, r.Questions, audit)
 		if err != nil {
 			return nil, err
@@ -227,6 +250,9 @@ func (s *Service) writeRule(ctx context.Context, in planner.Input, env pipeline.
 		case err != nil:
 			return audience.Audience{}, aiFailure(err)
 		default:
+			if detail == audience.WithFunnels {
+				audit.at("counting", 0)
+			}
 			aud, err := s.Audience.Evaluate(ctx, a.Value, env, detail)
 			var invalid *issue.InvalidError
 			if errors.As(err, &invalid) {
@@ -266,6 +292,7 @@ func (s *Service) countOptions(ctx context.Context, in planner.Input, env pipeli
 				chosen := in
 				chosen.Brief = brief.WithAnswers(in.Brief, []brief.Answer{{Question: q.Question, Choice: o.BriefAddition}})
 				a, err := s.writeRule(gctx, chosen, env, audience.CountsOnly, audit)
+				audit.optionDone()
 				if errors.Is(err, errInvalidRule) {
 					s.Log.Warn("option dropped", "question", qi, "option", oi)
 					results[qi][oi] = option{dropped: true}

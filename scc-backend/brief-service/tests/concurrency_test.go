@@ -113,3 +113,31 @@ func TestInterruptedAttemptsBecomeRetryableAtStartup(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "ready", v.Plan.Status)
 }
+
+// In background mode (the service's), creating returns at once with the brief "planning" and its
+// progress; the attempt finishes on its own and a later read shows the result.
+func TestCreateReturnsAtOnceAndTheAttemptFinishesOnItsOwn(t *testing.T) {
+	svc, ai := newPlanning(t, reads(when("", readyReading)), rules(when("", caseRule)))
+	g := gate{Model: ai, entered: make(chan struct{}), release: make(chan struct{})}
+	svc.Planner = planner.Planner{Model: g}
+	svc.Background = true
+	ctx := context.Background()
+
+	v, err := svc.Create(ctx, "Son 30 günde sepete ekleyip almayan İstanbullular")
+	require.NoError(t, err)
+	require.Equal(t, planning.StatusPlanning, v.Plan.Status, "returned before the AI answered")
+	<-g.entered
+	now, err := svc.Get(ctx, v.Brief.ID)
+	require.NoError(t, err)
+	o, err := planning.UnmarshalOutcome(now.Plan.Result)
+	require.NoError(t, err)
+	require.Equal(t, "reading", o.(planning.Planning).Progress.Step, "readers see where it is")
+	_, err = svc.Replan(ctx, v.Brief.ID)
+	require.ErrorIs(t, err, planning.ErrBusy)
+
+	close(g.release)
+	require.Eventually(t, func() bool {
+		v, err := svc.Get(ctx, v.Brief.ID)
+		return err == nil && v.Plan.Status == planning.StatusReady
+	}, 5*time.Second, 20*time.Millisecond)
+}

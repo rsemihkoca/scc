@@ -16,6 +16,9 @@ type describer struct {
 	currency string
 }
 
+// window is a period in a few words, with its dates once and short: "in the last 30 days
+// (6 Nov – 6 Dec)", "last month (1–30 Nov)". The exact moment it is counted from is shown once,
+// with the plan ("counts as of …"), not on every line.
 func (d describer) window(w rule.Window) string {
 	i, err := rule.Resolve(w, d.now, d.loc)
 	if err != nil {
@@ -24,26 +27,36 @@ func (d describer) window(w rule.Window) string {
 	if i.Unbounded() {
 		return "ever"
 	}
-	const layout = "2 Jan 2006 15:04"
 	to := i.To
 	if !i.ToInclusive {
 		to = to.Add(-time.Second)
 	}
-	return fmt.Sprintf("between %s and %s (%s)", i.From.In(d.loc).Format(layout), to.In(d.loc).Format(layout), origin(w, d.now, d.loc))
-}
-
-// origin says how the dates were computed, so the marketer can check them: "last 30 days, counted
-// back from 6 Dec 2026 10:48", "last month".
-func origin(w rule.Window, now time.Time, loc *time.Location) string {
+	dates := d.dates(i.From.In(d.loc), to.In(d.loc))
 	switch w := w.(type) {
 	case rule.LastDays:
-		return fmt.Sprintf("the last %d days, counted back from %s", w.Days, now.In(loc).Format("2 Jan 2006 15:04"))
+		return fmt.Sprintf("in the last %d days (%s)", w.Days, dates)
 	case rule.Calendar:
-		return strings.ReplaceAll(string(w.Period), "_", " ") + ", calendar"
-	case rule.Between:
-		return "dates from the brief"
+		return fmt.Sprintf("%s (%s)", strings.ReplaceAll(string(w.Period), "_", " "), dates)
 	}
-	return ""
+	return dates
+}
+
+// dates is a short range: "6 Nov – 6 Dec", "1–30 Nov", "5 Dec"; the year only when it is not the
+// current one.
+func (d describer) dates(from, to time.Time) string {
+	day := func(t time.Time) string {
+		if t.Year() != d.now.In(d.loc).Year() {
+			return t.Format("2 Jan 2006")
+		}
+		return t.Format("2 Jan")
+	}
+	switch {
+	case from.Year() == to.Year() && from.YearDay() == to.YearDay():
+		return day(from)
+	case from.Year() == to.Year() && from.Month() == to.Month():
+		return fmt.Sprintf("%d–%s", from.Day(), day(to))
+	}
+	return day(from) + " – " + day(to)
 }
 
 func category(c rule.Category) string {
