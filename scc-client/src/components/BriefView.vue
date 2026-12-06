@@ -28,14 +28,24 @@ watch(() => [props.view.plan.id, result.value.status] as const, ([, status]) => 
   clearTimeout(timer)
   error.value = []
   if (status !== 'planning') return
+  poll(2000)
+}, { immediate: true })
+
+// Keeps polling through a failed request (the service may be restarting), slower each time.
+function poll(delay: number): void {
   timer = setTimeout(async () => {
     try {
       emit('updated', await api.brief(props.view.brief.id))
     } catch (e) {
       error.value = [errorText(e)]
+      poll(Math.min(delay * 2, 15000))
     }
-  }, 2000)
-}, { immediate: true })
+  }, delay)
+}
+
+// An attempt "planning" for over 3 minutes was cut off (the service stopped): it can be retried.
+const stuck = computed(() =>
+  result.value.status === 'planning' && Date.now() - new Date(result.value.since).getTime() > 3 * 60 * 1000)
 onUnmounted(() => clearTimeout(timer))
 
 // Unmapped audience filters are shown at the top: the count below does not include them.
@@ -90,7 +100,11 @@ const replan = () => run(() => api.replan(props.view.brief.id))
     </UCard>
 
     <UAlert v-for="(e, i) in error" :key="i" color="error" variant="subtle" :title="e" />
-    <UAlert v-if="busy || result.status === 'planning'" color="neutral" variant="subtle" icon="i-lucide-loader-circle"
+    <UAlert v-if="stuck" color="warning" variant="subtle" icon="i-lucide-triangle-alert"
+      title="Planning this brief was interrupted (the service restarted).">
+      <template #actions><UButton :loading="busy" size="sm" label="Try again" @click="replan" /></template>
+    </UAlert>
+    <UAlert v-else-if="busy || result.status === 'planning'" color="neutral" variant="subtle" icon="i-lucide-loader-circle"
       :ui="{ icon: 'animate-spin' }" title="Reading the brief and counting the audience…"
       description="This takes about 10 seconds. You can leave this page; the result is kept." />
 
