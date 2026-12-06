@@ -129,7 +129,7 @@ HTML. They are visible in the deliveries list; no real key or secret is in the d
 
 ## AI sessions: redaction and use
 
-- **Redacted.** The exports in `ai-sessions/` (added as the last step of the delivery) cover the work on this case. Parts that belong to other
+- **Redacted.** The exports in `ai-sessions/` (how: `ai-sessions/README.md`) cover the work on this case. Parts that belong to other
   projects and to my personal infrastructure (servers, deployment, tunnels, secret management, accounts)
   are redacted, as are API keys, credentials and personal data. Nothing about how this case was solved
   is removed: the prompts, the AI's proposals, what I rejected and why, and how I verified results stay as
