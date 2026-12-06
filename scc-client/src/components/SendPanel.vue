@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { api, errorText, fmt, type ChannelCounts, type Progress } from '@/api'
 import { keys } from '@/queries'
+import DeliveryList from '@/components/DeliveryList.vue'
 
 const props = defineProps<{ campaignId: number; briefId: number }>()
 const qc = useQueryClient()
@@ -90,6 +91,9 @@ const color = { approved: 'neutral', sending: 'primary', paused: 'warning', comp
           <span v-if="c.pending">pending {{ fmt(c.pending) }}</span>
         </div>
       </div>
+
+      <USeparator label="Deliveries" />
+      <DeliveryList :campaign-id="campaignId" :live="live(p.status)" />
 
       <UAlert v-if="control.isError.value" color="error" variant="subtle" :title="errorText(control.error.value)" />
       <div v-if="live(p.status)" class="flex gap-2">

@@ -10,10 +10,23 @@ import (
 
 // The sending endpoints: a campaign's progress, and pause / resume / stop.
 
-type progressOutput struct{ Body sending.Progress }
+type (
+	progressOutput struct{ Body sending.Progress }
+	listInput      struct {
+		ID int64 `path:"id" minimum:"1"`
+		sending.Filter
+	}
+	deliveriesOutput struct{ Body sending.Page }
+	deliveryID       struct {
+		ID int64 `path:"id" minimum:"1"`
+	}
+	attemptsOutput struct{ Body []sending.Attempt }
+)
 
 func registerSending(api huma.API, h handlers) {
 	huma.Get(api, "/api/campaigns/{id}/progress", h.progress, op("campaign-progress", "Deliveries per channel and status, counted now"))
+	huma.Get(api, "/api/campaigns/{id}/deliveries", h.deliveries, op("list-deliveries", "A campaign's deliveries, filtered by status and channel, newest first"))
+	huma.Get(api, "/api/deliveries/{id}/attempts", h.attempts, op("delivery-attempts", "Every provider call of one delivery"))
 	huma.Post(api, "/api/campaigns/{id}/pause", h.pause, op("pause-campaign", "No new message goes out until resumed"))
 	huma.Post(api, "/api/campaigns/{id}/resume", h.resume, op("resume-campaign", "Sending continues where it stopped"))
 	huma.Post(api, "/api/campaigns/{id}/stop", h.stop, op("stop-campaign", "Stop for good: what was not sent is cancelled"))
@@ -40,4 +53,20 @@ func (h handlers) sent(p sending.Progress, err error) (*progressOutput, error) {
 		return nil, h.fail(err)
 	}
 	return &progressOutput{p}, nil
+}
+
+func (h handlers) deliveries(ctx context.Context, in *listInput) (*deliveriesOutput, error) {
+	p, err := h.d.Sending.List(ctx, in.ID, in.Filter)
+	if err != nil {
+		return nil, h.fail(err)
+	}
+	return &deliveriesOutput{p}, nil
+}
+
+func (h handlers) attempts(ctx context.Context, in *deliveryID) (*attemptsOutput, error) {
+	a, err := h.d.Sending.Attempts(ctx, in.ID)
+	if err != nil {
+		return nil, h.fail(err)
+	}
+	return &attemptsOutput{a}, nil
 }

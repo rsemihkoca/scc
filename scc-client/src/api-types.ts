@@ -142,6 +142,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A campaign's deliveries, filtered by status and channel, newest first */
+        get: operations["list-deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{id}/generate": {
         parameters: {
             query?: never;
@@ -261,6 +278,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/deliveries/{id}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every provider call of one delivery */
+        get: operations["delivery-attempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/overview": {
         parameters: {
             query?: never;
@@ -329,6 +363,17 @@ export interface components {
             acknowledged: string[];
             /** Format: int64 */
             message_version: number;
+        };
+        Attempt: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            attempt: number;
+            detail: string;
+            /** Format: int64 */
+            duration_ms: number;
+            /** @enum {string} */
+            outcome: "accepted" | "throttled" | "rejected" | "unreachable";
         };
         AttemptProgress: {
             /** Format: int64 */
@@ -558,6 +603,14 @@ export interface components {
             sms_granted: number;
             tenant: components["schemas"]["Tenant"];
         };
+        Page: {
+            /**
+             * Format: int64
+             * @description pass as before for the next page; 0: no more
+             */
+            next: number;
+            rows: components["schemas"]["Row"][];
+        };
         Plan: {
             /** Format: int64 */
             brief_version: number;
@@ -663,6 +716,25 @@ export interface components {
             source: "ai" | "human";
             /** Format: int64 */
             version: number;
+        };
+        Row: {
+            /**
+             * Format: int64
+             * @description provider calls so far
+             */
+            attempts: number;
+            /** @enum {string} */
+            channel: "sms" | "email";
+            /** Format: int64 */
+            contact_id: number;
+            detail: string;
+            /** Format: int64 */
+            id: number;
+            provider_id: string;
+            /** @enum {string} */
+            status: "pending" | "sent" | "failed" | "skipped_no_consent" | "skipped_invalid_address" | "cancelled";
+            /** Format: date-time */
+            updated_at: string;
         };
         Spec: {
             /** @enum {string} */
@@ -1064,6 +1136,45 @@ export interface operations {
             };
         };
     };
+    "list-deliveries": {
+        parameters: {
+            query?: {
+                /** @description empty: all */
+                status?: "pending" | "sent" | "failed" | "skipped_no_consent" | "skipped_invalid_address" | "cancelled" | "";
+                /** @description empty: all */
+                channel?: "sms" | "email" | "";
+                /** @description the last id of the previous page; 0: the first page */
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "generate-messages": {
         parameters: {
             query?: never;
@@ -1316,6 +1427,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delivery-attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attempt"][];
                 };
             };
             /** @description Error */

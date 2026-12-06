@@ -14,6 +14,7 @@ declare module 'vue' {
     AudiencePanel: typeof import('./src/components/AudiencePanel.vue')['default']
     BriefView: typeof import('./src/components/BriefView.vue')['default']
     CampaignPanel: typeof import('./src/components/CampaignPanel.vue')['default']
+    DeliveryList: typeof import('./src/components/DeliveryList.vue')['default']
     EmailPreview: typeof import('./src/components/EmailPreview.vue')['default']
     FeedbackPanel: typeof import('./src/components/FeedbackPanel.vue')['default']
     Funnel: typeof import('./src/components/Funnel.vue')['default']
@@ -43,6 +44,7 @@ declare module 'vue' {
     UIcon: typeof import('./node_modules/@nuxt/ui/dist/runtime/vue/components/Icon.vue')['default']
     UInput: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Input.vue')['default']
     UNavigationMenu: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/NavigationMenu.vue')['default']
+    USelect: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Select.vue')['default']
     USeparator: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Separator.vue')['default']
     UStepper: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Stepper.vue')['default']
   }
