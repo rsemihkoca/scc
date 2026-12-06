@@ -9,6 +9,7 @@ import (
 	"scc/brief-service/observe"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -38,6 +39,7 @@ type Names interface {
 
 // Service is the campaign use cases. All dependencies are explicit (main wires them).
 type Service struct {
+	writing  sync.Map // campaign id → its messages are being written (one at a time)
 	Store    *Store
 	Briefs   *brief.Store
 	Audience audience.Service
@@ -148,6 +150,11 @@ func (s *Service) Generate(ctx context.Context, id int64, out Stream) (d Details
 	if c.Status != Draft {
 		return Details{}, fmt.Errorf("%w: an approved campaign's messages are frozen", ErrBadTransition)
 	}
+	// One writing per campaign at a time: a refresh or a second tab does not pay for a second one.
+	if _, busy := s.writing.LoadOrStore(id, true); busy {
+		return Details{}, ErrWriting
+	}
+	defer s.writing.Delete(id)
 	ready, _, err := s.readyAudience(ctx, c.BriefID)
 	if err != nil {
 		return Details{}, err
@@ -176,7 +183,7 @@ func (s *Service) Generate(ctx context.Context, id int64, out Stream) (d Details
 				return Details{}, err
 			}
 			in.Problems = []string{unusable.Reason}
-		} else if in.Problems = fixable(Check(fromPlanner(answer.Value).Normalized())); len(in.Problems) == 0 || attempt == 2 {
+		} else if in.Problems = fixable(forChannels(Check(fromPlanner(answer.Value).Normalized()), ready.Audience.Channels)); len(in.Problems) == 0 || attempt == 2 {
 			break
 		}
 		s.Log.Warn("message sent back", "campaign", id, "problems", in.Problems)
@@ -274,12 +281,14 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 		return Review{}, err
 	}
 	msg := vs[len(vs)-1].Message
-	if ps := Check(msg); len(ps) > 0 { // one SMS, one email, nothing unknown: edit first (D28)
-		return Review{}, &InvalidError{Problems: ps}
-	}
 	ready, _, err := s.readyAudience(ctx, c.BriefID)
 	if err != nil {
 		return Review{}, err
+	}
+	// One SMS, one email, nothing unknown: edit first (D28). Only the channels the audience uses:
+	// an email-only campaign is not held back by its unsent SMS (evaluation 4).
+	if ps := forChannels(Check(msg), ready.Audience.Channels); len(ps) > 0 {
+		return Review{}, &InvalidError{Problems: ps}
 	}
 	cat, err := s.CRM.Catalog(ctx)
 	if err != nil {
@@ -387,4 +396,22 @@ func (s *Service) Approve(ctx context.Context, id int64, version int, acknowledg
 func IsBudget(err error) bool {
 	var over *budget.ExceededError
 	return errors.As(err, &over)
+}
+
+// forChannels keeps the problems of the texts the audience's channels send (no channels: both).
+func forChannels(ps []Problem, channels []rule.Channel) []Problem {
+	if len(channels) == 0 {
+		return ps
+	}
+	uses := map[string]bool{}
+	for _, c := range channels {
+		uses[string(c)] = true
+	}
+	out := []Problem{}
+	for _, p := range ps {
+		if (p.Field == "sms" && uses["sms"]) || (p.Field != "sms" && uses["email"]) {
+			out = append(out, p)
+		}
+	}
+	return out
 }

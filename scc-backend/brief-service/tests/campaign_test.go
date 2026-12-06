@@ -200,3 +200,10 @@ func TestOptionsCoverOnlyWhatTheRequestIsAbout(t *testing.T) {
 		require.Error(t, err, bad)
 	}
 }
+
+// No first name in the CRM: the greeting reads naturally, never "Merhaba , …".
+func TestAnEmptyFirstNameLeavesNoGap(t *testing.T) {
+	require.Equal(t, "Merhaba, sepetin seni bekliyor.", campaign.Fill("Merhaba {{first_name}}, sepetin seni bekliyor.", ""))
+	require.Equal(t, "sepetin seni bekliyor", campaign.Fill("{{first_name}}, sepetin seni bekliyor", " "))
+	require.Equal(t, "Merhaba Ayşe, x", campaign.Fill("Merhaba {{first_name}}, x", "Ayşe"))
+}

@@ -76,7 +76,7 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	// The waits come first (a held channel, the per-channel pace), and only then is everything that
 	// decides the send read: the campaign's state, the consent, the person. A pause or a withdrawn
 	// consent that happens while this job waits is seen (evaluation 3).
-	if held := w.s.holds.wait(d.Channel, time.Now()); held > 0 {
+	if held := max(w.s.holds.wait(d.Channel, time.Now()), w.s.outages.wait(d.Channel, time.Now())); held > 0 {
 		return river.JobSnooze(held) // the channel is throttled: back in the queue until it opens, no call made
 	}
 	if err := w.s.limiters[d.Channel].Wait(ctx); err != nil {
@@ -105,16 +105,18 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	case err != nil:
 		return w.wait(ctx, err)
 	case !who.Consent:
-		// A message that may already have gone out (an accepted call whose result was not written,
-		// an answer lost on the way) is not "skipped": the same idempotency key asks the provider
-		// again and it answers with what it did the first time; nothing new is delivered.
+		// No consent now: nothing is posted, ever (a repeated call is a send if the first one never
+		// arrived). When an earlier call's answer was lost, the row says it may have gone out before
+		// the withdrawal: the truth is not known here (D43).
 		reached, err := w.s.rows.mayHaveReached(ctx, d.ID)
 		if err != nil {
 			return w.wait(ctx, err)
 		}
-		if !reached {
-			return w.finish(ctx, job, d, SkippedNoConsent, "", "no "+d.Channel+" consent at send time")
+		detail := "no " + d.Channel + " consent at send time"
+		if reached {
+			detail += "; an earlier call's answer was lost, so it may have been delivered before consent was withdrawn"
 		}
+		return w.finish(ctx, job, d, SkippedNoConsent, "", detail)
 	case !validAddress(d.Channel, who.Address):
 		// The address itself stays in the CRM (no personal data in the brief database, D24).
 		return w.finish(ctx, job, d, SkippedInvalidAddress, "", map[string]string{
@@ -151,6 +153,7 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	}
 	started := time.Now()
 	w.s.holds.called(d.Channel, started)
+	w.s.outages.called(d.Channel, started)
 	o := w.s.provider.Send(ctx, d.Channel, IdempotencyKey(d.CampaignID, d.ID), render(d, person, who.Address))
 	w.s.rows.attempt(context.WithoutCancel(ctx), d.ID, d.Channel, job.Attempt, o, time.Since(started), w.s.clock())
 	switch o := o.(type) {
@@ -159,7 +162,7 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	case Throttled:
 		// The whole channel waits when 429s are a pattern; after the last wait, sending pauses (D44).
 		if w.s.holds.throttled(d.Channel, time.Now(), o.RetryAfter, w.s.cfg.HoldSchedule, w.s.cfg.HoldQuiet) == exhausted {
-			go w.s.pauseSaturated(context.WithoutCancel(ctx), d.Channel)
+			go w.s.pauseSaturated(context.WithoutCancel(ctx), d.Channel, "refusing messages (429)")
 		}
 		n, err := w.s.rows.snooze(ctx, d.ID)
 		if err != nil {
@@ -172,6 +175,17 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	case Rejected:
 		return w.finish(ctx, job, d, Failed, "", "the provider refused it: "+o.Detail)
 	case Unreachable:
+		// Provider errors as a pattern are an outage: the channel waits (1, 5, 10 minutes), then
+		// sending pauses, as for 429s (D44); this message waits without spending an attempt.
+		if !o.Lost {
+			switch w.s.outages.throttled(d.Channel, time.Now(), w.s.cfg.Backoff, w.s.cfg.HoldSchedule, w.s.cfg.HoldQuiet) {
+			case held:
+				return river.JobSnooze(max(w.s.outages.wait(d.Channel, time.Now()), w.s.cfg.Backoff))
+			case exhausted:
+				go w.s.pauseSaturated(context.WithoutCancel(ctx), d.Channel, "failing (5xx errors)")
+				return river.JobSnooze(w.s.cfg.PausePoll)
+			}
+		}
 		if job.Attempt >= job.MaxAttempts {
 			return w.finish(ctx, job, d, Failed, "", fmt.Sprintf("the provider failed %d times: %v", job.Attempt, o.Err))
 		}

@@ -27,6 +27,7 @@ SUBS = [
     (re.compile(r"/Users/rsemihkoc\w*"), "~"),
     (re.compile(r"/home/[a-z]+"), "~"),
     (re.compile(r"R[ıi]za Semih Koca|R[ıi]za Semih|Semih Koca|Rıza|\bSemih\b"), "[owner]"),
+    (re.compile(r"Kübra Nur Karasu|Kübra Nur|Kübra|Karasu|Miray Acar|Miray|\bAcar\b"), "[recruiter]"),
     (re.compile(r"[A-Za-z0-9.\-]*rsemihkoca\.com"), "[domain]"),
     (re.compile(r"elitebook[\w\-]*", re.I), "[host]"),
     (re.compile(r"\b(?!127\.0\.0\.1\b)(?!0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"), "[ip]"),

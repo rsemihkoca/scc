@@ -330,6 +330,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{id}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Start an approved campaign by itself at a time (30 s to 30 days ahead) */
+        put: operations["schedule-campaign"];
+        post?: never;
+        /** Cancel a scheduled start (the campaign stays approved) */
+        delete: operations["unschedule-campaign"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{id}/start": {
         parameters: {
             query?: never;
@@ -514,7 +532,7 @@ export interface components {
             /** Format: int64 */
             duration_ms: number;
             /** @enum {string} */
-            outcome: "accepted" | "throttled" | "rejected" | "unreachable";
+            outcome: "accepted" | "throttled" | "rejected" | "provider_error" | "unreachable";
         };
         AttemptProgress: {
             /** Format: int64 */
@@ -911,6 +929,8 @@ export interface components {
             holds: components["schemas"]["ChannelHold"][];
             paused_because: string;
             sms: components["schemas"]["ChannelCounts"];
+            /** @description when a scheduled start will happen (RFC 3339); empty when none */
+            starts_at: string;
             /** @enum {string} */
             status: "draft" | "approved" | "sending" | "paused" | "completed" | "stopped";
         };
@@ -1002,6 +1022,13 @@ export interface components {
             problems: string[];
             /** @description in standard SMS characters, as it would be stored */
             text: string;
+        };
+        ScheduleInputBody: {
+            /**
+             * Format: date-time
+             * @description when sending starts (RFC 3339)
+             */
+            start_at: string;
         };
         Spec: {
             /** @description the characters allowed when gsm_only; empty: any */
@@ -1836,6 +1863,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "schedule-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "unschedule-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
                 };
             };
             /** @description Error */

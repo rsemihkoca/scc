@@ -234,6 +234,9 @@ func Check(m Message) []Problem {
 
 // Fill puts name in every {{first_name}}.
 func Fill(text, name string) string {
+	if strings.TrimSpace(name) == "" { // no name in the CRM: "Merhaba, …", not "Merhaba , …"
+		return strings.TrimLeft(emptyName.ReplaceAllString(text, ""), ", ")
+	}
 	return placeholder.ReplaceAllStringFunc(text, func(m string) string {
 		if placeholder.FindStringSubmatch(m)[1] == Placeholder {
 			return name
@@ -241,6 +244,8 @@ func Fill(text, name string) string {
 		return m
 	})
 }
+
+var emptyName = regexp.MustCompile(`[ \t]*\{\{\s*` + Placeholder + `\s*\}\}`)
 
 // NameForms are the forms a first name is shortened through, in order: the full name, the first
 // given name ("Muhammed Ali" → "Muhammed"), the initial ("M."). Deterministic (D14, D28).
@@ -261,7 +266,7 @@ func NameForms(name string) []string {
 // Check refuses, before approval, a text that does not fit even with an initial, so the shortest
 // form always fits.
 func Personalize(text, name string, spec Spec) (out string, shortened bool) {
-	forms := NameForms(name)
+	forms := append(NameForms(name), "") // last: no name at all, so the text always fits when it can
 	for i, f := range forms {
 		out = Fill(text, f) + spec.Footer
 		if spec.MaxChars == 0 || spec.Size(out) <= spec.MaxChars {

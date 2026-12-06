@@ -109,6 +109,14 @@ CREATE INDEX deliveries_campaign_id ON deliveries (campaign_id, id);
 -- What is left to send: the pending-deliveries gauge, starting and completing a campaign.
 CREATE INDEX deliveries_pending ON deliveries (campaign_id) WHERE status = 'pending';
 
+-- A start the marketer scheduled for an approved campaign (the case's bonus): River runs the start
+-- job at start_at; starting by hand or cancelling removes the row (the job then does nothing).
+CREATE TABLE scheduled_starts (
+  campaign_id bigint PRIMARY KEY REFERENCES campaigns (id),
+  start_at    timestamptz NOT NULL,
+  job_id      bigint NOT NULL       -- River's job, cancelled when the schedule is
+);
+
 -- "The same message never goes to the same person twice" (the case), across campaigns: before a
 -- send, its delivery claims (person, channel, message text); a second campaign with the very same
 -- text for that person finds the claim and skips. Released when the send failed without reaching

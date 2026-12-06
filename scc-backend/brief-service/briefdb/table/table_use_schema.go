@@ -24,4 +24,5 @@ func UseSchema(schema string) {
 	MessageVersions = MessageVersions.FromSchema(schema)
 	Plans = Plans.FromSchema(schema)
 	RiverNotification = RiverNotification.FromSchema(schema)
+	ScheduledStarts = ScheduledStarts.FromSchema(schema)
 }

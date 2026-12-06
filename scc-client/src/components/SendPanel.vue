@@ -57,6 +57,12 @@ const control = useMutation({
   },
 })
 const confirmStop = ref(false)
+// Scheduled sending: a local date and time (the browser's zone), sent as an instant.
+const when = ref('')
+function schedule(): void {
+  if (when.value) act(() => api.schedule(props.campaignId, new Date(when.value).toISOString()))
+}
+const startsAt = computed(() => (p.value?.starts_at ? new Date(p.value.starts_at).toLocaleString() : ''))
 function act(f: () => Promise<Progress>): void {
   if (!control.isPending.value) control.mutate(f)
 }
@@ -113,10 +119,19 @@ const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.v
 
       <UAlert v-if="control.isError.value" color="error" variant="subtle" :title="errorText(control.error.value)" />
       <!-- Approved: frozen and waiting for the marketer to start it. -->
-      <div v-if="p.status === 'approved'" class="flex items-center gap-3">
-        <UButton label="Start sending" icon="i-lucide-send" color="primary" variant="solid" :loading="control.isPending.value"
+      <div v-if="p.status === 'approved'" class="flex flex-wrap items-center gap-3">
+        <UButton :label="startsAt ? 'Start now' : 'Start sending'" icon="i-lucide-send" color="primary" variant="solid" :loading="control.isPending.value"
           :disabled="control.isPending.value" @click="act(() => api.start(campaignId))" />
-        <span class="text-xs text-muted">The message and the recipients are frozen; nothing has gone out yet.</span>
+        <template v-if="startsAt">
+          <span class="text-sm">Starts by itself at <span class="font-medium">{{ startsAt }}</span></span>
+          <UButton label="Cancel schedule" variant="ghost" color="neutral" :disabled="control.isPending.value"
+            @click="act(() => api.unschedule(campaignId))" />
+        </template>
+        <template v-else>
+          <UInput v-model="when" type="datetime-local" size="sm" aria-label="Start at" />
+          <UButton label="Schedule" icon="i-lucide-calendar-clock" variant="soft" :disabled="!when || control.isPending.value" @click="schedule" />
+        </template>
+        <span class="w-full text-xs text-muted">The message and the recipients are frozen; nothing has gone out yet.</span>
       </div>
       <div v-else-if="live(p.status)" class="flex gap-2">
         <UButton v-if="p.status === 'paused'" label="Resume" icon="i-lucide-play" :loading="control.isPending.value"

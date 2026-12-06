@@ -141,6 +141,11 @@ func (s *Service) restate(ctx context.Context, b brief.Brief, now time.Time) <-c
 	}
 	go func() {
 		defer close(done)
+		defer func() { // a bug here loses only the restated text, never the service
+			if p := recover(); p != nil {
+				s.Log.Error("restate panicked", "brief", b.ID, "panic", p)
+			}
+		}()
 		a, err := s.Planner.Restate(ctx, planner.Input{Brief: b.Text, TenantName: s.TenantName, Now: now, Location: s.Location, Problems: []string{}})
 		if err == nil {
 			err = s.Briefs.SetRestated(ctx, b.ID, b.Version, a.Value)
@@ -326,7 +331,12 @@ func (s *Service) countOptions(ctx context.Context, in planner.Input, env pipeli
 	for qi, q := range qs {
 		results[qi] = make([]option, len(q.Options))
 		for oi, o := range q.Options {
-			g.Go(func() error {
+			g.Go(func() (err error) {
+				defer func() { // a bug in one option fails the attempt (shown, retryable), not the service
+					if p := recover(); p != nil {
+						err = fmt.Errorf("option %d of question %d panicked: %v", oi, qi, p)
+					}
+				}()
 				chosen := in
 				chosen.Brief = brief.WithAnswers(in.Brief, []brief.Answer{{Question: q.Question, Choice: o.BriefAddition}})
 				a, err := s.writeRule(gctx, chosen, env, audience.CountsOnly, audit)

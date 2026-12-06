@@ -37,13 +37,13 @@ logs:
 crm-data: ## regenerate the CRM data SQL from scc-db/crm/seed/loreal/tenant.json (then: make reset-data dev)
 	cd scc-db/crm/seed && go run . -tenant loreal/tenant.json -out ../init/02-data.sql.gz
 
-test: ## dsl + brief-service tests against real PostgreSQL, then a typed build of the client
-	docker compose up -d --wait crm-db brief-db
-	docker compose run --rm --no-deps -w /src/dsl -e TEST_CRM_URL=$(CRM_READER) brief-service go test -count=1 ./...
-	docker compose run --rm --no-deps mock-sms-provider go test -count=1 ./...
-	docker compose up -d --wait mock-sms-provider mock-email-provider
-	docker compose run --rm --no-deps -e TEST_DATABASE_URL=$(TEST_DB) -e TEST_CRM_URL=$(CRM_READER) -e TEST_CRM_SENDER_URL=$(CRM_SENDER) -e TEST_SMS_PROVIDER_URL=http://mock-sms-provider:8080 -e TEST_EMAIL_PROVIDER_URL=http://mock-email-provider:8080 -e SCC_DB_DIR=/scc-db brief-service go test -count=1 ./...
-	docker compose run --rm --no-deps client sh -c 'bun install --frozen-lockfile && bun run build' # in the container: a fresh checkout needs nothing on the host
+test: ## dsl + brief-service tests against real PostgreSQL, then a typed build of the client and its unit tests (own compose project: the running stack is untouched)
+	docker compose -p scc-test up -d --wait crm-db brief-db
+	docker compose -p scc-test run --rm --no-deps -w /src/dsl -e TEST_CRM_URL=$(CRM_READER) brief-service go test -count=1 ./...
+	docker compose -p scc-test run --rm --no-deps mock-sms-provider go test -count=1 ./...
+	docker compose -p scc-test up -d --wait mock-sms-provider mock-email-provider
+	docker compose -p scc-test run --rm --no-deps -e TEST_DATABASE_URL=$(TEST_DB) -e TEST_CRM_URL=$(CRM_READER) -e TEST_CRM_SENDER_URL=$(CRM_SENDER) -e TEST_SMS_PROVIDER_URL=http://mock-sms-provider:8080 -e TEST_EMAIL_PROVIDER_URL=http://mock-email-provider:8080 -e SCC_DB_DIR=/scc-db brief-service go test -count=1 ./...
+	docker compose -p scc-test run --rm --no-deps client sh -c 'bun install --frozen-lockfile && bun run build && bun run test:unit' # in the container: a fresh checkout needs nothing on the host
 
 JET := github.com/go-jet/jet/v2/cmd/jet@v2.16.1
 CRM_READER := postgres://crm_reader:crm-reader-local-dev@crm-db:5432/crm?sslmode=disable

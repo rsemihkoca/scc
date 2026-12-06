@@ -1,7 +1,7 @@
 // The whole flow of one brief, with each step's state in a word: the brief's plan, then its
 // campaign. Shared by every page of the flow (one source), and which page each step lives on.
 import { computed, type Ref } from 'vue'
-import { fmt, type BriefView } from '@/api'
+import { fmt, type BriefView, type CampaignDetails, type Outcome } from '@/api'
 import { useCampaign } from '@/queries'
 
 // skipped: a step the brief did not need (no clarification): shown done but not opened.
@@ -23,6 +23,17 @@ const blank: Step[] = [
   { id: 'approve', title: 'Approve', icon: 'i-lucide-badge-check', note: '—' },
   { id: 'send', title: 'Send', icon: 'i-lucide-send', note: '—' },
 ]
+
+// The furthest step whose work exists, not the one that's merely next.
+export function flowStep(
+  status: Outcome['status'], version: number,
+  campaign?: Pick<CampaignDetails['campaign'], 'status' | 'message_version'>,
+): number {
+  if (status === 'clarify') return 1
+  if (status !== 'ready') return version > 1 ? 1 : 0
+  if (!campaign || campaign.message_version === 0) return 2
+  return campaign.status === 'draft' ? 3 : campaign.status === 'approved' ? 4 : 5 // approved: frozen, not started
+}
 
 export function useFlowSteps(maybe: Ref<BriefView | undefined>) {
   const campaign = useCampaign(computed(() => maybe.value?.brief.id ?? 0))
@@ -48,15 +59,7 @@ export function useFlowSteps(maybe: Ref<BriefView | undefined>) {
   })
   const step = computed<number>(() => {
     const v = maybe.value
-    if (!v) return 0
-    const r = v.plan.outcome
-    const c = current.value
-    // The furthest step the brief has really got to: a step counts once its work exists (the
-    // audience counted, a message written, the campaign approved), not when it is merely next.
-    if (r.status === 'clarify') return 1
-    if (r.status !== 'ready') return v.brief.version > 1 ? 1 : 0
-    if (!c || c.message_version === 0) return 2
-    return c.status === 'draft' ? 3 : c.status === 'approved' ? 4 : 5 // approved: frozen, not started
+    return v ? flowStep(v.plan.outcome.status, v.brief.version, current.value) : 0
   })
   return { steps, step, campaign: current }
 }

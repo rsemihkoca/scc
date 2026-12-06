@@ -123,7 +123,7 @@ func (h handlers) fail(err error) error {
 	case campaign.IsBudget(err):
 		return huma.Error429TooManyRequests(err.Error())
 	case errors.Is(err, campaign.ErrStaleVersion), errors.Is(err, campaign.ErrBadTransition), errors.Is(err, campaign.ErrNotReady),
-		errors.Is(err, campaign.ErrNoMessage), errors.Is(err, campaign.ErrUnacknowledged):
+		errors.Is(err, campaign.ErrNoMessage), errors.Is(err, campaign.ErrUnacknowledged), errors.Is(err, campaign.ErrWriting):
 		return huma.Error409Conflict(err.Error())
 	case errors.As(err, new(*planner.UnusableError)):
 		return huma.Error422UnprocessableEntity("The AI could not write usable messages. Try again.")

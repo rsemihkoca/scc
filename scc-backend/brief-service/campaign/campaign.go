@@ -89,6 +89,7 @@ type Approval struct {
 
 var (
 	ErrNotFound       = errors.New("campaign not found")
+	ErrWriting        = errors.New("the AI is writing this campaign's messages right now; they appear here when done")
 	ErrStaleVersion   = errors.New("the messages have changed since they were read; reload")
 	ErrBadTransition  = errors.New("campaign: status change not allowed")
 	ErrNotReady       = errors.New("the brief has no ready audience yet")

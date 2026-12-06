@@ -57,9 +57,10 @@ type Config struct {
 	RescueAfter        time.Duration   // a job "running" this long (its worker died) is run again
 	HoldSchedule       []time.Duration // a saturated channel's waits in a row; after the last, sending pauses (D44)
 	HoldQuiet          time.Duration   // this long without saturation after a hold starts the count again
+	ScheduleLead       time.Duration   // the nearest a start can be scheduled
 }
 
-var Default = Config{HoldSchedule: []time.Duration{time.Minute, 5 * time.Minute, 10 * time.Minute}, HoldQuiet: 2 * time.Minute, RatePerSecond: 100, RequestTimeout: 5 * time.Second, MaxAttempts: 8, Backoff: time.Second,
+var Default = Config{HoldSchedule: []time.Duration{time.Minute, 5 * time.Minute, 10 * time.Minute}, HoldQuiet: 2 * time.Minute, ScheduleLead: 30 * time.Second, RatePerSecond: 100, RequestTimeout: 5 * time.Second, MaxAttempts: 8, Backoff: time.Second,
 	MaxBackoff: time.Minute, MaxSnoozes: 20, PausePoll: time.Second, WorkersPerCampaign: 20,
 	JobTimeout: 30 * time.Second, RescueAfter: 2 * time.Minute}
 
@@ -80,6 +81,7 @@ type Sender struct {
 	provider   Providers
 	limiters   map[string]*rate.Limiter
 	holds      *holds   // a channel the provider throttled waits until its Retry-After has passed
+	outages    *holds   // the same waits when the provider keeps failing (5xx): an outage, not a bad message
 	autoPaused sync.Map // campaign id → why sending paused by itself (until the marketer resumes)
 	cfg        Config
 	clock      func() time.Time
@@ -100,12 +102,15 @@ func Migrate(ctx context.Context, owner *pgxpool.Pool) error {
 
 // New builds a sender on the brief database. Start runs it.
 func New(db *pgxpool.Pool, contacts Contacts, cfg Config, clock func() time.Time, log *slog.Logger) (*Sender, error) {
-	s := &Sender{db: db, rows: deliveries{db}, contacts: contacts, cfg: cfg, clock: clock, log: log, holds: newHolds(),
+	s := &Sender{db: db, rows: deliveries{db}, contacts: contacts, cfg: cfg, clock: clock, log: log, holds: newHolds(throttleShare), outages: newHolds(outageShare),
 		provider: Providers{SMS: cfg.SMSProviderURL, Email: cfg.EmailProviderURL,
 			HTTP: &http.Client{Timeout: cfg.RequestTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}}, // traceparent to the provider
 		limiters: map[string]*rate.Limiter{"sms": pace(cfg.RatePerSecond), "email": pace(cfg.RatePerSecond)}}
 	workers := river.NewWorkers()
 	if err := river.AddWorkerSafely(workers, &worker{s: s}); err != nil {
+		return nil, err
+	}
+	if err := river.AddWorkerSafely(workers, &starter{s: s}); err != nil {
 		return nil, err
 	}
 	client, err := river.NewClient(riverpgxv5.New(db), &river.Config{
@@ -141,6 +146,7 @@ func New(db *pgxpool.Pool, contacts Contacts, cfg Config, clock func() time.Time
 // stops by itself: the campaigns with messages waiting on that channel are paused until the
 // marketer resumes them (D44). A quiet HoldQuiet after a hold starts the count again.
 type holds struct {
+	share     int // a pattern: at least 1 in share calls
 	mu        sync.Mutex
 	until     map[string]time.Time
 	done      map[string]int         // holds in this episode
@@ -148,11 +154,15 @@ type holds struct {
 	throttles map[string][]time.Time // and its 429s
 }
 
-func newHolds() *holds {
-	return &holds{until: map[string]time.Time{}, done: map[string]int{}, calls: map[string][]time.Time{}, throttles: map[string][]time.Time{}}
+func newHolds(share int) *holds {
+	return &holds{share: share, until: map[string]time.Time{}, done: map[string]int{}, calls: map[string][]time.Time{}, throttles: map[string][]time.Time{}}
 }
 
-const holdWindow, holdMinThrottles, holdShare = time.Second, 3, 10 // 3 in a second, ≥ 1 in 10 calls
+// 3 in a second, and ≥ 1 in 10 calls for 429s (D44); ≥ 1 in 2 calls for provider errors (an outage:
+// a provider failing a few calls at random is retried per message, not waited for).
+// At least 5 calls in that second: a few calls (one message's retries, a send just starting) are not
+// a pattern (evaluation 4).
+const holdWindow, holdMinThrottles, holdMinCalls, throttleShare, outageShare = time.Second, 3, 5, 10, 2
 
 func recent(ts []time.Time, now time.Time) []time.Time {
 	i := 0
@@ -185,7 +195,7 @@ func (h *holds) throttled(channel string, now time.Time, retryAfter time.Duratio
 	t := append(recent(h.throttles[channel], now), now)
 	h.throttles[channel] = t
 	calls := len(recent(h.calls[channel], now))
-	if len(t) < holdMinThrottles || len(t)*holdShare < calls {
+	if len(t) < holdMinThrottles || calls < holdMinCalls || len(t)*h.share < calls {
 		return notSaturated
 	}
 	if h.until[channel].After(now) {
@@ -344,6 +354,9 @@ func (s *Sender) EnqueueTx(ctx context.Context, tx pgx.Tx, campaignID int64) (er
 	if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Start); err != nil {
 		return err
 	}
+	if err := s.unscheduleTx(ctx, tx, campaignID); err != nil { // started: a schedule it had is done
+		return err
+	}
 	if err := s.enqueuePendingTx(ctx, tx, campaignID, observe.Inject(ctx)); err != nil { // deliveries link to this trace
 		return err
 	}
@@ -401,8 +414,6 @@ func (s *Sender) Pause(ctx context.Context, campaignID int64) (Progress, error) 
 
 // Resume: sending continues where it stopped.
 func (s *Sender) Resume(ctx context.Context, campaignID int64) (Progress, error) {
-	s.autoPaused.Delete(campaignID)
-	s.holds.reset()                                         // the marketer says the provider is ready: the waits start from the first again
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { // the status and the queue change together
 		if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Resume); err != nil {
 			return err
@@ -418,6 +429,11 @@ func (s *Sender) Resume(ctx context.Context, campaignID int64) (Progress, error)
 	if err != nil {
 		return Progress{}, err
 	}
+	// Resumed: the marketer says the provider is ready; the waits start from the first again. Only
+	// after the move succeeded: a refused resume changes nothing (evaluation 4).
+	s.autoPaused.Delete(campaignID)
+	s.holds.reset()
+	s.outages.reset()
 	return s.Progress(ctx, campaignID)
 }
 
@@ -453,10 +469,15 @@ func (s *Sender) StopCampaign(ctx context.Context, campaignID int64) (Progress, 
 // Progress counts a campaign's deliveries per channel and status.
 func (s *Sender) Progress(ctx context.Context, campaignID int64) (Progress, error) {
 	p, err := s.rows.progress(ctx, campaignID)
+	if err == nil {
+		p.StartsAt, err = s.startsAt(ctx, campaignID)
+	}
 	p.Holds = []ChannelHold{}
 	for _, ch := range []string{"sms", "email"} {
-		if until, n := s.holds.state(ch, time.Now()); !until.IsZero() {
-			p.Holds = append(p.Holds, ChannelHold{Channel: ch, Until: until, Wait: n, Of: len(s.cfg.HoldSchedule)})
+		for _, h := range []*holds{s.holds, s.outages} {
+			if until, n := h.state(ch, time.Now()); !until.IsZero() {
+				p.Holds = append(p.Holds, ChannelHold{Channel: ch, Until: until, Wait: n, Of: len(s.cfg.HoldSchedule)})
+			}
 		}
 	}
 	if why, ok := s.autoPaused.Load(campaignID); ok && p.Status == campaign.Paused {
@@ -470,7 +491,7 @@ var errStopped = errors.New("the campaign was stopped")
 
 // pauseSaturated pauses every sending campaign with messages waiting on a channel the provider
 // kept refusing after the last wait (D44): nothing more is tried until the marketer resumes.
-func (s *Sender) pauseSaturated(ctx context.Context, channel string) {
+func (s *Sender) pauseSaturated(ctx context.Context, channel, what string) {
 	c, dl := t.Campaigns, t.Deliveries
 	waiting := pg.SELECT(dl.ID).FROM(dl).WHERE(dl.CampaignID.EQ(c.ID).AND(dl.Channel.EQ(pg.String(channel))).AND(dl.Status.EQ(pg.String(string(Pending)))))
 	sql, args := pg.SELECT(c.ID).FROM(c).WHERE(c.Status.EQ(pg.String(string(campaign.Sending))).AND(pg.EXISTS(waiting))).Sql()
@@ -480,8 +501,8 @@ func (s *Sender) pauseSaturated(ctx context.Context, channel string) {
 		s.log.ErrorContext(ctx, "pausing campaigns on a saturated channel", "channel", channel, "err", err)
 		return
 	}
-	why := fmt.Sprintf("The %s provider kept refusing messages (429) after %d waits (%s). Sending paused by itself; resume when the provider is ready.",
-		map[string]string{"sms": "SMS", "email": "email"}[channel], len(s.cfg.HoldSchedule), waits(s.cfg.HoldSchedule))
+	why := fmt.Sprintf("The %s provider kept %s after %d waits (%s). Sending paused by itself; resume when the provider is ready.",
+		map[string]string{"sms": "SMS", "email": "email"}[channel], what, len(s.cfg.HoldSchedule), waits(s.cfg.HoldSchedule))
 	for _, id := range ids {
 		if _, err := s.Pause(ctx, id); err != nil {
 			s.log.ErrorContext(ctx, "pausing a campaign on a saturated channel", "campaign_id", id, "err", err)

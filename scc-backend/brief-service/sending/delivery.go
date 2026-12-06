@@ -198,6 +198,7 @@ type Progress struct {
 	SMS        ChannelCounts   `json:"sms"`
 	Email      ChannelCounts   `json:"email"`
 	Holds      []ChannelHold   `json:"holds" doc:"channels the provider is holding now (over its limit); empty when none"`
+	StartsAt   string          `json:"starts_at" doc:"when a scheduled start will happen (RFC 3339); empty when none"`
 	// Why sending paused by itself (the provider stayed saturated after every wait); empty otherwise.
 	PausedBecause string `json:"paused_because"`
 }

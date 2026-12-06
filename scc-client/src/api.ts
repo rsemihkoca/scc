@@ -78,6 +78,9 @@ export const api = {
   options: (id: number, request: string) =>
     unwrap(client.POST('/api/campaigns/{id}/options', { params: { path: { id } }, body: { request } })),
   start: (id: number) => unwrap(client.POST('/api/campaigns/{id}/start', { params: { path: { id } } })),
+  schedule: (id: number, startAt: string) =>
+    unwrap(client.PUT('/api/campaigns/{id}/schedule', { params: { path: { id } }, body: { start_at: startAt } })),
+  unschedule: (id: number) => unwrap(client.DELETE('/api/campaigns/{id}/schedule', { params: { path: { id } } })),
   editMessages: (id: number, expected: number, message: Message) =>
     unwrap(client.POST('/api/campaigns/{id}/messages', { params: { path: { id } }, body: { expected_version: expected, message } })),
   review: (id: number) => unwrap(client.GET('/api/campaigns/{id}/review', { params: { path: { id } } })),

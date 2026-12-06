@@ -437,15 +437,36 @@ func TestAnAddressTheProviderWouldRefuseIsSkipped(t *testing.T) {
 	require.Equal(t, 0, e.stats().Totals.Requests, "never sent")
 }
 
-func TestProviderDownFailsAfterMaxAttempts(t *testing.T) {
+func TestProviderDownPausesSendingInsteadOfFailingEveryone(t *testing.T) {
+	cfg := reliable
+	cfg.FailRate = 1 // an outage: every call answers 500
+	e := newSendEnv(t, cfg, func(c *sending.Config) {
+		c.MaxAttempts = 3
+		c.HoldSchedule, c.HoldQuiet = []time.Duration{100 * time.Millisecond, 100 * time.Millisecond}, 10*time.Second
+	})
+	s := e.start()
+	id := e.campaign(s, []string{"sms"}, people(20)...)
+	var p sending.Progress
+	require.Eventually(t, func() bool {
+		var err error
+		p, err = s.Progress(context.Background(), id)
+		require.NoError(t, err)
+		return p.Status == campaign.Paused
+	}, 20*time.Second, 100*time.Millisecond, "paused by itself")
+	require.Contains(t, p.PausedBecause, "failing")
+	require.Less(t, p.SMS.Failed, 20, "the outage does not fail everyone: the rest waits for the marketer")
+}
+
+// A provider that fails a few calls at random is retried per message (no hold): a message that
+// fails every attempt ends failed.
+func TestAMessageThatFailsEveryAttemptEndsFailed(t *testing.T) {
 	cfg := reliable
 	cfg.FailRate = 1
 	e := newSendEnv(t, cfg, func(c *sending.Config) { c.MaxAttempts = 3 })
 	s := e.start()
-	id := e.campaign(s, []string{"sms"}, people(3)...)
+	id := e.campaign(s, []string{"sms"}, people(1)...)
 	p := e.waitFinal(s, id, 10*time.Second)
-	require.Equal(t, 3, p.SMS.Failed)
-	require.Equal(t, 9, e.stats().Totals.Requests, "three attempts each")
+	require.Equal(t, 1, p.SMS.Failed)
 }
 
 // Pause: no new send within a moment; resume: the rest goes out, each once.
@@ -586,26 +607,25 @@ func TestAFinishedCampaignsQueueIsRemoved(t *testing.T) {
 	require.Zero(t, s.SweepFinished(context.Background()), "removed once")
 }
 
-// Consent withdrawn after the provider may already have taken the message (its answer was lost):
-// the delivery is not marked "skipped" for a message that went out; asked again with the same key,
-// the provider answers with the first result and nothing new is delivered.
-func TestConsentWithdrawnAfterAPossibleSendIsNotSkipped(t *testing.T) {
+// Consent withdrawn after a call whose answer was lost: nothing more is posted (a repeated call
+// would be a send if the first never arrived); the row says it may have gone out before (D43).
+func TestConsentWithdrawnAfterALostAnswerPostsNothingMore(t *testing.T) {
 	cfg := reliable
-	cfg.TimeoutRate = 1 // every first answer is lost after the provider accepted
-	e := newSendEnv(t, cfg, func(c *sending.Config) { c.MaxAttempts = 2 })
+	cfg.TimeoutRate = 1 // the first answer is lost after the provider accepted
+	e := newSendEnv(t, cfg, func(c *sending.Config) { c.MaxAttempts = 3 })
 	ctx := context.Background()
-	s, err := sending.New(e.brief, crm.NewContacts(e.crm), e.cfg, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	require.NoError(t, err)
+	s := e.start()
 	id := e.approved([]string{"sms"}, people(1)...)
-	require.NoError(t, s.Start(ctx))
-	t.Cleanup(func() { s.Kill(ctx) })
 	require.NoError(t, pgx.BeginFunc(ctx, e.brief, func(tx pgx.Tx) error { return s.EnqueueTx(ctx, tx, id) }))
-	require.Eventually(t, func() bool { return e.stats().Totals.Accepted >= 1 }, 5*time.Second, 50*time.Millisecond)
-	_, err = e.crm.Exec(ctx, `UPDATE crm.consents SET status = 'denied'`)
+	require.Eventually(t, func() bool { return e.stats().Totals.Requests >= 1 }, 5*time.Second, 20*time.Millisecond)
+	_, err := e.crm.Exec(ctx, `UPDATE crm.consents SET status = 'denied'`)
 	require.NoError(t, err)
 	p := e.waitFinal(s, id, 15*time.Second)
-	require.Zero(t, p.SMS.SkippedNoConsent, "it may have gone out: never recorded as skipped")
-	require.Equal(t, 1, e.stats().MaxPerKey, "and never delivered twice")
+	require.Equal(t, 1, p.SMS.SkippedNoConsent)
+	require.Equal(t, 1, e.stats().Totals.Requests, "no call after the withdrawal")
+	var detail string
+	require.NoError(t, e.brief.QueryRow(ctx, `SELECT detail FROM deliveries WHERE campaign_id = $1`, id).Scan(&detail))
+	require.Contains(t, detail, "may have been delivered")
 }
 
 // A provider that throttles a few calls at random does not stop the channel: only those messages
@@ -717,6 +737,37 @@ func TestAStoppedCampaignReleasesWhatItDidNotSend(t *testing.T) {
 		res.Body.Close()
 	}
 	require.NoError(t, pgx.BeginFunc(ctx, e.brief, func(tx pgx.Tx) error { return s.EnqueueTx(ctx, tx, b) }))
-	p := e.waitFinal(s, b, 10*time.Second)
+	// The 500s a moment ago held the channel (an outage, D44): the other campaign sends after it.
+	p := e.waitFinal(s, b, 20*time.Second)
 	require.Equal(t, 5, p.SMS.Sent, "the other campaign reaches them")
+}
+
+// Scheduled sending (bonus, D46): an approved campaign starts by itself at its time; a cancelled
+// schedule starts nothing; a time in the past is refused.
+func TestAScheduledCampaignStartsAtItsTime(t *testing.T) {
+	e := newSendEnv(t, reliable, nil)
+	s := e.start()
+	ctx := context.Background()
+	id := e.approved([]string{"sms"}, people(3)...)
+	_, err := s.Schedule(ctx, id, time.Now().Add(-time.Minute))
+	require.ErrorIs(t, err, sending.ErrBadSchedule)
+
+	p, err := s.Schedule(ctx, id, time.Now().Add(time.Second))
+	require.NoError(t, err)
+	require.Equal(t, campaign.Approved, p.Status)
+	require.NotEmpty(t, p.StartsAt)
+	p = e.waitFinal(s, id, 15*time.Second)
+	require.Equal(t, 3, p.SMS.Sent)
+	require.Empty(t, p.StartsAt)
+
+	other := e.approved([]string{"sms"}, people(2)...)
+	_, err = s.Schedule(ctx, other, time.Now().Add(500*time.Millisecond))
+	require.NoError(t, err)
+	p, err = s.Unschedule(ctx, other)
+	require.NoError(t, err)
+	require.Empty(t, p.StartsAt)
+	time.Sleep(1500 * time.Millisecond)
+	p, err = s.Progress(ctx, other)
+	require.NoError(t, err)
+	require.Equal(t, campaign.Approved, p.Status, "a cancelled schedule starts nothing")
 }

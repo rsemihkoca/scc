@@ -11,47 +11,61 @@ the messages, the opt-out lines, the pace and the retries; it asks only what onl
 
 ## Run it
 
+From the repository root, with Docker and Compose v2:
+
 ```bash
-cp .env.example .env        # optional: put an ANTHROPIC_API_KEY in it
-docker compose up           # or: make dev
-open http://localhost:5173  # the app
-open http://localhost:3000  # Grafana: logs, traces and metrics in one place (dashboard "SCC")
+docker compose up           # or: make dev (builds and runs in the background)
 ```
 
+The CRM seed loads on the first start and both mock providers start with the stack. Open
+<http://localhost:5173> for the app and <http://localhost:3000> for Grafana (dashboard "SCC").
+No `.env` is needed for the examples. To use the live model, copy `.env.example` to `.env`, set
+`ANTHROPIC_API_KEY`, then run `docker compose up` again. Do not commit `.env`. A live run can append
+briefs and model outputs to `scc-docs/ai-recordings/`; use synthetic data and review any new recordings
+before committing.
+
 - **Without a key** the service replays recorded Claude answers (`scc-docs/ai-recordings/`): the five example
-  briefs on the start screen run the whole flow as they did with the model (the last one asks a question;
-  its first answer is recorded), the messages stream, and Suggest / Shorter / More urgent / Friendlier give
-  their recorded options. Anything new (another brief, another answer, an edited message) says it needs a key.
-- **With a key** the AI is `claude-haiku-5-5`. Locally the budget is generous (200 AI requests a day:
-  planning attempts, message writing and options; `AI_DAILY_LIMIT`, `AI_MONTHLY_LIMIT`); the hosted demo
-  keeps 5 a day (D25).
+  briefs work through message generation, including all three preset answers for the example that asks a
+  question. Suggest / Shorter / More urgent / Friendlier replay recorded options. Manual edits work
+  without a key; AI requests without a matching recording need one.
+- **With a key** the AI is `claude-haiku-5-5`. The defaults are 200 AI requests a day and 2,000 a
+  month locally, 5 a day and 50 a month with `make prod` (`AI_DAILY_LIMIT`, `AI_MONTHLY_LIMIT`, D25).
+  One request is a planning attempt, a message generation or an options request.
 - Only the UI (`127.0.0.1:5173`, API behind it at `/api`, OpenAPI `/openapi.json`, reference `/docs`) and
-  Grafana (`127.0.0.1:3000`) are published; databases and providers are on internal networks.
+  Grafana (`127.0.0.1:3000`) are published. The dev UI also proxies `/metrics`; both modes proxy
+  `/healthz` and `/readyz`. Databases and providers are not published.
+
+With `make` installed, run these from the repository root using the default Compose file. No host Go or
+Bun is needed. `make test` starts its own dependencies and does not need an API key or a running app.
 
 ```bash
 make test     # DSL, mock providers and the service against real PostgreSQL (scripted LLM), then a typed UI build
-make eval     # prompt regression: 30 real briefs against the real model (needs the key; costs a few cents)
+make eval     # 30 briefs against the live model; set the key in .env first (billed API calls)
 ```
+
+`make eval` writes its report to `scc-docs/journal/`. CI runs `make test` on pushes and pull requests
+([workflow](.github/workflows/test.yml)).
 
 ## What it does
 
 | Case requirement | How | Where |
 |---|---|---|
 | Brief → AI segment rule, validated, never raw SQL | Claude returns a rule in a small typed JSON language; a pipeline decodes, checks it against this CRM's real values, rejects contradictions, normalizes it and compiles a parameterized `SELECT` (go-jet) run by a read-only role that cannot see names, emails or phones | `scc-backend/dsl`, `planning`, D04, D12 |
-| Unclear briefs | Up to 5 questions in one round, each option counted before it is offered; the answer is a new version of the brief, shown rewritten with the change struck and marked | `planning`, D15, D39 |
+| Unclear briefs | Up to 5 questions per round, up to 2 rounds. Options are counted before they are offered; answers make a new brief version | `planning`, D15, D39 |
 | Counts | Per channel and consent-aware: only SMS, only email, both, total reach; one funnel per channel (everyone → consent → each condition) | `audience` |
-| SMS ≤160 / subject ≤80, `{{first_name}}`, streamed | Streamed over SSE into the previews. An SMS is always exactly one SMS: GSM-7 only (Turkish letters folded, € counted as two), the legal opt-out line counted in the 160, the name shortened per person to fit | `campaign`, D28 |
-| Human approval | Review shows every step, the audience counted again, warnings to accept; approval freezes the message and the recipients in one transaction; the marketer then starts the send from the sending page (D40) | `campaign`, D17, D19 |
-| Async queue to a provider with errors and 429 | River (Postgres) queue, one per campaign; two mock providers (SMS, email) with deterministic faults, timeouts and 429 with Retry-After | `sending`, `mock-providers`, D27, D30 |
-| ≤100 msg/s per channel, retries, never twice | A limiter per channel at 95/s; retries with backoff, 429 waits; the delivery id is the provider's idempotency key and the final status is written with the job's completion in one transaction | `sending`, tests in `tests/sending_test.go` |
-| Consent enforced | Checked again right before each send through a separate role (D23); withdrawn consent is never sent | `crm/contacts.go` |
+| SMS ≤160 / subject ≤80, `{{first_name}}`, streamed | Drafts stream over SSE. SMS uses up to 160 GSM-7 septets including the opt-out line (Turkish letters folded, € counted as two); the email subject uses up to 80 Unicode code points. The given name is shortened when needed | `campaign`, D28 |
+| Human approval | Review shows the message version and warnings. Approval checks that version, counts the audience again and freezes the message and recipient list; the marketer starts the send separately (D40) | `campaign`, D17, D19 |
+| Async queue to a provider with errors and 429 | River (Postgres), one queue per campaign; two mock providers (SMS, email) with deterministic faults, timeouts and 429 with Retry-After | `sending`, `mock-providers`, D27, D30 |
+| ≤100 msg/s per channel, retries, deduplication | One sender paces each channel at 95/s. Retries use backoff or `Retry-After`. A message claim and a provider idempotency key prevent repeats in the normal path; final status and job completion commit together | `sending`, D27, D44, D45 |
+| Consent check | The worker rereads channel consent before sending through a separate CRM role. See the uncertain-retry limit below (D43) | `sending`, `crm/contacts.go` |
 | Live dashboard, metrics, health | The sending page: progress per channel, pause/resume/stop, every delivery with its provider calls and person (name and city; the address masked), filterable. Prometheus metrics, `/healthz`, `/readyz`; Grafana with the golden signals and the sending funnel | `sending`, `observe`, D37 |
 
-Beyond the case: legal opt-out on every message (SMS refusal line, per-person unsubscribe link), more
+Beyond the case: demo opt-out footers (an SMS refusal line and a per-delivery email link), more
 variables in the email body (`{{last_name}}`, `{{city}}`), AI options on request (three SMS and three
 emails from a sentence like "shorter, more urgent"), folders and drag-and-drop, end-to-end traces with
-one brief id across logs, traces and deliveries, and a dossier (`GET /api/briefs/{id}/dossier`) that puts
-everything about a brief in one document for a person or an AI to debug.
+one brief id across logs, traces and deliveries, and a dossier (`GET /api/briefs/{id}/dossier`) with the
+brief history, campaign and up to 100 deliveries that failed, lacked consent or had an invalid address
+(D37).
 
 ## The flow
 
@@ -99,33 +113,48 @@ HTML. They are visible in the deliveries list; no real key or secret is in the d
 
 ## Not done
 
-- Users and login: there is no acting user yet (approvals record no person). Until there is one, the UI
-  listens on 127.0.0.1 only, the API refuses cross-site browser requests (a page elsewhere cannot start a
-  send) and the production nginx serves only its own host name (DNS rebinding).
+- No login. The app binds to loopback by default; the cross-origin write check and production host
+  allowlist are not authentication. Do not expose it directly with real data or a live key.
+- Bonus items: **scheduled sending is done** (the sending page: pick a time, or start now; D46) and
+  **CI is done** (`.github/workflows/test.yml` runs `make test`). **A/B variants and per-language content
+  are not done.** The SMS opt-out number and email unsubscribe link are placeholders; they do not update
+  CRM consent.
+- No browser (end-to-end UI) tests; `make test` runs the client's typed build and its unit tests.
+- No frequency cap across campaigns and no manual retry. The system retries automatically. Sustained
+  429s lead to holds of 1, 5 and 10 minutes (or longer if the provider asks), then pause affected
+  campaigns until resumed (D44). A failed delivery stays failed; a stopped campaign is final.
+- The saved [plan-v9 eval](scc-docs/journal/eval-plan-v9.md) scored 30/30. The two-category case now
+  expects a clarification. The eval checks the first outcome and, where specified, the matching-contact
+  total. It does not grade each condition, follow-up answers or the copy.
 
-- No CI and no client unit tests: `make test` is run by hand (it covers the DSL, the providers, the
-  service against real PostgreSQL and the providers, and a typed build of the client).
-- No frequency cap across campaigns: the very same message never reaches a person twice, whichever
-  campaign sends it (D45), but two different campaigns may both reach the same person.
-- No manual retry: retries are the system's (backoff on provider errors; on a saturated channel waits of
-  1, 5 and 10 minutes, then sending pauses until the marketer resumes, D44; recovery after a crash; D40). A delivery that fails all its attempts stays failed; a stopped campaign is final.
-- The prompt eval (`make eval`, 30 real briefs; 29/30 with plan-v8: the newest case, two cities and two
-  categories in one brief, still gets a question about the categories) grades the reading's status and the
-  audience size, not the rule's every condition or the messages.
+## Known limits
 
-## Known limits (beyond this case's scale)
-
+- **Consent and uncertain sends.** Consent is read right before each call; after an opt-out nothing is
+  posted again. When an earlier call's answer was lost, the row says it may have been delivered before
+  the opt-out (D43): the outcome is unknown, not settled with the provider. The consent read and the
+  call are not atomic (a withdrawal in that millisecond is not seen).
+- **Deduplication.** Claims match the contact, channel and approved template, not the rendered text.
+  The mocks forget idempotency keys on restart or reset. An ambiguous failure can hold a claim without
+  confirmed delivery. Stopping during an in-flight send can release its claim before acceptance is recorded.
+- **Audience drift.** Approval uses a fresh CRM read, not the exact list shown in review. A same-size
+  membership change can go unnoticed. Consent-aware counts are not a guarantee of usable addresses.
+  Seed dates shift once, on first load, and age as long as the volume is kept.
 - **One sender process.** The per-channel limit (95/s) and the 429 hold live in the process; two replicas
   would send ~190/s per channel, and a campaign is worked by the process that started it (or the next one
   that starts). More than one instance needs one sender owner (a Postgres advisory lock) or a shared token
   bucket. The compose runs one.
-- **Very large campaigns.** Approval freezes all recipients and starting enqueues all jobs, each in one
+- **Very large campaigns.** Approval writes all recipients and starting enqueues all jobs, each in one
   transaction: fine for this CRM (10,000 people), slow at millions. The next step is freezing and
   enqueueing in pages (a feeder job).
-- **The input guard is a first filter, not the defence.** It refuses obvious injection phrasing; what
-  actually holds is that the model can only return a strictly typed rule or checked messages, validated
-  against this CRM's values, compiled to parameterized SQL and run by a read-only role.
-- Scheduled sends, A/B tests, per-language content.
+- **Open from the last review against the case** (scc-docs/reviews): the AI's reading and the
+  executable rule are not cross-checked in code (a valid rule can drop a filter the reading named;
+  the review screen shows both); approval does not bind the exact recipient set the review counted;
+  AI copy is checked for format and length, not for facts (an invented urgency passes); the editor can
+  lose an edit that cannot be saved yet when leaving through the step menu; the review counts consented
+  people, not usable addresses (invalid ones are skipped at send time); a keyless free-text answer
+  that is not recorded fails and needs a key.
+- **The input guard is a first filter, not the defence.** The backend validates typed rules and channel
+  limits, but a valid rule can still misread a brief. Review the conditions and copy before approval.
 
 ## AI sessions: redaction and use
 

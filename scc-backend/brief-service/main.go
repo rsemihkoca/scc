@@ -156,7 +156,7 @@ func run() error {
 		return err
 	}
 	sendCfg := sending.Default
-	sendCfg.SMSProviderURL, sendCfg.EmailProviderURL, sendCfg.RatePerSecond = cfg.SMSProviderURL, cfg.EmailProviderURL, cfg.SendRate
+	sendCfg.SMSProviderURL, sendCfg.EmailProviderURL, sendCfg.RatePerSecond = cfg.SMSProviderURL, cfg.EmailProviderURL, min(cfg.SendRate, 100) // the case: at most 100 a second per channel
 	sender, err := sending.New(briefDB, crm.NewContacts(senderDB), sendCfg, time.Now, log)
 	observe.Gauge("scc_deliveries_pending", "Deliveries waiting to be sent (the sending queue's saturation).", func() float64 {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
