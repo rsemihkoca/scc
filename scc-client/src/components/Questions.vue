@@ -93,7 +93,7 @@ function submit(): void {
 
     <div class="flex items-center justify-between mt-4">
       <UButton label="Back" icon="i-lucide-arrow-left" variant="ghost" color="neutral" :disabled="at === 0" @click="go(at - 1)" />
-      <UButton v-if="!last" label="Next" trailing-icon="i-lucide-arrow-right" variant="outline" :disabled="!answered(at)" @click="go(at + 1)" />
+      <UButton v-if="!last" label="Next" trailing-icon="i-lucide-arrow-right" :disabled="!answered(at)" @click="go(at + 1)" />
       <UButton v-else :loading="busy" :disabled="!complete" label="Continue" trailing-icon="i-lucide-arrow-right" @click="submit" />
     </div>
   </UCard>

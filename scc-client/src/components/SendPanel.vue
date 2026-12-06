@@ -91,7 +91,7 @@ const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.v
       <div v-if="live(p.status)" class="flex gap-2">
         <UButton v-if="p.status === 'paused'" label="Resume" icon="i-lucide-play" :loading="control.isPending.value"
           :disabled="control.isPending.value" @click="act(() => api.resume(campaignId))" />
-        <UButton v-else label="Pause" icon="i-lucide-pause" variant="outline" :loading="control.isPending.value"
+        <UButton v-else label="Pause" icon="i-lucide-pause" :loading="control.isPending.value"
           :disabled="control.isPending.value" @click="act(() => api.pause(campaignId))" />
         <UButton :label="confirmStop ? 'Confirm stop' : 'Stop'" color="error" variant="ghost" :disabled="control.isPending.value"
           @click="stop" />

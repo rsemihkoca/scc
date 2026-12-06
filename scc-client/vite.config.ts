@@ -10,7 +10,11 @@ export default defineConfig({
     ui({
       // One palette (D38): violet for everything that went well or is in progress, amber only for
       // what needs a look, rose only for what failed; zinc for the rest. No green, blue or teal.
-      ui: { colors: { primary: 'violet', secondary: 'violet', success: 'violet', info: 'violet', warning: 'amber', error: 'rose', neutral: 'zinc' } },
+      ui: {
+        colors: { primary: 'violet', secondary: 'violet', success: 'violet', info: 'violet', warning: 'amber', error: 'rose', neutral: 'zinc' },
+        // Buttons are ghost everywhere (enabled or disabled); a button asks for another look only on purpose.
+        button: { defaultVariants: { variant: 'ghost' } },
+      },
     }),
   ],
   // docker-compose.yml: /api goes to the brief service.

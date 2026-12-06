@@ -67,9 +67,22 @@ const shown = computed<Message>(() => {
 // Autosave: a second after the last keystroke, one save at a time; a save that the server refuses
 // (an unknown placeholder half typed) is shown and the next keystroke tries again.
 let timer: ReturnType<typeof setTimeout> | undefined
+// What keeps the text from being saved, found here before asking the server: an empty text or a
+// placeholder that does not exist (half typed). Shown as a note above the card, never as an error.
+const unsaved = computed<string>(() => {
+  const empty = (Object.keys(labels) as (keyof Message)[]).filter((f) => edit[f].trim() === '')
+  if (empty.length) return `${empty.map(fieldName).join(', ')} ${empty.length > 1 ? 'are' : 'is'} empty: not saved until written`
+  for (const f of Object.keys(labels) as (keyof Message)[]) {
+    const bad = [...edit[f].matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map((m) => m[1]!).find((n) => !(spec(f)?.placeholders ?? []).includes(n))
+    if (bad !== undefined) return `${fieldName(f)} uses {{${bad}}}, which does not exist: not saved until fixed`
+  }
+  return ''
+})
+const fieldName = (f: keyof Message) => ({ sms: 'The SMS', email_subject: 'The email subject', email_body: 'The email body' })[f]
+
 function save(): void {
   const c = details.value
-  if (!c || approved.value || !changed.value) return
+  if (!c || approved.value || !changed.value || unsaved.value) return
   if (action.isPending.value) { timer = setTimeout(save, 400); return }
   sent = { ...edit }
   action.mutate(() => api.editMessages(c.campaign.id, c.campaign.message_version, { ...edit }))
@@ -81,6 +94,29 @@ const saveState = computed(() => action.isPending.value ? 'Saving…' : changed.
 // first_name, filled per person and shortened if the SMS would not fit).
 const editors = reactive<Partial<Record<keyof Message, { insert: (t: string) => void }>>>({})
 const placeholderLabel: Record<string, string> = { first_name: 'First name' }
+
+// Right-click in a text: insert a variable where the cursor is, or remove one the text uses.
+const count = (f: keyof Message, ph: string) => [...edit[f].matchAll(new RegExp(`\\{\\{\\s*${ph}\\s*\\}\\}`, 'g'))].length
+function removeVariable(f: keyof Message, ph: string): void {
+  edit[f] = edit[f].replace(new RegExp(`\\s?\\{\\{\\s*${ph}\\s*\\}\\}`, 'g'), '')
+}
+const variableMenu = (f: keyof Message) => [
+  [{ label: 'Insert variable', icon: 'i-lucide-braces', children: (spec(f)?.placeholders ?? []).map((ph) => ({
+    label: placeholderLabel[ph] ?? ph, onSelect: () => editors[f]?.insert(`{{${ph}}}`) })) }],
+  (spec(f)?.placeholders ?? []).filter((ph) => count(f, ph) > 0).map((ph) => ({
+    label: `Remove ${placeholderLabel[ph] ?? ph} (${count(f, ph)})`, icon: 'i-lucide-trash-2', color: 'error' as const,
+    onSelect: () => removeVariable(f, ph) })),
+]
+
+// The one note above the card: why something is not saved or could not be written.
+const notice = computed<string>(() => {
+  if (writing.value.kind === 'failed') return writing.value.error
+  if (unsaved.value) return unsaved.value
+  if (action.isError.value) return errorText(action.error.value)
+  return ''
+})
+// Notes on one channel's texts, shown above its section: limits and what approval would refuse.
+const sectionNotes = (fields: readonly (keyof Message)[]) => problems.value.filter((p) => fields.includes(p.field as keyof Message)).map((p) => p.message)
 // Spaces and line ends shown in the editors: on by default, one switch for all.
 const marks = ref(true)
 
@@ -117,6 +153,13 @@ const problems = computed(() => details.value?.problems ?? [])
 </script>
 
 <template>
+  <div class="flex flex-col gap-2">
+  <!-- Room for one note above the card, so nothing jumps when one appears. -->
+  <div class="min-h-9">
+    <Transition name="fade">
+      <UAlert v-if="notice" color="info" variant="subtle" icon="i-lucide-info" :title="notice" :ui="{ root: 'py-2' }" />
+    </Transition>
+  </div>
   <UCard id="step-message" :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
     <template #header>
       <div class="flex items-center justify-between gap-3">
@@ -128,36 +171,29 @@ const problems = computed(() => details.value?.problems ?? [])
           </span>
         </span>
         <span class="flex items-center gap-3">
-        <USwitch v-if="latest" v-model="marks" size="xs" label="· ¶" :ui="{ label: 'text-xs text-muted' }"
-          aria-label="Show spaces and line ends" />
-        <UBadge v-if="approved" label="approved" color="primary" variant="subtle" />
-        <UButton v-else :to="{ name: 'approve', params: { uid: briefUid } }" :disabled="!reviewable" label="Next"
-          trailing-icon="i-lucide-arrow-right" size="sm" />
+          <USwitch v-if="latest" v-model="marks" size="xs" label="· ¶" :ui="{ label: 'text-xs text-muted' }"
+            aria-label="Show spaces and line ends" />
+          <UBadge v-if="approved" label="approved" color="primary" variant="subtle" />
+          <UButton v-else :to="{ name: 'approve', params: { uid: briefUid } }" :disabled="!reviewable" label="Next"
+            trailing-icon="i-lucide-arrow-right" size="sm" />
         </span>
       </div>
     </template>
 
     <div class="flex flex-col gap-4">
-      <p v-if="notes.length" class="text-sm text-muted">
-        <span class="font-medium text-default">From the brief:</span> {{ notes.join(' · ') }}
-      </p>
-      <div v-if="!latest && writing.kind !== 'writing'" class="flex flex-col items-start gap-2">
-        <p class="text-sm text-muted">One SMS (≤160) and one email, editable before approval.</p>
-        <UButton icon="i-lucide-sparkles" label="Write the messages" :loading="state.isPending.value" @click="write" />
-      </div>
-
-      <UAlert v-if="writing.kind === 'failed'" color="error" variant="subtle" :title="writing.error" />
       <Working v-if="writing.kind === 'writing'" :label="writing.draft.email_subject !== undefined ? 'Writing the email' : 'Writing the SMS'" />
-      <UAlert v-if="writing.kind === 'writing' && writing.notes.length" color="warning" variant="subtle" icon="i-lucide-rotate-ccw"
+      <UAlert v-if="writing.kind === 'writing' && writing.notes.length" color="info" variant="subtle" icon="i-lucide-rotate-ccw"
         title="The first draft went back to the AI" :description="writing.notes.join(' · ')" />
 
       <template v-if="latest || writing.kind === 'writing'">
-        <section v-for="ch in channels" :key="ch.id" class="flex flex-col gap-4">
+        <section v-for="ch in channels" :key="ch.id" class="flex flex-col gap-3">
           <USeparator :icon="ch.icon" :label="ch.label" />
-          <div class="grid gap-5 lg:grid-cols-[22rem_1fr] items-start">
+          <UAlert v-for="(n, i) in sectionNotes(ch.fields)" :key="i" color="info" variant="subtle" icon="i-lucide-info" :title="n" :ui="{ root: 'py-2' }" />
+          <div class="grid gap-5 lg:grid-cols-[22rem_auto_1fr] items-stretch">
             <SmsPreview v-if="ch.id === 'sms'" class="h-72" :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'" />
             <EmailPreview v-else class="h-72" :subject="shown.email_subject" :body="shown.email_body"
               :footer="spec('email_body')?.footer ?? ''" :writing="writing.kind === 'writing'" />
+            <div class="hidden lg:block w-px self-stretch bg-accented" aria-hidden="true" />
 
             <div v-if="latest && writing.kind !== 'writing'" class="flex flex-col gap-3">
               <div v-for="f in ch.fields" :key="f" class="flex flex-col gap-1">
@@ -172,8 +208,8 @@ const problems = computed(() => details.value?.problems ?? [])
                   <span class="font-medium text-highlighted">{{ labels[f] }}</span>
                   <span class="flex items-center gap-2">
                     <UTooltip v-for="ph in spec(f)?.placeholders ?? []" :key="ph"
-                      :text="`Insert {{${ph}}}: filled per person${f === 'sms' ? ', shortened if the SMS would not fit' : ''}`">
-                      <UButton size="xs" variant="soft" icon="i-lucide-plus" :label="placeholderLabel[ph] ?? ph" :disabled="approved"
+                      :text="`Insert {{${ph}}}: filled per person${f === 'sms' ? ', shortened if the SMS would not fit' : ''} (or right-click the text)`">
+                      <UButton size="xs" icon="i-lucide-plus" :label="placeholderLabel[ph] ?? ph" :disabled="approved"
                         @click="editors[f]?.insert(`{{${ph}}}`)" />
                     </UTooltip>
                     <span :class="counter(f).over ? 'text-warning font-medium' : 'text-muted'" class="tabular-nums">
@@ -181,20 +217,39 @@ const problems = computed(() => details.value?.problems ?? [])
                     </span>
                   </span>
                 </div>
-                <TextEditor :ref="(e) => { if (e) editors[f] = e as never }" v-model="edit[f]" :single-line="f === 'email_subject'" :marks="marks"
-                  :disabled="approved" :class="{ 'max-h-44 overflow-auto': f === 'email_body' }" />
+                <UContextMenu :items="variableMenu(f)" :disabled="approved">
+                  <TextEditor :ref="(e) => { if (e) editors[f] = e as never }" v-model="edit[f]" :single-line="f === 'email_subject'" :marks="marks"
+                    :disabled="approved" :class="{ 'max-h-40 overflow-auto': f === 'email_body' }" />
+                </UContextMenu>
               </div>
-              <template v-for="(p, i) in problems" :key="i">
-                <UAlert v-if="ch.fields.includes(p.field)" :color="p.kind === 'too_long' ? 'warning' : 'error'" variant="subtle" :title="p.message" />
-              </template>
+              <!-- What the law adds after the text: shown here, written by the system. -->
+              <div class="flex flex-col gap-1">
+                <span class="flex items-center gap-1 text-xs font-medium text-highlighted">
+                  {{ ch.id === 'sms' ? 'Opt-out line' : 'Unsubscribe line' }}
+                  <UTooltip text="Required by law on every commercial message; added by the system and counted in the SMS limit.">
+                    <UIcon name="i-lucide-info" class="size-3.5 text-muted" />
+                  </UTooltip>
+                </span>
+                <UInput :model-value="(spec(ch.id === 'sms' ? 'sms' : 'email_body')?.footer ?? '').trim().replace('{{unsubscribe_link}}', 'personal link')"
+                  readonly icon="i-lucide-lock" size="sm" variant="soft" class="w-full" />
+              </div>
             </div>
           </div>
         </section>
-        <UAlert v-if="action.isError.value" color="error" variant="subtle" :title="errorText(action.error.value)" />
-        <div v-if="latest && !approved && writing.kind !== 'writing'">
-          <UButton label="Write again" variant="ghost" icon="i-lucide-sparkles" :disabled="changed || action.isPending.value" @click="write" />
-        </div>
       </template>
+
+      <!-- Last row: what the brief said about the message, and the AI's writing. -->
+      <div class="flex items-center justify-between gap-4 pt-1">
+        <p class="text-sm text-muted min-w-0 truncate" :title="notes.join(' · ')">
+          <template v-if="notes.length"><span class="font-medium text-default">From the brief:</span> {{ notes.join(' · ') }}</template>
+        </p>
+        <template v-if="!approved && writing.kind !== 'writing'">
+          <UButton v-if="!latest" icon="i-lucide-sparkles" label="Write with AI" class="shrink-0" :loading="state.isPending.value" @click="write" />
+          <UButton v-else label="Write again with AI" variant="ghost" icon="i-lucide-sparkles" class="shrink-0"
+            :disabled="changed || action.isPending.value" @click="write" />
+        </template>
+      </div>
     </div>
   </UCard>
+  </div>
 </template>
