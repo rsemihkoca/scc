@@ -37,7 +37,9 @@ const examples = [
 
 <template>
   <!-- One question in the middle of the screen, the way chat tools open; examples under it. -->
-  <div class="min-h-[calc(100dvh-9rem)] flex flex-col items-center justify-center gap-6 w-full max-w-3xl mx-auto">
+  <!-- Anchored a third of the way down, not centred: when the box grows or the examples go, nothing
+       above it moves (centring made the whole column jump with every line). -->
+  <div class="pt-[22dvh] flex flex-col items-center gap-6 w-full max-w-3xl mx-auto">
     <div class="text-center">
       <h1 class="text-3xl font-semibold text-highlighted">{{ editing ? 'Change the brief' : 'What would you like to send?' }}</h1>
       <p v-if="overview" class="text-sm text-muted mt-2">
@@ -63,15 +65,14 @@ const examples = [
       </Transition>
     </div>
 
-    <Transition name="fade">
-      <div v-if="!create.isPending.value && !text && !editing" class="grid gap-2 sm:grid-cols-2 w-full">
+    <div v-if="!editing" class="grid gap-2 sm:grid-cols-2 w-full transition-opacity duration-200"
+      :class="!create.isPending.value && !text ? 'opacity-100' : 'opacity-0 pointer-events-none'">
         <button v-for="(e, i) in examples" :key="i" type="button"
           class="text-start text-sm rounded-xl px-4 py-3 ring ring-default hover:bg-elevated transition-colors text-muted hover:text-highlighted"
           @click="text = e; submit()">
           {{ e }}
         </button>
         <p class="sm:col-span-2 text-center text-xs text-dimmed mt-1">Data: city, country, gender, language, age, sign-up, views, cart adds, purchases, spend.</p>
-      </div>
-    </Transition>
+    </div>
   </div>
 </template>

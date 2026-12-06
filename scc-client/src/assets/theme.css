@@ -22,9 +22,9 @@
   /* Entering settles in (decelerates), leaving gets out of the way (accelerates), a bit quicker. */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-soft: cubic-bezier(0.55, 0, 1, 0.45);
-  --duration-swap: 320ms;
-  --duration-page: 360ms;
-  --duration-leave: 200ms;
+  --duration-swap: 220ms;
+  --duration-page: 240ms;
+  --duration-leave: 120ms;
 }
 
 /* Fewer moving parts for people who ask for it. */

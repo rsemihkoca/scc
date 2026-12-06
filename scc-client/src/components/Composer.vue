@@ -3,7 +3,7 @@
 // one rounded line with the round send button inside on the right; when the text needs more than
 // one line the box morphs, the text on top and the button under it on the right. Enter sends,
 // Shift+Enter starts a new line (UChatPrompt's own keys).
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = withDefaults(defineProps<{ placeholder?: string; busy?: boolean; maxlength?: number }>(), { maxlength: 2000 })
 const model = defineModel<string>({ required: true })
@@ -11,18 +11,18 @@ const emit = defineEmits<{ submit: [] }>()
 const prompt = ref<{ textareaRef?: HTMLTextAreaElement }>()
 const multiline = ref(false)
 
-// More than one line morphs the box; once morphed it stays until the text is clearly shorter
-// (the wider box would otherwise fit it again and flip back and forth).
-let morphedAt = 0
-watch(model, () => nextTick(() => {
+// More than one line morphs the box. Whether the text fits one line is measured on a canvas with the
+// textarea's font against the one-line box's width, not read back from the layout: the morph itself
+// changes the layout, and reading it back made the box flicker between the two shapes.
+const canvas = document.createElement('canvas').getContext('2d')
+let lineWidth = 0
+watch(model, (text) => {
   const el = prompt.value?.textareaRef
-  if (!el) return
-  const style = getComputedStyle(el)
-  const oneLine = parseFloat(style.lineHeight) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
-  const wraps = model.value !== '' && el.scrollHeight > oneLine * 1.4
-  if (!multiline.value && (wraps || model.value.includes('\n'))) morphedAt = model.value.length
-  multiline.value = model.value.includes('\n') || wraps || (multiline.value && model.value.length > morphedAt * 0.9)
-}))
+  if (!el || !canvas) return
+  if (!multiline.value) lineWidth = el.clientWidth - 8 // the width the text has on one line
+  canvas.font = getComputedStyle(el).font
+  multiline.value = text.includes('\n') || (lineWidth > 0 && canvas.measureText(text).width > lineWidth)
+}, { flush: 'post' })
 
 const status = computed(() => (props.busy ? 'submitted' : 'ready'))
 function send(): void {
@@ -32,7 +32,7 @@ function send(): void {
 
 <template>
   <UChatPrompt ref="prompt" v-model="model" :placeholder="placeholder" :maxlength="maxlength" :maxrows="8" variant="subtle"
-    class="w-full transition-[border-radius] duration-300 ease-out" :class="multiline ? 'rounded-3xl' : 'rounded-full'"
+    class="w-full" :class="multiline ? 'rounded-3xl' : 'rounded-full'"
     :ui="{ root: multiline ? 'px-2 pt-2 pb-2' : 'ps-3 pe-2 py-1.5', footer: 'justify-end' }" @submit="send">
     <template v-if="!multiline" #trailing>
       <UChatPromptSubmit :status="status" color="primary" class="rounded-full" />
