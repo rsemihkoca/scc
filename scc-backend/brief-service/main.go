@@ -19,6 +19,7 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/api"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/budget"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/config"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
@@ -95,9 +96,8 @@ func run(log *slog.Logger) error {
 		Log:        log,
 	}
 	if !replaying {
-		planningService.Budget = func(ctx context.Context) error {
-			return briefs.SpendAI(ctx, cfg.AIDailyLimit, cfg.AIMonthlyLimit, time.Now(), loc)
-		}
+		b := budget.New(briefDB, cfg.AIDailyLimit, cfg.AIMonthlyLimit, loc)
+		planningService.Budget = func(ctx context.Context) error { return b.Spend(ctx, time.Now()) }
 	}
 
 	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, CRM: crmReader, Ready: ready(briefDB, crmDB), Log: log,

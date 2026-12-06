@@ -17,6 +17,7 @@ import (
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/budget"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/guard"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
@@ -294,7 +295,7 @@ func (s *Service) plan(ctx context.Context, b brief.Brief, known map[string]json
 	start, now := time.Now(), s.Clock() // now: the one reference moment of this attempt
 	if s.Budget != nil {
 		if err := s.Budget(ctx); err != nil {
-			var over *brief.BudgetError
+			var over *budget.ExceededError
 			if !errors.As(err, &over) {
 				return View{}, err
 			}

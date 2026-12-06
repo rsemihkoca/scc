@@ -1,14 +1,15 @@
 package tests
 
 import (
-	"github.com/stretchr/testify/require"
 	"context"
 	"errors"
+	"github.com/stretchr/testify/require"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/budget"
 )
 
 func newStore(t *testing.T) *brief.Store {
@@ -157,13 +158,15 @@ func TestAnyBriefHasAPlanFromItsCreation(t *testing.T) {
 
 // D25: the AI budget is counted in the database; the request after the limit is refused.
 func TestAIBudgetStopsAtTheDailyLimit(t *testing.T) {
-	s := newStore(t)
+	db := freshDB(t, "brief/init/01-schema.sql")
 	ctx := context.Background()
 	now := time.Now()
-	require.NoError(t, s.SpendAI(ctx, 2, 50, now, time.UTC))
-	require.NoError(t, s.SpendAI(ctx, 2, 50, now, time.UTC))
-	var over *brief.BudgetError
-	require.ErrorAs(t, s.SpendAI(ctx, 2, 50, now, time.UTC), &over)
-	require.NoError(t, s.SpendAI(ctx, 2, 50, now.Add(24*time.Hour), time.UTC), "a new day")
-	require.ErrorAs(t, s.SpendAI(ctx, 9, 3, now.Add(48*time.Hour), time.UTC), &over, "the month's limit")
+	day := budget.New(db, 2, 50, time.UTC)
+	require.NoError(t, day.Spend(ctx, now))
+	require.NoError(t, day.Spend(ctx, now))
+	var over *budget.ExceededError
+	require.ErrorAs(t, day.Spend(ctx, now), &over)
+	require.NoError(t, day.Spend(ctx, now.Add(24*time.Hour)), "a new day")
+	month := budget.New(db, 9, 3, time.UTC)
+	require.ErrorAs(t, month.Spend(ctx, now.Add(48*time.Hour)), &over, "the month's limit")
 }

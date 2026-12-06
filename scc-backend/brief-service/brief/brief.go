@@ -17,19 +17,19 @@ import (
 // Brief is what the marketer asked for. Its text is never edited in place: a clarification adds
 // a new version (D15), and the rule is always built from the latest one.
 type Brief struct {
-	ID        int64     `json:"id"`
-	Text      string    `json:"text"`    // the latest version's text
-	Version   int       `json:"version"` // the latest version number
-	Status    Status    `json:"status" enum:"draft,clarifying,audience_ready,rejected"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        int64     `json:"id" db:"id"`
+	Text      string    `json:"text" db:"text"`       // the latest version's text
+	Version   int       `json:"version" db:"version"` // the latest version number
+	Status    Status    `json:"status" db:"status" enum:"draft,clarifying,audience_ready,rejected"`
+	CreatedAt time.Time `json:"created_at" db:"created_at"`
 }
 
 // Version is one version of a brief's text.
 type Version struct {
-	Version   int       `json:"version"`
-	Text      string    `json:"text"`
-	Source    Source    `json:"source" enum:"user,clarification,undo"`
-	CreatedAt time.Time `json:"created_at"`
+	Version   int       `json:"version" db:"version"`
+	Text      string    `json:"text" db:"text"`
+	Source    Source    `json:"source" db:"source" enum:"user,clarification,undo"`
+	CreatedAt time.Time `json:"created_at" db:"created_at"`
 }
 
 // Source says who wrote a version.

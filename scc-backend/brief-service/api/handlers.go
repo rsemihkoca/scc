@@ -2,9 +2,7 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -103,25 +101,26 @@ func (h handlers) fail(err error) error {
 	return huma.Error500InternalServerError("internal error")
 }
 
-func health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-}
-
-func readiness(d Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if d.Ready != nil {
-			if err := d.Ready(r.Context()); err != nil {
-				d.Log.Warn("not ready", "err", err) // the reason stays in the log, not in the response
-				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
-				return
-			}
-		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+type statusOutput struct {
+	Body struct {
+		Status string `json:"status" enum:"ok,ready"`
 	}
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+func (h handlers) health(context.Context, *struct{}) (*statusOutput, error) {
+	out := &statusOutput{}
+	out.Body.Status = "ok"
+	return out, nil
+}
+
+func (h handlers) readiness(ctx context.Context, _ *struct{}) (*statusOutput, error) {
+	if h.d.Ready != nil {
+		if err := h.d.Ready(ctx); err != nil {
+			h.d.Log.Warn("not ready", "err", err) // the reason stays in the log, not in the response
+			return nil, huma.Error503ServiceUnavailable("unavailable")
+		}
+	}
+	out := &statusOutput{}
+	out.Body.Status = "ready"
+	return out, nil
 }

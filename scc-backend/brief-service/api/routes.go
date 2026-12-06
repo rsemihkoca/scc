@@ -4,12 +4,12 @@ package api
 
 import (
 	"context"
-	"golang.org/x/time/rate"
 	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"golang.org/x/time/rate"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
@@ -23,8 +23,8 @@ type Deps struct {
 	CRM      *crm.Reader
 	Ready    func(context.Context) error // nil error: the service can serve requests
 	Log      *slog.Logger
-	// Spend bounds the requests that call the AI (create, answer, replan): every one costs money
-	// and there is no login yet. Unset: no limit (tests).
+	// Spend bounds bursts of requests that call the AI (create, answer, replan): every one costs
+	// money and there is no login yet. The daily/monthly budget is planning's (D25). Unset: no limit.
 	Spend *rate.Limiter
 }
 
@@ -34,42 +34,43 @@ func init() { huma.DefaultArrayNullable = false } // a list is never null (owner
 // reference page at /docs.
 func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", health)      // liveness: the process answers
-	mux.HandleFunc("GET /readyz", readiness(d)) // readiness: its databases answer
-
 	cfg := huma.DefaultConfig("Smart Campaign Composer — brief service", "1.0.0")
 	cfg.Info.Description = "Briefs, their clarification and their audience. One tenant per service (D03)."
 	cfg.CreateHooks = nil // no "$schema" link in every response body
 	api := humago.New(mux, cfg)
 	h := handlers{d}
+	ai := huma.Middlewares{spendLimit(api, d.Spend)} // only on the operations that call the AI
 
+	huma.Get(api, "/healthz", h.health, op("health", "Liveness: the process answers"))
+	huma.Get(api, "/readyz", h.readiness, op("readiness", "Readiness: both databases answer"))
 	huma.Get(api, "/api/overview", h.overview, op("overview", "The tenant's CRM at a glance"))
 	huma.Get(api, "/api/briefs", h.listBriefs, op("list-briefs", "Briefs, newest first"))
 	huma.Register(api, huma.Operation{OperationID: "create-brief", Method: http.MethodPost, Path: "/api/briefs",
-		Summary: "Store a brief and plan it", DefaultStatus: http.StatusCreated}, h.createBrief)
+		Summary: "Store a brief and plan it", DefaultStatus: http.StatusCreated, Middlewares: ai}, h.createBrief)
 	huma.Get(api, "/api/briefs/{id}", h.getBrief, op("get-brief", "A brief, its versions and its latest plan"))
-	huma.Post(api, "/api/briefs/{id}/answers", h.answerBrief, op("answer-brief", "Answer the open questions: a new version, planned again"))
-	huma.Post(api, "/api/briefs/{id}/replan", h.replanBrief, op("replan-brief", "Plan the latest version again"))
-	huma.Post(api, "/api/briefs/{id}/undo", h.undoAnswer, op("undo-answer", "Take back an answer the AI rejected"))
-	return limitSpend(d.Spend, mux)
+	huma.Post(api, "/api/briefs/{id}/answers", h.answerBrief, op("answer-brief", "Answer the open questions: a new version, planned again", ai))
+	huma.Post(api, "/api/briefs/{id}/replan", h.replanBrief, op("replan-brief", "Retry a failed planning attempt", ai))
+	huma.Post(api, "/api/briefs/{id}/undo", h.undoAnswer, op("undo-answer", "Take back an answer the AI rejected (no AI call)"))
+	return mux
 }
 
-// limitSpend answers 429 to AI-calling requests (every POST) beyond the limiter's rate.
-func limitSpend(l *rate.Limiter, next http.Handler) http.Handler {
-	if l == nil {
-		return next
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && !l.Allow() {
-			w.Header().Set("Retry-After", "10")
-			writeJSON(w, http.StatusTooManyRequests, map[string]any{"title": "Too Many Requests", "status": 429,
-				"detail": "Too many AI requests right now; wait a few seconds and try again."})
+// spendLimit answers 429 beyond the limiter's rate. A nil limiter: no limit (tests).
+func spendLimit(api huma.API, l *rate.Limiter) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		if l != nil && !l.Allow() {
+			ctx.SetHeader("Retry-After", "10")
+			huma.WriteErr(api, ctx, http.StatusTooManyRequests, "Too many AI requests right now; wait a few seconds and try again.")
 			return
 		}
-		next.ServeHTTP(w, r)
-	})
+		next(ctx)
+	}
 }
 
-func op(id, summary string) func(*huma.Operation) {
-	return func(o *huma.Operation) { o.OperationID, o.Summary = id, summary }
+func op(id, summary string, mw ...huma.Middlewares) func(*huma.Operation) {
+	return func(o *huma.Operation) {
+		o.OperationID, o.Summary = id, summary
+		for _, m := range mw {
+			o.Middlewares = append(o.Middlewares, m...)
+		}
+	}
 }

@@ -133,7 +133,7 @@ func insertPlan(ctx context.Context, tx pgx.Tx, briefID int64, p PlanRecord) (in
 // Get returns one brief.
 func (s *Store) Get(ctx context.Context, id int64) (Brief, error) {
 	rows, _ := s.db.Query(ctx, `SELECT id, text, version, status, created_at FROM briefs WHERE id = $1`, id)
-	b, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Brief])
+	b, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Brief])
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Brief{}, ErrNotFound
 	}
@@ -144,7 +144,7 @@ func (s *Store) Get(ctx context.Context, id int64) (Brief, error) {
 // List returns the newest briefs first.
 func (s *Store) List(ctx context.Context, limit int) ([]Brief, error) {
 	rows, _ := s.db.Query(ctx, `SELECT id, text, version, status, created_at FROM briefs ORDER BY id DESC LIMIT $1`, limit)
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Brief])
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByName[Brief])
 	for i := range list {
 		list[i].CreatedAt = list[i].CreatedAt.UTC()
 	}
@@ -157,81 +157,45 @@ func (s *Store) List(ctx context.Context, limit int) ([]Brief, error) {
 // Versions returns every version of a brief, oldest first.
 func (s *Store) Versions(ctx context.Context, id int64) ([]Version, error) {
 	rows, _ := s.db.Query(ctx, `SELECT version, text, source, created_at FROM brief_versions WHERE brief_id = $1 ORDER BY version`, id)
-	vs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Version])
+	vs, err := pgx.CollectRows(rows, pgx.RowToStructByName[Version])
 	for i := range vs {
 		vs[i].CreatedAt = vs[i].CreatedAt.UTC()
 	}
 	return vs, err
 }
 
-// PlanRecord is one stored planning attempt.
+// PlanRecord is one stored planning attempt (a row of plans; the API has its own view of it).
 type PlanRecord struct {
-	ID            int64           `json:"id"`
-	BriefVersion  int             `json:"brief_version"`
-	ReferenceAt   time.Time       `json:"reference_at"`
-	Status        string          `json:"status"`
-	Model         string          `json:"model"`
-	PromptVersion string          `json:"prompt_version"`
-	RawOutput     string          `json:"-"`
-	Result        json.RawMessage `json:"result"`
-	DurationMS    int             `json:"duration_ms"`
-	CreatedAt     time.Time       `json:"created_at"`
+	ID            int64           `db:"id"`
+	BriefVersion  int             `db:"brief_version"`
+	ReferenceAt   time.Time       `db:"reference_at"`
+	Status        string          `db:"status"`
+	Model         string          `db:"model"`
+	PromptVersion string          `db:"prompt_version"`
+	RawOutput     string          `db:"raw_output"`
+	Result        json.RawMessage `db:"result"`
+	DurationMS    int             `db:"duration_ms"`
+	CreatedAt     time.Time       `db:"created_at"`
+}
+
+const planColumns = `id, brief_version, reference_at, status, model, prompt_version, raw_output, result, duration_ms, created_at`
+
+// newestPlan returns the newest plan row matching where (a constant condition, never input).
+func (s *Store) newestPlan(ctx context.Context, where string, args ...any) (PlanRecord, error) {
+	rows, _ := s.db.Query(ctx, `SELECT `+planColumns+` FROM plans WHERE `+where+` ORDER BY id DESC LIMIT 1`, args...)
+	p, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[PlanRecord])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PlanRecord{}, ErrNotFound
+	}
+	return p, err
 }
 
 // LatestPlan returns the newest planning attempt (every brief has one from its creation).
 func (s *Store) LatestPlan(ctx context.Context, briefID int64) (PlanRecord, error) {
-	var p PlanRecord
-	err := s.db.QueryRow(ctx, `SELECT id, brief_version, reference_at, status, model, prompt_version,
-		raw_output, result, duration_ms, created_at FROM plans WHERE brief_id = $1 ORDER BY id DESC LIMIT 1`, briefID).
-		Scan(&p.ID, &p.BriefVersion, &p.ReferenceAt, &p.Status, &p.Model, &p.PromptVersion,
-			&p.RawOutput, &p.Result, &p.DurationMS, &p.CreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return PlanRecord{}, ErrNotFound
-	}
-	return p, err
+	return s.newestPlan(ctx, `brief_id = $1`, briefID)
 }
 
 // PlanFor returns the newest planning attempt of one version.
 func (s *Store) PlanFor(ctx context.Context, briefID int64, version int) (PlanRecord, error) {
-	var p PlanRecord
-	err := s.db.QueryRow(ctx, `SELECT id, brief_version, reference_at, status, model, prompt_version,
-		raw_output, result, duration_ms, created_at FROM plans WHERE brief_id = $1 AND brief_version = $2
-		ORDER BY id DESC LIMIT 1`, briefID, version).
-		Scan(&p.ID, &p.BriefVersion, &p.ReferenceAt, &p.Status, &p.Model, &p.PromptVersion,
-			&p.RawOutput, &p.Result, &p.DurationMS, &p.CreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return PlanRecord{}, ErrNotFound
-	}
-	return p, err
-}
-
-// BudgetError: the AI budget for the day or the month is used up (D25).
-type BudgetError struct{ Msg string }
-
-func (e *BudgetError) Error() string { return e.Msg }
-
-// SpendAI takes one AI request from the budget, or returns *BudgetError. Days and months are
-// counted in loc. One at a time (advisory lock), so two requests cannot both take the last one.
-func (s *Store) SpendAI(ctx context.Context, daily, monthly int, now time.Time, loc *time.Location) error {
-	local := now.In(loc)
-	day := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
-	month := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc)
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(25)`); err != nil {
-			return err
-		}
-		var today, thisMonth int
-		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE at >= $1), COUNT(*) FROM ai_requests WHERE at >= $2`,
-			day, month).Scan(&today, &thisMonth); err != nil {
-			return err
-		}
-		switch {
-		case today >= daily:
-			return &BudgetError{fmt.Sprintf("The AI limit of %d requests a day is used up; it resets at midnight. Recorded briefs (the examples) still work.", daily)}
-		case thisMonth >= monthly:
-			return &BudgetError{fmt.Sprintf("The AI limit of %d requests a month is used up. Recorded briefs (the examples) still work.", monthly)}
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO ai_requests (at) VALUES ($1)`, now.UTC())
-		return err
-	})
+	return s.newestPlan(ctx, `brief_id = $1 AND brief_version = $2`, briefID, version)
 }
