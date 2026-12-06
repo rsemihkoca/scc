@@ -62,12 +62,11 @@ func TestOversizedAIFreeTextIsRejected(t *testing.T) {
 	require.ErrorAs(t, err, &unusable)
 }
 
-// 5. The reading must match its status: no reason on ready, no questions on reject, at most 5.
+// 5. The reading must give what its status needs (a reason to reject, 1–5 questions to clarify);
+// what does not belong to its status is dropped (TestExtraFieldsOfAStatusAreDropped).
 func TestReadingMustMatchItsStatus(t *testing.T) {
 	q := `{"topic":"t","question":"q","options":[{"label":"a","brief_addition":"b"}]}`
 	for name, raw := range map[string]string{
-		"ready with a reason":        `{"status":"ready","questions":[],"reason":"x",` + noFeedback + `}`,
-		"reject with questions":      `{"status":"reject","questions":[` + q + `],"reason":"x",` + noFeedback + `}`,
 		"reject without a reason":    `{"status":"reject","questions":[],"reason":"",` + noFeedback + `}`,
 		"clarify without questions":  `{"status":"clarify","questions":[],"reason":"",` + noFeedback + `}`,
 		"six questions":              `{"status":"clarify","questions":[` + strings.Repeat(q+",", 5) + q + `],"reason":"",` + noFeedback + `}`,
@@ -79,4 +78,15 @@ func TestReadingMustMatchItsStatus(t *testing.T) {
 		var unusable *planner.UnusableError
 		require.ErrorAs(t, err, &unusable, name)
 	}
+}
+
+// A field that does not belong to the status is dropped, not refused (no second model call for it).
+func TestExtraFieldsOfAStatusAreDropped(t *testing.T) {
+	q := `{"topic":"t","question":"q","options":[{"label":"a","brief_addition":"b"}]}`
+	r, err := planner.DecodeReading([]byte(`{"status":"ready","questions":[],"reason":"looks clear",` + noFeedback + `}`))
+	require.NoError(t, err)
+	require.IsType(t, planner.ReadyReading{}, r)
+	r, err = planner.DecodeReading([]byte(`{"status":"reject","questions":[` + q + `],"reason":"x",` + noFeedback + `}`))
+	require.NoError(t, err)
+	require.Equal(t, "x", r.(planner.RejectReading).Reason)
 }

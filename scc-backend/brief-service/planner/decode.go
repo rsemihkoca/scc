@@ -51,23 +51,17 @@ func DecodeReading(raw []byte) (Reading, error) {
 		return nil, unusable("more than %d feedback items in a list", MaxFeedbackItems)
 	}
 	switch w.Status {
+	// The status is written first and decides; a field that does not belong to it (a reason on
+	// ready, questions on reject) is dropped, not refused: refusing cost a second model call for
+	// nothing (evaluation 2). What a status needs and lacks is still refused.
 	case Ready:
-		if len(w.Questions) > 0 || w.Reason != "" {
-			return nil, unusable("status ready must have no questions and no reason")
-		}
 		return ReadyReading{Feedback: f}, nil
 	case Reject:
-		if len(w.Questions) > 0 {
-			return nil, unusable("status reject must have no questions")
-		}
 		if w.Reason == "" {
 			return nil, unusable("status reject without a reason")
 		}
 		return RejectReading{Reason: w.Reason, Feedback: f}, nil
 	case Clarify:
-		if w.Reason != "" {
-			return nil, unusable("status clarify must have no reason")
-		}
 		if problem := questionsProblem(w.Questions); problem != "" {
 			return nil, unusable("%s", problem)
 		}
