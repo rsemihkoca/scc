@@ -19,6 +19,9 @@ import (
 )
 
 // D28: limits apply to the text a person receives; names shorten deterministically to fit.
+var optionsJSON = `{"sms":["Son şans: sepetin %30 indirimle seni bekliyor!","{{first_name}}, %30 indirim bugün bitiyor.","` + strings.Repeat("uzun ", 40) + `"],
+"emails":[{"subject":"Son şans","body":"Merhaba {{first_name}}"},{"subject":"%30 bitiyor","body":"{{city}} için"},{"subject":"Bugün","body":"Kaçırma"}]}`
+
 func TestNamesShortenToFitAndLimitsAreChecked(t *testing.T) {
 	sms := strings.Repeat("x", 128) + " {{first_name}}" // 138 characters left after the 22-character opt-out line
 	out, shortened := campaign.Personalize(sms, "Muhammed Ali", campaign.SMSSpec)
@@ -98,7 +101,7 @@ func TestCampaignFromBriefToApproval(t *testing.T) {
 	require.NoError(t, err)
 
 	reader, loaded := realCRM(t)
-	writer := &plannertest.Scripted{Messages: []plannertest.Script{{JSON: messageJSON}}}
+	writer := &plannertest.Scripted{Messages: []plannertest.Script{{JSON: messageJSON}}, Options: []plannertest.Script{{JSON: optionsJSON}}}
 	svc := &campaign.Service{
 		Store: campaign.NewStore(plan.Briefs.DB()), Briefs: plan.Briefs, Audience: audience.Service{Counter: reader},
 		CRM: reader, Names: crm.NewNames(testdb.CRMSender(t)), Planner: planner.Planner{Model: writer},
@@ -129,6 +132,18 @@ func TestCampaignFromBriefToApproval(t *testing.T) {
 	require.Equal(t, 2, c.Campaign.MessageVersion)
 	_, err = svc.Edit(ctx, c.Campaign.ID, 1, edited)
 	require.ErrorIs(t, err, campaign.ErrStaleVersion)
+
+	// Options on request: three per channel, checked, nothing stored (the marketer picks one).
+	alt, err := svc.Alternatives(ctx, c.Campaign.ID, "daha kısa ve acil")
+	require.NoError(t, err)
+	require.Len(t, alt.SMS, 3)
+	require.Len(t, alt.Emails, 3)
+	require.Equal(t, "Son sans: sepetin %30 indirimle seni bekliyor!", alt.SMS[0].Text, "SMS options in standard characters")
+	require.Empty(t, alt.SMS[0].Problems)
+	require.NotEmpty(t, alt.SMS[2].Problems, "an option over the limit says so")
+	c, err = svc.Get(ctx, c.Campaign.ID)
+	require.NoError(t, err)
+	require.Equal(t, 2, c.Campaign.MessageVersion, "options are not versions")
 
 	r, err := svc.Review(ctx, c.Campaign.ID)
 	require.NoError(t, err)

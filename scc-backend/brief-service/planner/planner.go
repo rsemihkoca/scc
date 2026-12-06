@@ -124,6 +124,8 @@ type Input struct {
 	Problems   []string // what was wrong with the previous answer, if this is a retry
 	Audience   []string // Message: who receives it, in words (written by code from the rule)
 	Notes      []string // Message: what the brief says about the message (tone, offer)
+	Request    string   // Options: the marketer's own words about what to change ("" for none)
+	Current    Message  // Options: the messages as they are now (empty before any is written)
 }
 
 // Answer is what the planner said, and how.

@@ -81,6 +81,9 @@ NEVER add a condition the brief did not ask for.`
 // write outside it.
 var briefTag = regexp.MustCompile(`(?i)<\s*/?\s*brief\s*>`)
 
+// requestTag: the same for the marketer's rewrite request.
+var requestTag = regexp.MustCompile(`(?i)<\s*/?\s*request\s*>`)
+
 // UserPrompt is the user message: the tenant's vocabulary, then the brief inside <brief>.
 func UserPrompt(in Input) string {
 	var b strings.Builder
@@ -106,6 +109,12 @@ func UserPrompt(in Input) string {
 		for _, n := range in.Notes {
 			b.WriteString("- " + n + "\n")
 		}
+	}
+	if in.Current.SMS != "" {
+		fmt.Fprintf(&b, "\nCURRENT messages:\nSMS: %s\nEmail subject: %s\nEmail body:\n%s\n", in.Current.SMS, in.Current.EmailSubject, in.Current.EmailBody)
+	}
+	if strings.TrimSpace(in.Request) != "" {
+		fmt.Fprintf(&b, "\n<request>\n%s\n</request>\n", requestTag.ReplaceAllString(in.Request, "[request]"))
 	}
 	if len(in.Problems) > 0 {
 		b.WriteString("\nPROBLEMS in your previous answer, fix all of them:\n")

@@ -17,6 +17,7 @@ type Scripted struct {
 	Reads    []Script
 	Rules    []Script
 	Messages []Script
+	Options  []Script
 
 	mu        sync.Mutex
 	ReadCalls []planner.Input
@@ -40,6 +41,8 @@ func (s *Scripted) Complete(_ context.Context, c planner.Call, in planner.Input)
 	case planner.RuleCall.Name:
 		s.RuleCalls = append(s.RuleCalls, in)
 		script = s.Rules
+	case planner.OptionsCall.Name:
+		script = s.Options
 	default:
 		script = s.Messages
 	}

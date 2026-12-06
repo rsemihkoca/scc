@@ -55,6 +55,8 @@ func registerCampaign(api huma.API, h handlers, ai huma.Middlewares) {
 	huma.Post(api, "/api/campaigns/{id}/messages", h.editMessages, op("edit-messages", "Save the marketer's version of the messages"))
 	huma.Get(api, "/api/campaigns/{id}/review", h.review, op("review-campaign", "What approval would freeze, counted now, and what to accept first"))
 	huma.Post(api, "/api/campaigns/{id}/approve", h.approve, op("approve-campaign", "Approve the latest messages and freeze the recipients"))
+	huma.Register(api, huma.Operation{OperationID: "message-options", Method: http.MethodPost, Path: "/api/campaigns/{id}/options",
+		Summary: "Three SMS and three email options from the AI, on the marketer's request (nothing is stored)", Middlewares: ai}, h.options)
 	sse.Register(api, huma.Operation{OperationID: "generate-messages", Method: http.MethodPost, Path: "/api/campaigns/{id}/generate",
 		Summary: "The AI writes the messages; the text is streamed as it is written", Middlewares: ai},
 		map[string]any{"text": TextEvent{}, "retry": RetryEvent{}, "done": campaign.Details{}, "failed": FailedEvent{}},
@@ -111,4 +113,21 @@ func (h handlers) campaign(v campaign.Details, err error) (*campaignOutput, erro
 		return nil, h.fail(err)
 	}
 	return &campaignOutput{v}, nil
+}
+
+type optionsInput struct {
+	ID   int64 `path:"id" minimum:"1"`
+	Body struct {
+		Request string `json:"request" maxLength:"500" doc:"what to change, in the marketer's words; empty for fresh options"`
+	}
+}
+
+type optionsOutput struct{ Body campaign.Alternatives }
+
+func (h handlers) options(ctx context.Context, in *optionsInput) (*optionsOutput, error) {
+	alt, err := h.d.Campaigns.Alternatives(ctx, in.ID, in.Body.Request)
+	if err != nil {
+		return nil, h.fail(err)
+	}
+	return &optionsOutput{alt}, nil
 }
