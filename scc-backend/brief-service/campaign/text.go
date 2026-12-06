@@ -7,7 +7,9 @@ import (
 	"golang.org/x/text/unicode/norm"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -56,9 +58,87 @@ const (
 	City        = "city"
 )
 
-// Person is what a delivery fills the variables with.
+// Person is what a delivery fills the variables with, read from the CRM at send time.
 type Person struct {
-	FirstName, LastName, City string
+	FirstName, LastName, City, Country string
+	BirthDate, SignupAt                time.Time
+	LastPurchaseProduct                string
+	LastPurchaseCategory               string
+	LastPurchaseAt                     time.Time // zero: never bought
+	LastCartProduct                    string
+	Purchases                          int64
+	SpentMinor                         int64
+	Now                                time.Time // for the age
+}
+
+// BodyVariables are the email body's variables, in the order the editor offers them: one table for
+// what each is called and how it is written (dates and money as a Turkish reader writes them). A
+// value the person does not have (never bought) is written as an empty text.
+var BodyVariables = []struct {
+	Name  string
+	Value func(Person) string
+}{
+	{Placeholder, func(p Person) string { return p.FirstName }},
+	{LastName, func(p Person) string { return p.LastName }},
+	{"full_name", func(p Person) string { return strings.TrimSpace(p.FirstName + " " + p.LastName) }},
+	{City, func(p Person) string { return p.City }},
+	{"country", func(p Person) string { return p.Country }},
+	{"age", func(p Person) string { return ageOf(p) }},
+	{"member_since", func(p Person) string { return monthYear(p.SignupAt) }},
+	{"last_purchase_product", func(p Person) string { return p.LastPurchaseProduct }},
+	{"last_purchase_category", func(p Person) string { return p.LastPurchaseCategory }},
+	{"last_purchase_date", func(p Person) string { return dayMonthYear(p.LastPurchaseAt) }},
+	{"last_cart_product", func(p Person) string { return p.LastCartProduct }},
+	{"purchase_count", func(p Person) string { return strconv.FormatInt(p.Purchases, 10) }},
+	{"total_spent", func(p Person) string { return lira(p.SpentMinor) }},
+}
+
+var months = []string{"Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"}
+
+func monthYear(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return fmt.Sprintf("%s %d", months[t.Month()-1], t.Year())
+}
+
+func dayMonthYear(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return fmt.Sprintf("%d %s %d", t.Day(), months[t.Month()-1], t.Year())
+}
+
+func ageOf(p Person) string {
+	if p.BirthDate.IsZero() || p.Now.IsZero() {
+		return ""
+	}
+	age := p.Now.Year() - p.BirthDate.Year()
+	if p.Now.YearDay() < p.BirthDate.YearDay() {
+		age--
+	}
+	return strconv.Itoa(age)
+}
+
+// lira writes minor units as Turkish lira with a thousands dot: 125000 → "1.250 TL".
+func lira(minor int64) string {
+	whole := strconv.FormatInt(minor/100, 10)
+	var b strings.Builder
+	for i, r := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteRune('.')
+		}
+		b.WriteRune(r)
+	}
+	return b.String() + " TL"
+}
+
+func bodyNames() []string {
+	out := make([]string, len(BodyVariables))
+	for i, v := range BodyVariables {
+		out[i] = v.Name
+	}
+	return out
 }
 
 // The opt-out every commercial message carries in Turkey (Law 6563, İYS): the SMS says how to
@@ -74,7 +154,7 @@ const (
 var Specs = []Spec{
 	{Field: "sms", MaxChars: 160, GSMOnly: true, Alphabet: gsm7 + gsm7Extended, CountsTwice: gsm7Extended, Fold: gsmPairs, Placeholders: []string{Placeholder}, Footer: SMSFooter},
 	{Field: "email_subject", MaxChars: 80, Fold: map[string]string{}, Placeholders: []string{Placeholder}},
-	{Field: "email_body", MaxChars: 0, Fold: map[string]string{}, Placeholders: []string{Placeholder, LastName, City}, Footer: EmailFooter},
+	{Field: "email_body", MaxChars: 0, Fold: map[string]string{}, Placeholders: bodyNames(), Footer: EmailFooter},
 }
 
 // Unsubscribe is one delivery's unsubscribe link: a token derived from the delivery, so the link
@@ -88,13 +168,11 @@ func Unsubscribe(deliveryID int64) string {
 // footer added with that delivery's link.
 func EmailBody(text string, p Person, deliveryID int64) string {
 	filled := placeholder.ReplaceAllStringFunc(text, func(m string) string {
-		switch placeholder.FindStringSubmatch(m)[1] {
-		case Placeholder:
-			return p.FirstName
-		case LastName:
-			return p.LastName
-		case City:
-			return p.City
+		name := placeholder.FindStringSubmatch(m)[1]
+		for _, v := range BodyVariables {
+			if v.Name == name {
+				return v.Value(p)
+			}
 		}
 		return m
 	})

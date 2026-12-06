@@ -63,7 +63,7 @@ ALWAYS keep the SMS at most 118 characters, counting {{first_name}} as 12: the s
 ALWAYS write the SMS in standard SMS characters only: Turkish letters without accents (s for ş, g for ğ, i for ı, I for İ, c for ç; ö, ü and Ç are fine), no emoji.
 ALWAYS write the email subject and body with correct Turkish letters (ş, ğ, ı, İ, ç, ö, ü); only the SMS drops accents.
 ALWAYS keep the email subject at most 70 characters, counting {{first_name}} as 12 (the limit is 80).
-ALWAYS use only these placeholders, written exactly like that, at most once each per text, all optional: {{first_name}} in the SMS, the subject and the body; {{last_name}} and {{city}} only in the email body.
+ALWAYS use only these placeholders, written exactly like that, at most once each per text, all optional: {{first_name}} in the SMS, the subject and the body; only in the email body also {{last_name}}, {{full_name}}, {{city}}, {{country}}, {{age}}, {{member_since}} (month and year they joined), {{last_purchase_product}}, {{last_purchase_category}}, {{last_purchase_date}}, {{last_cart_product}}, {{purchase_count}}, {{total_spent}} (with "TL"). The product, category and date ones are empty for someone who never bought or never added to the cart: use them only when the audience is people who did.
 ALWAYS write the email body as plain text paragraphs separated by one empty line; no HTML, no markdown.
 WHEN the input lists PROBLEMS with your previous message DO fix every one of them.
 NEVER address the reader with words that only fit one gender, age or city unless the audience is only that.

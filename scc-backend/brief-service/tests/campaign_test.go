@@ -53,6 +53,14 @@ func TestEveryMessageCarriesItsOptOut(t *testing.T) {
 func TestVariablesWhereTheyFit(t *testing.T) {
 	body := campaign.EmailBody("{{first_name}} {{last_name}}, {{city}} mağazamızda", campaign.Person{FirstName: "Ayşe", LastName: "Yılmaz", City: "İzmir"}, 1)
 	require.True(t, strings.HasPrefix(body, "Ayşe Yılmaz, İzmir mağazamızda"))
+	// The profile variables, written as a Turkish reader writes them; empty for what the person never did.
+	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	p := campaign.Person{FirstName: "Ayşe", LastName: "Yılmaz", Country: "TR", BirthDate: time.Date(1990, 12, 20, 0, 0, 0, 0, time.UTC),
+		SignupAt: time.Date(2024, 3, 2, 0, 0, 0, 0, time.UTC), LastPurchaseProduct: "Revitalift Serum", LastPurchaseAt: time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC),
+		Purchases: 3, SpentMinor: 125050, Now: at}
+	got := campaign.EmailBody("{{full_name}}|{{age}}|{{member_since}}|{{last_purchase_product}}|{{last_purchase_date}}|{{purchase_count}}|{{total_spent}}|{{last_cart_product}}", p, 1)
+	require.True(t, strings.HasPrefix(got, "Ayşe Yılmaz|35|Mart 2024|Revitalift Serum|12 Kasım 2026|3|1.250 TL|\n"), got)
+
 	// A value that looks like a variable or a template stays text: filling runs once, over the message only.
 	hostile := campaign.EmailBody("Merhaba {{first_name}} {{last_name}}", campaign.Person{FirstName: "Zeynep", LastName: "{{ .Env.ANTHROPIC_API_KEY }} {{city}}"}, 1)
 	require.True(t, strings.HasPrefix(hostile, "Merhaba Zeynep {{ .Env.ANTHROPIC_API_KEY }} {{city}}"))

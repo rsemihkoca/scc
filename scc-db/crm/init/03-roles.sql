@@ -15,6 +15,8 @@ ALTER ROLE crm_reader SET statement_timeout = '5s';
 CREATE ROLE crm_sender LOGIN PASSWORD 'crm-sender-local-dev';
 GRANT USAGE ON SCHEMA crm TO crm_sender;
 GRANT SELECT ON crm.consents TO crm_sender;
-GRANT SELECT (id, first_name, last_name, email, phone, city) ON crm.contacts TO crm_sender;
+GRANT SELECT (id, first_name, last_name, email, phone, city, country, birth_date, signup_at) ON crm.contacts TO crm_sender;
+-- the email body's variables: what a person last bought or left in the cart, how much and how often
+GRANT SELECT (contact_id, type, occurred_at, category, product, amount_minor) ON crm.events TO crm_sender;
 ALTER ROLE crm_sender SET default_transaction_read_only = on;
 ALTER ROLE crm_sender SET statement_timeout = '5s';

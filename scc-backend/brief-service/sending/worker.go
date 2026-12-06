@@ -104,7 +104,17 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 		return w.wait(ctx, err)
 	}
 	started := time.Now()
-	o := w.s.provider.Send(ctx, d.Channel, strconv.FormatInt(d.ID, 10), render(d, who))
+	person := campaign.Person{FirstName: who.FirstName, Now: w.s.clock()}
+	if d.Channel == "email" { // the email body may use any variable: the person's profile, read now
+		p, err := w.s.contacts.Profile(ctx, d.ContactID)
+		if err != nil {
+			return w.wait(ctx, err)
+		}
+		person = campaign.Person{FirstName: p.FirstName, LastName: p.LastName, City: p.City, Country: p.Country, BirthDate: p.BirthDate,
+			SignupAt: p.SignupAt, LastPurchaseProduct: p.LastPurchaseProduct, LastPurchaseCategory: p.LastPurchaseCategory,
+			LastPurchaseAt: p.LastPurchaseAt, LastCartProduct: p.LastCartProduct, Purchases: p.Purchases, SpentMinor: p.SpentMinor, Now: w.s.clock()}
+	}
+	o := w.s.provider.Send(ctx, d.Channel, strconv.FormatInt(d.ID, 10), render(d, person, who.Address))
 	w.s.rows.attempt(context.WithoutCancel(ctx), d.ID, d.Channel, job.Attempt, o, time.Since(started), w.s.clock())
 	switch o := o.(type) {
 	case Accepted:
@@ -157,13 +167,13 @@ func (w *worker) finish(ctx context.Context, job *river.Job[SendArgs], d deliver
 
 // render is the message as this person receives it: the name filled in, shortened when the SMS or
 // subject would not fit otherwise (D28, the rule the marketer accepted at approval).
-func render(d delivery, who crm.Reachable) Outgoing {
+func render(d delivery, p campaign.Person, to string) Outgoing {
 	if d.Channel == "sms" {
-		text, _ := campaign.Personalize(d.Message.SMS, campaign.SMSName(who.FirstName), campaign.SMSSpec) // one SMS, standard characters
-		return Outgoing{To: who.Address, Text: text}
+		text, _ := campaign.Personalize(d.Message.SMS, campaign.SMSName(p.FirstName), campaign.SMSSpec) // one SMS, standard characters
+		return Outgoing{To: to, Text: text}
 	}
-	subject, _ := campaign.Personalize(d.Message.EmailSubject, who.FirstName, campaign.SubjectSpec)
-	return Outgoing{To: who.Address, Subject: subject, Text: campaign.EmailBody(d.Message.EmailBody, campaign.Person{FirstName: who.FirstName, LastName: who.LastName, City: who.City}, d.ID)}
+	subject, _ := campaign.Personalize(d.Message.EmailSubject, p.FirstName, campaign.SubjectSpec)
+	return Outgoing{To: to, Subject: subject, Text: campaign.EmailBody(d.Message.EmailBody, p, d.ID)}
 }
 
 var e164 = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
