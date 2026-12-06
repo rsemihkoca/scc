@@ -3,8 +3,9 @@
 // as ¶, and {{first_name}} as a chip. CodeMirror 6 does the editing; this only configures it.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Compartment, EditorState } from '@codemirror/state'
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import {
-  Decoration, EditorView, MatchDecorator, ViewPlugin, WidgetType, highlightWhitespace,
+  Decoration, EditorView, MatchDecorator, ViewPlugin, WidgetType, highlightWhitespace, keymap,
   type DecorationSet, type ViewUpdate,
 } from '@codemirror/view'
 
@@ -14,7 +15,8 @@ const props = withDefaults(defineProps<{ singleLine?: boolean; disabled?: boolea
 const model = defineModel<string>({ required: true })
 // chip: a click on a {{variable}} in the text, with where it is, so the parent can offer to change
 // or remove it (the click opens the same menu a right-click does).
-// done: the editing ends (Escape, or the focus leaves the editor).
+// done: Escape ends the editing (clicking elsewhere does not: the cursor stays where it was, so a
+// variable inserted from a menu goes there).
 const emit = defineEmits<{ chip: [range: { from: number; to: number } | undefined]; done: [] }>()
 const host = ref<HTMLElement>()
 let view: EditorView | undefined
@@ -62,6 +64,9 @@ onMounted(() => {
       extensions: [
         markers.of(markExtensions()),
         chips,
+        // CodeMirror's own keys (arrows, Backspace, Delete…) so they respect the pieces below, and undo (Cmd/Ctrl+Z)
+        history(),
+        keymap.of([...defaultKeymap, ...historyKeymap]),
         // a {{variable}} is one piece: the cursor jumps over it and Backspace or Delete removes it whole
         EditorView.atomicRanges.of((v) => v.plugin(chips)?.decorations ?? Decoration.none),
         EditorView.lineWrapping,
@@ -81,12 +86,6 @@ onMounted(() => {
           },
           keydown(e) {
             if (e.key === 'Escape') { emit('done'); return true }
-            return false
-          },
-          blur(e) {
-            // a menu opened from the editor (variables) is not leaving it
-            const to = (e as FocusEvent).relatedTarget as HTMLElement | null
-            if (!to || !to.closest('[role="menu"]')) setTimeout(() => emit('done'), 120)
             return false
           },
           contextmenu(e, v) {

@@ -257,7 +257,7 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
         <span class="flex items-center gap-3">
           <span class="flex flex-col">
             <span class="font-semibold">Messages</span>
-            <span v-if="latest && !approved" class="text-[11px] text-dimmed">Double-click a text to edit it · Esc to finish</span>
+            <span v-if="latest && !approved" class="text-[11px] text-dimmed">Double-click a text to edit it · Done or Esc to finish</span>
           </span>
           <span v-if="details?.versions.length" class="text-xs text-muted">
             v{{ details.campaign.message_version }} · {{ details.versions.at(-1)?.source === 'ai' ? 'AI' : 'edited' }}
@@ -284,13 +284,18 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
             <!-- The channel's divider, with its "Insert variable" at the right end. -->
             <div class="flex items-center gap-3">
               <USeparator :icon="ch.icon" :label="ch.label" class="flex-1" />
-              <UDropdownMenu v-if="latest && !approved" :items="variableGroups(ch.fields)">
+              <!-- closing the menu leaves the focus in the editor (where the variable went), not on the button -->
+              <UDropdownMenu v-if="latest && !approved" :items="variableGroups(ch.fields)"
+                :content="{ onCloseAutoFocus: (e: Event) => e.preventDefault() }">
                 <UButton size="xs" variant="ghost" icon="i-lucide-braces" label="Insert variable" />
               </UDropdownMenu>
             </div>
             <!-- Per text: insert a variable, and how much of the limit it uses. -->
             <div v-if="latest && writing.kind !== 'writing'" class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs w-full"
               :class="{ 'mx-auto max-w-sm': ch.id === 'sms' }">
+              <!-- While a text of this channel is edited: Done ends it (so does Escape). -->
+              <UButton v-if="editing && ch.fields.includes(editing)" size="xs" color="primary" variant="solid" icon="i-lucide-check"
+                label="Done" class="me-auto" @click="editing = ''" />
               <span v-for="f in ch.fields" :key="`t${f}`" class="flex items-center gap-2">
                 <span class="text-muted">{{ labels[f] }}</span>
                 <span :class="counter(f).over ? 'text-warning font-medium' : 'text-muted'" class="tabular-nums">
