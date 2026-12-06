@@ -2,7 +2,7 @@
 // The campaign of a brief whose audience is ready: write the messages (the AI streams them into
 // the previews) and edit them, one row per channel: how it looks on the left, its text on the
 // right. Every change is saved by itself a moment after typing stops. Next opens the review.
-import { computed, reactive, ref, toRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, toRef, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { api, errorText, type Alternatives, type CampaignDetails, type Message } from '@/api'
 import { generate } from '@/generate'
@@ -105,7 +105,12 @@ function removeVariable(f: keyof Message, ph: string): void {
   edit[f] = edit[f].replace(new RegExp(`\\s?\\{\\{\\s*${ph}\\s*\\}\\}`, 'g'), '')
 }
 const variables = (f: keyof Message) => (spec(f)?.placeholders ?? []).map((ph) => ({ id: ph, label: placeholderLabel[ph] ?? ph }))
-const insertItems = (f: keyof Message) => variables(f).map((v) => ({ label: v.label, icon: 'i-lucide-braces', onSelect: () => editors[f]?.insert(`{{${v.id}}}`) }))
+const insertItems = (f: keyof Message) => variables(f).map((v) => ({ label: v.label, icon: 'i-lucide-braces', onSelect: () => insertInto(f, `{{${v.id}}}`) }))
+// Inserting into a text not being edited opens it first (at its end), then inserts.
+async function insertInto(f: keyof Message, text: string): Promise<void> {
+  if (editing.value !== f) { startEdit(f); await nextTick() }
+  editors[f]?.insert(text)
+}
 const variableMenu = (f: keyof Message) => {
   const at = chip[f]
   if (at) {
@@ -153,6 +158,12 @@ const notice = computed<string>(() => {
 })
 // Notes on one channel's texts, shown above its section: limits and what approval would refuse.
 const sectionNotes = (fields: readonly (keyof Message)[]) => problems.value.filter((p) => fields.includes(p.field as keyof Message)).map((p) => p.message)
+// Preview mode, and one text at a time in edit mode (double-click it; Escape or clicking away ends).
+const editing = ref<keyof Message | ''>('')
+function startEdit(f: keyof Message): void {
+  if (!approved.value && latest.value && writing.value.kind !== 'writing') editing.value = f
+}
+
 // Spaces and line ends shown in the editors: on by default, one switch for all.
 const marks = ref(true)
 
@@ -228,40 +239,53 @@ const problems = computed(() => details.value?.problems ?? [])
           <section class="flex flex-col gap-2 min-w-0">
             <USeparator :icon="ch.icon" :label="ch.label" />
             <UAlert v-for="(n, i) in sectionNotes(ch.fields)" :key="i" color="info" variant="subtle" icon="i-lucide-info" :title="n" :ui="{ root: 'py-1.5' }" />
-            <SmsPreview v-if="ch.id === 'sms'" wide :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'" />
-            <EmailPreview v-else :subject="shown.email_subject" :body="shown.email_body"
-              :footer="spec('email_body')?.footer ?? ''" :writing="writing.kind === 'writing'" />
-
-            <template v-if="latest && writing.kind !== 'writing'">
-              <div v-for="f in ch.fields" :key="f" class="flex flex-col gap-1">
-                <UAlert v-if="unsupported(f).length && !approved" color="info" variant="subtle" icon="i-lucide-info" :ui="{ root: 'py-1.5' }"
-                  :title="`${unsupported(f).join(' ')} cannot be sent in one SMS`">
-                  <template v-if="fixable(f)" #actions>
-                    <UButton size="xs" label="Fix" icon="i-lucide-wand-sparkles" @click="fix(f)" />
-                  </template>
-                </UAlert>
-                <div class="flex items-center justify-between gap-2 text-xs">
-                  <span class="font-medium text-highlighted">{{ labels[f] }}</span>
-                  <span class="flex items-center gap-2">
-                    <UDropdownMenu :items="insertItems(f)" :disabled="approved">
-                      <UButton size="xs" icon="i-lucide-braces" label="Insert variable" :disabled="approved" />
-                    </UDropdownMenu>
-                    <span :class="counter(f).over ? 'text-warning font-medium' : 'text-muted'" class="tabular-nums">
-                      {{ counter(f).n }}<template v-if="counter(f).max">/{{ counter(f).max }}</template>
-                    </span>
-                  </span>
-                </div>
-                <UContextMenu :items="variableMenu(f)" :disabled="approved">
-                  <TextEditor :ref="(e) => { if (e) editors[f] = e as never }" v-model="edit[f]" :single-line="f === 'email_subject'" :marks="marks"
-                    :disabled="approved" 
-                    @chip="(r) => (chip[f] = r)" />
-                </UContextMenu>
-              </div>
-              <!-- What the law adds after the text: shown here, written by the system. -->
-              <UInput :model-value="(spec(ch.id === 'sms' ? 'sms' : 'email_body')?.footer ?? '').trim().replace('{{unsubscribe_link}}', 'personal link')"
-                readonly icon="i-lucide-lock" size="xs" variant="soft" class="w-full"
-                :title="ch.id === 'sms' ? 'Opt-out line, required by law: added by the system, counted in the 160' : 'Unsubscribe line, required by law: added by the system'" />
+            <template v-for="f in ch.fields" :key="`fix${f}`">
+              <UAlert v-if="unsupported(f).length && !approved" color="info" variant="subtle" icon="i-lucide-info" :ui="{ root: 'py-1.5' }"
+                :title="`${unsupported(f).join(' ')} cannot be sent in one SMS`">
+                <template v-if="fixable(f)" #actions>
+                  <UButton size="xs" label="Fix" icon="i-lucide-wand-sparkles" @click="fix(f)" />
+                </template>
+              </UAlert>
             </template>
+            <!-- Per text: insert a variable, and how much of the limit it uses. -->
+            <div v-if="latest && writing.kind !== 'writing'" class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs">
+              <span v-if="!approved" class="me-auto text-dimmed">Double-click a text to edit it · Esc to finish</span>
+              <span v-for="f in ch.fields" :key="`t${f}`" class="flex items-center gap-2">
+                <span class="text-muted">{{ labels[f] }}</span>
+                <UDropdownMenu :items="insertItems(f)" :disabled="approved">
+                  <UButton size="xs" variant="ghost" icon="i-lucide-braces" label="Insert variable" :disabled="approved" />
+                </UDropdownMenu>
+                <span :class="counter(f).over ? 'text-warning font-medium' : 'text-muted'" class="tabular-nums">
+                  {{ counter(f).n }}<template v-if="counter(f).max">/{{ counter(f).max }}</template>
+                </span>
+              </span>
+            </div>
+
+            <!-- The message as people get it; a double-click on a text edits it right there. -->
+            <SmsPreview v-if="ch.id === 'sms'" wide :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'"
+              @edit="startEdit('sms')">
+              <template v-if="editing === 'sms'" #text>
+                <UContextMenu :items="variableMenu('sms')">
+                  <TextEditor :ref="(e) => { if (e) editors.sms = e as never }" v-model="edit.sms" bare autofocus :marks="marks"
+                    @chip="(r) => (chip.sms = r)" @done="editing = ''" />
+                </UContextMenu>
+              </template>
+            </SmsPreview>
+            <EmailPreview v-else :subject="shown.email_subject" :body="shown.email_body"
+              :footer="spec('email_body')?.footer ?? ''" :writing="writing.kind === 'writing'" @edit="startEdit">
+              <template v-if="editing === 'email_subject'" #subject>
+                <UContextMenu :items="variableMenu('email_subject')">
+                  <TextEditor :ref="(e) => { if (e) editors.email_subject = e as never }" v-model="edit.email_subject" bare autofocus single-line
+                    :marks="marks" @chip="(r) => (chip.email_subject = r)" @done="editing = ''" />
+                </UContextMenu>
+              </template>
+              <template v-if="editing === 'email_body'" #body>
+                <UContextMenu :items="variableMenu('email_body')">
+                  <TextEditor :ref="(e) => { if (e) editors.email_body = e as never }" v-model="edit.email_body" bare autofocus :marks="marks"
+                    @chip="(r) => (chip.email_body = r)" @done="editing = ''" />
+                </UContextMenu>
+              </template>
+            </EmailPreview>
           </section>
         </template>
       </div>

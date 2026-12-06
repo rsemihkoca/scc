@@ -9,11 +9,13 @@ import {
 } from '@codemirror/view'
 
 // marks: show spaces (·) and line ends (¶); on unless turned off.
-const props = withDefaults(defineProps<{ singleLine?: boolean; disabled?: boolean; marks?: boolean }>(), { marks: true })
+// bare: no frame of its own (it sits inside a preview: edit in place); autofocus: focus when it opens.
+const props = withDefaults(defineProps<{ singleLine?: boolean; disabled?: boolean; marks?: boolean; bare?: boolean; autofocus?: boolean }>(), { marks: true })
 const model = defineModel<string>({ required: true })
 // chip: a click on a {{variable}} in the text, with where it is, so the parent can offer to change
 // or remove it (the click opens the same menu a right-click does).
-const emit = defineEmits<{ chip: [range: { from: number; to: number } | undefined] }>()
+// done: the editing ends (Escape, or the focus leaves the editor).
+const emit = defineEmits<{ chip: [range: { from: number; to: number } | undefined]; done: [] }>()
 const host = ref<HTMLElement>()
 let view: EditorView | undefined
 
@@ -75,6 +77,16 @@ onMounted(() => {
             }
             return false
           },
+          keydown(e) {
+            if (e.key === 'Escape') { emit('done'); return true }
+            return false
+          },
+          blur(e) {
+            // a menu opened from the editor (variables) is not leaving it
+            const to = (e as FocusEvent).relatedTarget as HTMLElement | null
+            if (!to || !to.closest('[role="menu"]')) setTimeout(() => emit('done'), 120)
+            return false
+          },
           contextmenu(e, v) {
             const pos = v.posAtCoords({ x: e.clientX, y: e.clientY })
             emit('chip', pos === null ? undefined : chipAt(v.state.doc.toString(), pos))
@@ -84,6 +96,7 @@ onMounted(() => {
       ],
     }),
   })
+  if (props.autofocus) { view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } }) }
 })
 
 // A new value from outside (the AI's draft, a reload) replaces the text.
@@ -117,11 +130,14 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="host" class="scc-editor rounded-md ring ring-default bg-default text-sm" :class="{ 'opacity-60': disabled }" />
+  <div ref="host" class="scc-editor text-sm" :class="[bare ? 'scc-bare' : 'rounded-md ring ring-default bg-default', { 'opacity-60': disabled }]" />
 </template>
 
 <style>
 .scc-editor .cm-editor { padding: 0.5rem 0.75rem; }
+.scc-bare .cm-editor { padding: 0; background: transparent; }
+.scc-bare .cm-editor.cm-focused { outline: none; }
+.scc-bare .cm-content { padding: 0; font: inherit; }
 /* The caret in the theme's text color (CodeMirror's default is black: invisible on dark). */
 .scc-editor .cm-content { caret-color: var(--ui-text-highlighted); }
 .scc-editor .cm-cursor, .scc-editor .cm-dropCursor { border-left: 2px solid var(--ui-primary); }
