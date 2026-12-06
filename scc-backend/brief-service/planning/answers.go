@@ -23,11 +23,29 @@ type AnswerInput struct {
 type Choice interface{ isChoice() }
 
 type OptionChoice struct {
-	Index int `json:"index"`
+	Index int `json:"index" minimum:"0"`
 }
 
 type TextChoice struct {
-	Text string `json:"text"`
+	Text string `json:"text" minLength:"1" maxLength:"2000"`
+}
+
+// Choices is the union's registry ("kind" -> type), like Outcomes.
+var Choices = map[string]Choice{"option": OptionChoice{}, "text": TextChoice{}}
+
+// DecodeChoice reads {"kind": ..., ...} into its type.
+func DecodeChoice(raw []byte) (Choice, error) {
+	var head struct {
+		Kind string `json:"kind"`
+	}
+	if err := json.Unmarshal(raw, &head); err != nil {
+		return nil, fmt.Errorf("choice: %w", err)
+	}
+	c, err := decodeMember[Choice](Choices, head.Kind, raw)
+	if err != nil {
+		return nil, fmt.Errorf("choice.kind must be option or text, got %q", head.Kind)
+	}
+	return c, nil
 }
 
 func (OptionChoice) isChoice() {}
@@ -41,24 +59,9 @@ func (a *AnswerInput) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
-	var head struct {
-		Kind  string `json:"kind"`
-		Index int    `json:"index"`
-		Text  string `json:"text"`
-	}
-	if err := json.Unmarshal(w.Choice, &head); err != nil {
-		return fmt.Errorf("choice: %w", err)
-	}
-	a.Question = w.Question
-	switch head.Kind {
-	case "option":
-		a.Choice = OptionChoice{Index: head.Index}
-	case "text":
-		a.Choice = TextChoice{Text: head.Text}
-	default:
-		return fmt.Errorf("choice.kind must be option or text, got %q", head.Kind)
-	}
-	return nil
+	c, err := DecodeChoice(w.Choice)
+	a.Question, a.Choice = w.Question, c
+	return err
 }
 
 var (

@@ -2,15 +2,14 @@ package api
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/guard"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
 )
 
@@ -48,40 +47,7 @@ type Outcome json.RawMessage
 
 func (o Outcome) MarshalJSON() ([]byte, error) { return json.RawMessage(o), nil }
 
-// The five members, as OpenAPI sees them.
-type (
-	PlanningOutcome struct {
-		Status string    `json:"status" enum:"planning"`
-		Since  time.Time `json:"since"`
-	}
-	ReadyOutcome struct {
-		Status   string            `json:"status" enum:"ready"`
-		Audience audience.Audience `json:"audience"`
-		Feedback planner.Feedback  `json:"feedback"`
-	}
-	ClarifyOutcome struct {
-		Status    string                  `json:"status" enum:"clarify"`
-		Questions []planning.QuestionView `json:"questions"`
-		Feedback  planner.Feedback        `json:"feedback"`
-	}
-	RejectedOutcome struct {
-		Status   string           `json:"status" enum:"reject"`
-		Reason   string           `json:"reason"`
-		Findings []guard.Finding  `json:"findings"`
-		Feedback planner.Feedback `json:"feedback"`
-	}
-	FailedOutcome struct {
-		Status string `json:"status" enum:"error"`
-		Error  string `json:"error"`
-	}
-)
-
-func (Outcome) Schema(r huma.Registry) *huma.Schema {
-	return union(r, "status", map[string]any{
-		planning.StatusPlanning: PlanningOutcome{}, planning.StatusReady: ReadyOutcome{}, planning.StatusClarify: ClarifyOutcome{},
-		planning.StatusReject: RejectedOutcome{}, planning.StatusError: FailedOutcome{},
-	})
-}
+func (Outcome) Schema(r huma.Registry) *huma.Schema { return union(r, "status", planning.Outcomes) }
 
 // AnswerRequest is planning.AnswerRequest on the wire.
 type AnswerRequest struct {
@@ -98,36 +64,34 @@ type Choice json.RawMessage
 func (c *Choice) UnmarshalJSON(b []byte) error { *c = append((*c)[:0], b...); return nil }
 func (c Choice) MarshalJSON() ([]byte, error)  { return json.RawMessage(c), nil }
 
-type (
-	OptionChoice struct {
-		Kind  string `json:"kind" enum:"option"`
-		Index int    `json:"index" minimum:"0"`
-	}
-	TextChoice struct {
-		Kind string `json:"kind" enum:"text"`
-		Text string `json:"text" minLength:"1" maxLength:"2000"`
-	}
-)
-
-func (Choice) Schema(r huma.Registry) *huma.Schema {
-	return union(r, "kind", map[string]any{"option": OptionChoice{}, "text": TextChoice{}})
-}
+func (Choice) Schema(r huma.Registry) *huma.Schema { return union(r, "kind", planning.Choices) }
 
 func (a AnswerRequest) toDomain() (planning.AnswerRequest, error) {
-	raw, err := json.Marshal(a)
-	if err != nil {
-		return planning.AnswerRequest{}, err
+	out := planning.AnswerRequest{PlanID: a.PlanID, Answers: make([]planning.AnswerInput, len(a.Answers))}
+	for i, ans := range a.Answers {
+		c, err := planning.DecodeChoice(ans.Choice)
+		if err != nil {
+			return planning.AnswerRequest{}, err
+		}
+		out.Answers[i] = planning.AnswerInput{Question: ans.Question, Choice: c}
 	}
-	var out planning.AnswerRequest
-	err = json.Unmarshal(raw, &out)
-	return out, err
+	return out, nil
 }
 
-// union is a oneOf of the given member types with a discriminator.
-func union(r huma.Registry, property string, members map[string]any) *huma.Schema {
+// union is a oneOf of a registry's member types with a discriminator. Each member's schema gets
+// the discriminator property (a one-value enum), so the domain types need no copy for the API.
+func union[T any](r huma.Registry, property string, members map[string]T) *huma.Schema {
 	s := &huma.Schema{Discriminator: &huma.Discriminator{PropertyName: property, Mapping: map[string]string{}}}
-	for value, m := range members {
-		ref := r.Schema(reflect.TypeOf(m), true, "")
+	for _, value := range slices.Sorted(maps.Keys(members)) {
+		ref := r.Schema(reflect.TypeOf(members[value]), true, "")
+		member := r.SchemaFromRef(ref.Ref)
+		if member.Properties == nil {
+			member.Properties = map[string]*huma.Schema{}
+		}
+		member.Properties[property] = &huma.Schema{Type: huma.TypeString, Enum: []any{value}}
+		if !slices.Contains(member.Required, property) {
+			member.Required = append([]string{property}, member.Required...)
+		}
 		s.OneOf = append(s.OneOf, ref)
 		s.Discriminator.Mapping[value] = ref.Ref
 	}

@@ -3,6 +3,7 @@ package planning
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
@@ -99,6 +100,16 @@ func MarshalOutcome(o Outcome) (json.RawMessage, error) {
 	return json.Marshal(m)
 }
 
+// Outcomes is the union's registry: each status and its type. The only list of them: decoding and
+// the API's schema (oneOf with a discriminator) both come from it.
+var Outcomes = map[string]Outcome{
+	StatusPlanning: Planning{},
+	StatusReady:    Ready{},
+	StatusClarify:  Clarify{},
+	StatusReject:   Rejected{},
+	StatusError:    Failed{},
+}
+
 // UnmarshalOutcome reads a stored outcome back into its type.
 func UnmarshalOutcome(raw []byte) (Outcome, error) {
 	var head struct {
@@ -107,31 +118,19 @@ func UnmarshalOutcome(raw []byte) (Outcome, error) {
 	if err := json.Unmarshal(raw, &head); err != nil {
 		return nil, err
 	}
-	var o Outcome
-	var err error
-	switch head.Status {
-	case StatusPlanning:
-		var v Planning
-		err = json.Unmarshal(raw, &v)
-		o = v
-	case StatusReady:
-		var v Ready
-		err = json.Unmarshal(raw, &v)
-		o = v
-	case StatusClarify:
-		var v Clarify
-		err = json.Unmarshal(raw, &v)
-		o = v
-	case StatusReject:
-		var v Rejected
-		err = json.Unmarshal(raw, &v)
-		o = v
-	case StatusError:
-		var v Failed
-		err = json.Unmarshal(raw, &v)
-		o = v
-	default:
-		return nil, fmt.Errorf("unknown outcome status %q", head.Status)
+	return decodeMember[Outcome](Outcomes, head.Status, raw)
+}
+
+// decodeMember decodes raw into the registry's type for key.
+func decodeMember[T any](registry map[string]T, key string, raw []byte) (T, error) {
+	var zero T
+	member, ok := registry[key]
+	if !ok {
+		return zero, fmt.Errorf("unknown kind %q", key)
 	}
-	return o, err
+	v := reflect.New(reflect.TypeOf(member))
+	if err := json.Unmarshal(raw, v.Interface()); err != nil {
+		return zero, err
+	}
+	return v.Elem().Interface().(T), nil
 }

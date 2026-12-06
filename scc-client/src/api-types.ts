@@ -65,7 +65,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Plan the latest version again */
+        /** Retry a failed planning attempt */
         post: operations["replan-brief"];
         delete?: never;
         options?: never;
@@ -82,7 +82,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take back an answer the AI rejected */
+        /** Take back an answer the AI rejected (no AI call) */
         post: operations["undo-answer"];
         delete?: never;
         options?: never;
@@ -99,6 +99,40 @@ export interface paths {
         };
         /** The tenant's CRM at a glance */
         get: operations["overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/healthz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Liveness: the process answers */
+        get: operations["health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Readiness: both databases answer */
+        get: operations["readiness"];
         put?: never;
         post?: never;
         delete?: never;
@@ -147,7 +181,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        ClarifyOutcome: {
+        Clarify: {
             feedback: components["schemas"]["Feedback"];
             questions: components["schemas"]["QuestionView"][];
             /**
@@ -219,7 +253,7 @@ export interface components {
             /** Format: int64 */
             purchase: number;
         };
-        FailedOutcome: {
+        Failed: {
             error: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -294,7 +328,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             model: string;
-            outcome: components["schemas"]["PlanningOutcome"] | components["schemas"]["ReadyOutcome"] | components["schemas"]["ClarifyOutcome"] | components["schemas"]["RejectedOutcome"] | components["schemas"]["FailedOutcome"];
+            outcome: components["schemas"]["Clarify"] | components["schemas"]["Failed"] | components["schemas"]["Planning"] | components["schemas"]["Ready"] | components["schemas"]["Rejected"];
             prompt_version: string;
             /**
              * Format: date-time
@@ -302,7 +336,7 @@ export interface components {
              */
             reference_at: string;
         };
-        PlanningOutcome: {
+        Planning: {
             /** Format: date-time */
             since: string;
             /**
@@ -316,7 +350,7 @@ export interface components {
             question: string;
             topic: string;
         };
-        ReadyOutcome: {
+        Ready: {
             audience: components["schemas"]["Audience"];
             feedback: components["schemas"]["Feedback"];
             /**
@@ -325,7 +359,7 @@ export interface components {
              */
             status: "ready";
         };
-        RejectedOutcome: {
+        Rejected: {
             feedback: components["schemas"]["Feedback"];
             findings: components["schemas"]["Finding"][];
             reason: string;
@@ -334,6 +368,10 @@ export interface components {
              * @enum {string}
              */
             status: "reject";
+        };
+        StatusOutputBody: {
+            /** @enum {string} */
+            status: "ok" | "ready";
         };
         Step: {
             /** Format: int64 */
@@ -598,6 +636,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOutputBody"];
                 };
             };
             /** @description Error */
