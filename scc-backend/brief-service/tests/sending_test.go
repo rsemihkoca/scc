@@ -549,3 +549,36 @@ func TestCampaignMovesFollowTheTable(t *testing.T) {
 		require.NotContains(t, m.From, campaign.Stopped, "%s: stopped is final", e)
 	}
 }
+
+// A finished campaign's queue is removed (it would keep a poller and its workers forever); one still
+// sending keeps it.
+func TestAFinishedCampaignsQueueIsRemoved(t *testing.T) {
+	e := newSendEnv(t, reliable, nil)
+	s := e.start()
+	id := e.campaign(s, []string{"sms"}, people(5)...)
+	e.waitFinal(s, id, 10*time.Second)
+	require.Eventually(t, func() bool { return s.SweepFinished(context.Background()) == 1 }, 5*time.Second, 100*time.Millisecond)
+	require.Zero(t, s.SweepFinished(context.Background()), "removed once")
+}
+
+// Consent withdrawn after the provider may already have taken the message (its answer was lost):
+// the delivery is not marked "skipped" for a message that went out; asked again with the same key,
+// the provider answers with the first result and nothing new is delivered.
+func TestConsentWithdrawnAfterAPossibleSendIsNotSkipped(t *testing.T) {
+	cfg := reliable
+	cfg.TimeoutRate = 1 // every first answer is lost after the provider accepted
+	e := newSendEnv(t, cfg, func(c *sending.Config) { c.MaxAttempts = 2 })
+	ctx := context.Background()
+	s, err := sending.New(e.brief, crm.NewContacts(e.crm), e.cfg, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	require.NoError(t, err)
+	id := e.approved([]string{"sms"}, people(1)...)
+	require.NoError(t, s.Start(ctx))
+	t.Cleanup(func() { s.Kill(ctx) })
+	require.NoError(t, pgx.BeginFunc(ctx, e.brief, func(tx pgx.Tx) error { return s.EnqueueTx(ctx, tx, id) }))
+	require.Eventually(t, func() bool { return e.stats().Totals.Accepted >= 1 }, 5*time.Second, 50*time.Millisecond)
+	_, err = e.crm.Exec(ctx, `UPDATE crm.consents SET status = 'denied'`)
+	require.NoError(t, err)
+	p := e.waitFinal(s, id, 15*time.Second)
+	require.Zero(t, p.SMS.SkippedNoConsent, "it may have gone out: never recorded as skipped")
+	require.Equal(t, 1, e.stats().MaxPerKey, "and never delivered twice")
+}

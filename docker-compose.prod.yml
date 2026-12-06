@@ -16,7 +16,9 @@ services:
   client:
     image: scc-client:prod # own tag: never replaces the dev image
     build: { context: ./scc-client, target: prod }
-    environment: !reset {}
+    environment: !override
+      SCC_HOST: ${SCC_HOST:-localhost} # the public host name when deployed; nginx serves no other
+      NGINX_ENVSUBST_FILTER: ^SCC_ # only this variable is substituted ($uri, $host stay nginx's)
     volumes: !reset []
     ports: !override
       - "127.0.0.1:${SCC_PORT:-5173}:8080"

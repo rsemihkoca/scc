@@ -51,7 +51,10 @@ export function useCampaignAction(briefId: Ref<number>) {
       qc.setQueryData(keys.campaign(briefId.value), next)
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.status === 409) qc.invalidateQueries({ queryKey: keys.campaign(briefId.value) })
+      if (e instanceof ApiError && e.status === 409) {
+        qc.invalidateQueries({ queryKey: keys.campaign(briefId.value) })
+        qc.invalidateQueries({ queryKey: ['review'] }) // a new warning to accept appears
+      }
     },
   })
 }
@@ -79,7 +82,7 @@ export function useBrief(uid: Ref<string>) {
     queryFn: () => api.briefByUid(uid.value),
     enabled: computed(() => uid.value !== ''),
     refetchInterval: (q) => (q.state.data?.plan.outcome.status === 'planning' ? 2000 : false),
-    retry: 5,
+    retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 5, // a 404 is an answer: shown at once
     retryDelay: (n) => Math.min(1000 * 2 ** n, 15000),
   })
 }

@@ -11,7 +11,6 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
-    AiOrb: typeof import('./src/components/AiOrb.vue')['default']
     ApproveView: typeof import('./src/components/ApproveView.vue')['default']
     AudiencePanel: typeof import('./src/components/AudiencePanel.vue')['default']
     BriefLibrary: typeof import('./src/components/BriefLibrary.vue')['default']
@@ -28,7 +27,6 @@ declare module 'vue' {
     MessageView: typeof import('./src/components/MessageView.vue')['default']
     NewBrief: typeof import('./src/components/NewBrief.vue')['default']
     PlanningProgress: typeof import('./src/components/PlanningProgress.vue')['default']
-    Progress: typeof import('./src/components/Progress.vue')['default']
     Questions: typeof import('./src/components/Questions.vue')['default']
     ReviewPanel: typeof import('./src/components/ReviewPanel.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
@@ -36,7 +34,6 @@ declare module 'vue' {
     SendingView: typeof import('./src/components/SendingView.vue')['default']
     SendPanel: typeof import('./src/components/SendPanel.vue')['default']
     SmsPreview: typeof import('./src/components/SmsPreview.vue')['default']
-    Steps: typeof import('./src/components/Steps.vue')['default']
     TextEditor: typeof import('./src/components/TextEditor.vue')['default']
     UAlert: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Alert.vue')['default']
     UApp: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/App.vue')['default']
@@ -53,7 +50,6 @@ declare module 'vue' {
     UDashboardPanel: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/DashboardPanel.vue')['default']
     UDashboardSidebar: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/DashboardSidebar.vue')['default']
     UDashboardSidebarCollapse: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/DashboardSidebarCollapse.vue')['default']
-    UDashboardSidebarToggle: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/DashboardSidebarToggle.vue')['default']
     UDropdownMenu: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/DropdownMenu.vue')['default']
     UIcon: typeof import('./node_modules/@nuxt/ui/dist/runtime/vue/components/Icon.vue')['default']
     UInput: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Input.vue')['default']
@@ -63,7 +59,6 @@ declare module 'vue' {
     USelect: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Select.vue')['default']
     USeparator: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Separator.vue')['default']
     USkeleton: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Skeleton.vue')['default']
-    UStepper: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Stepper.vue')['default']
     USwitch: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Switch.vue')['default']
     UTooltip: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Tooltip.vue')['default']
     Venn: typeof import('./src/components/Venn.vue')['default']

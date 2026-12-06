@@ -4,7 +4,8 @@ import tenantLogo from '@/assets/tenant-logo.png'
 import { useRoute } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
 import { errorText } from '@/api'
-import { useBrief, useBriefList, useOverview } from '@/queries'
+import { keys, useBrief, useBriefList, useOverview } from '@/queries'
+import { useQueryClient } from '@tanstack/vue-query'
 import BriefLibrary from '@/components/BriefLibrary.vue'
 import LibraryDialogs from '@/components/LibraryDialogs.vue'
 import { useLibrary } from '@/library'
@@ -47,9 +48,11 @@ watch(() => !!openUid.value && !brief.data.value, (loading) => {
 // The brief on screen is read; one still planning is watched, so an answer that comes while the
 // marketer is elsewhere shows as unread in the sidebar.
 const { seen } = useUnread()
-watch(() => [openUid.value, brief.data.value?.plan.outcome.status] as const, ([uid, status]) => {
+const qc = useQueryClient()
+watch(() => [openUid.value, brief.data.value?.plan.outcome.status] as const, ([uid, status], before) => {
   if (uid) seen(uid, status === 'planning')
   else seen('', false)
+  if (before && before[0] === uid && before[1] === 'planning' && status !== 'planning') qc.invalidateQueries({ queryKey: keys.briefs })
 }, { immediate: true })
 
 // The sidebar's search (briefs by the start of their id or by words).

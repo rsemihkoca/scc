@@ -67,7 +67,10 @@ func NewHandler(d Deps) http.Handler {
 	registerSending(api, h)
 	registerLibrary(api, h)
 	huma.Post(api, "/api/briefs/{id}/undo", h.undoAnswer, op("undo-answer", "Take back an answer the AI rejected (no AI call)"))
-	return observe.Requests(d.Log, mux)
+	// A page on another site cannot make the marketer's browser call the API (start a send, spend
+	// the AI budget): unsafe requests whose Sec-Fetch-Site / Origin is not this site are refused.
+	// Requests without those headers (curl, tests, other services) are not from a browser and pass.
+	return observe.Requests(d.Log, http.NewCrossOriginProtection().Handler(mux))
 }
 
 // spendLimit answers 429 beyond the limiter's rate. A nil limiter: no limit (tests).

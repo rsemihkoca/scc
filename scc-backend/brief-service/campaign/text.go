@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -171,7 +172,7 @@ func EmailBody(text string, p Person, deliveryID int64) string {
 		name := placeholder.FindStringSubmatch(m)[1]
 		for _, v := range BodyVariables {
 			if v.Name == name {
-				return v.Value(p)
+				return Plain(v.Value(p))
 			}
 		}
 		return m
@@ -244,7 +245,7 @@ func Fill(text, name string) string {
 // NameForms are the forms a first name is shortened through, in order: the full name, the first
 // given name ("Muhammed Ali" → "Muhammed"), the initial ("M."). Deterministic (D14, D28).
 func NameForms(name string) []string {
-	name = strings.TrimSpace(name)
+	name = strings.TrimSpace(Plain(name))
 	forms := []string{name}
 	if first, _, ok := strings.Cut(name, " "); ok {
 		forms = append(forms, first)
@@ -320,3 +321,14 @@ const (
 		"¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
 	gsm7Extended = "^{}\\[~]|€\f"
 )
+
+// Plain makes a CRM value safe to fill into a message: control characters (a line break in a name
+// would start a new header line in an email or a new line in the SMS) become a space.
+func Plain(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+}

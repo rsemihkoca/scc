@@ -27,8 +27,9 @@ function go(i: number): void {
   at.value = i
 }
 function choose(i: number): void {
-  pick[at.value] = i
-  if (!last.value) setTimeout(() => go(at.value + 1), 180) // the choice shows, then the next question
+  const q = at.value
+  pick[q] = i
+  if (!last.value) setTimeout(() => { if (at.value === q) go(q + 1) }, 180) // the choice shows, then the next question
 }
 
 function submit(): void {

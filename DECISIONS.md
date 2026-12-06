@@ -278,3 +278,12 @@ Kullanıcının kararı (6 Aralık).
 ## D41 · Gönderim sayfası saniyede bir sorgular (SSE değil)
 - Canlı ilerleme ve teslimat listesi saniyede bir (liste iki saniyede bir) sorgulanır; mesaj üretimi SSE ile akar.
 - Gerekçe: ilerleme veritabanındaki sayımlardan gelir ve bir saniyelik gecikme pazarlamacı için fark etmez; sorgulama, bağlantı kopması ve yeniden bağlanma durumlarını ayrıca ele almayı gerektirmez. Binlerce eşzamanlı izleyicide SSE (ya da Postgres LISTEN/NOTIFY) daha verimli olur.
+
+## D42 · Login yokken tarayıcı üzerinden saldırılar
+Güvenlik incelemesinin bulgusu (6 Aralık).
+- API, başka bir siteden gelen tarayıcı isteklerini reddeder (Go'nun `http.CrossOriginProtection`'ı: `Sec-Fetch-Site`, yoksa `Origin`). Gövdesi olmayan POST'lar (başlat, durdur, mesaj yazdır) da korunur; tarayıcı dışı istemciler (curl, testler) etkilenmez.
+- Yayındaki nginx yalnızca kendi host adına cevap verir (`SCC_HOST`); başka bir ad 127.0.0.1'e yönlendirilse bile (DNS rebinding) hiçbir şey alamaz.
+- CRM'den gelen değerler: AI'ın sözlüğüne yalnızca ada benzeyen değerler girer (harf, rakam, boşluk, `.'-`, en fazla 40 karakter, alan başına en fazla 200); mesaja doldurulan değerlerdeki kontrol karakterleri (satır sonu) boşluk olur.
+
+## D43 · İzin, gönderimden hemen önce; bir istisnayla
+- İzin her gönderimden hemen önce yeniden okunur (D23). İstisna: aynı teslimatın önceki bir denemesi provider'a ulaşmış olabilir (kabul edildi ya da cevabı yolda kayboldu). O zaman teslimat "izin yok, atlandı" diye yazılmaz: aynı idempotency anahtarıyla provider'a yeniden sorulur, provider ilk sonucu döner, yeni bir mesaj gitmez. Kayıt gerçekte olanı söyler.

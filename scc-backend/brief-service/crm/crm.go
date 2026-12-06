@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	pg "github.com/go-jet/jet/v2/postgres"
+	"regexp"
 	"scc/brief-service/briefdb"
 	ct "scc/dsl/crm/table"
 
@@ -76,7 +77,8 @@ func (r *Reader) Catalog(ctx context.Context) (catalog.Catalog, error) {
 	read := func(col pg.ColumnString) ([]string, error) {
 		sql, args := pg.SELECT(col).FROM(ct.Contacts).GROUP_BY(col).ORDER_BY(pg.COUNT(pg.STAR).DESC(), col).Sql()
 		rows, _ := r.db.Query(ctx, sql, args...)
-		return pgx.CollectRows(rows, pgx.RowTo[string])
+		all, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		return vocabulary(all), err
 	}
 	var v catalog.Values
 	var err error
@@ -160,4 +162,24 @@ func (n *Names) FirstNames(ctx context.Context, ids []int64) (map[int64]string, 
 func (r *Reader) readOnly(ctx context.Context, f func(pgx.Tx) error) error {
 	// The statement timeout is the crm_reader role's default (scc-db/crm/init/03-roles.sql): one source.
 	return pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, f)
+}
+
+// The catalog's values go into every planning prompt: CRM data typed by customers (a sign-up form's
+// city) must not carry instructions or blow up the prompt. A value is kept only if it looks like a
+// name (letters, digits, spaces, . ' -, at most 40 characters); at most 200 per field, most common first.
+var vocabularyWord = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,39}$`)
+
+const maxVocabulary = 200
+
+func vocabulary(values []string) []string {
+	out := make([]string, 0, min(len(values), maxVocabulary))
+	for _, v := range values {
+		if len(out) == maxVocabulary {
+			break
+		}
+		if vocabularyWord.MatchString(v) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
