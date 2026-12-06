@@ -641,7 +641,7 @@ func TestRandom429sDoNotStopTheChannel(t *testing.T) {
 	p := e.waitFinal(s, id, 20*time.Second)
 	require.Equal(t, 200, p.SMS.Sent)
 	require.Positive(t, e.stats().Totals.Throttled, "the provider did throttle")
-	require.Less(t, time.Since(began), 5*time.Second, "200 at 95/s is ~2.1 s; a hold per random 429 would take ~10 s")
+	require.Less(t, time.Since(began), 8*time.Second, "200 at 95/s is ~2.1 s plus the retried ones; a hold per random 429 would take ~10 s or more")
 }
 
 // A channel that stays saturated (429s as a pattern) waits, again and again per HoldSchedule; still

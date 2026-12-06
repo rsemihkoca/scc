@@ -87,8 +87,8 @@ func TestCaseBriefGivesItsAudienceAndFunnel(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, brief.AudienceReady, v.Brief.Status)
 	require.Equal(t, int64(628), r.Audience.Counts.Total)
-	require.Equal(t, int64(448), r.Audience.Counts.SMS)
-	require.Equal(t, int64(507), r.Audience.Counts.Email)
+	require.Equal(t, int64(446), r.Audience.Counts.SMS) // consented with a usable address
+	require.Equal(t, int64(503), r.Audience.Counts.Email)
 
 	// One funnel per channel: everyone, then consent on that channel, then each condition in the
 	// marketer's reading order (who they are, then what they did). Each step only narrows, and the
@@ -107,7 +107,7 @@ func TestCaseBriefGivesItsAudienceAndFunnel(t *testing.T) {
 		}
 	}
 	require.Equal(t, rule.SMS, fs[0].Channel)
-	require.Equal(t, int64(7043), fs[0].Steps[0].Count, "everyone with SMS consent")
+	require.Equal(t, int64(7041), fs[0].Steps[0].Count, "everyone with SMS consent and a usable phone")
 	require.Equal(t, r.Audience.Counts.SMS, fs[0].Steps[3].Count)
 	require.Equal(t, r.Audience.Counts.Email, fs[1].Steps[3].Count)
 }

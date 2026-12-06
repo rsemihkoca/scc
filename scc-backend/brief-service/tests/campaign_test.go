@@ -159,8 +159,8 @@ func TestCampaignFromBriefToApproval(t *testing.T) {
 	r, err := svc.Review(ctx, c.Campaign.ID)
 	require.NoError(t, err)
 	require.Equal(t, int64(628), r.Matching)
-	require.Equal(t, 448, r.SMSRecipients)
-	require.Equal(t, 507, r.EmailRecipients)
+	require.Equal(t, 446, r.SMSRecipients) // consented with a usable address (crm.reachable)
+	require.Equal(t, 503, r.EmailRecipients)
 
 	// Approval needs every warning accepted, then freezes each contact once per channel.
 	if len(r.Warnings) > 0 {
@@ -176,13 +176,13 @@ func TestCampaignFromBriefToApproval(t *testing.T) {
 	require.Equal(t, campaign.Approved, c.Campaign.Status)
 	var frozen int
 	require.NoError(t, plan.Briefs.DB().QueryRow(ctx, `SELECT COUNT(*) FROM deliveries WHERE campaign_id = $1`, c.Campaign.ID).Scan(&frozen))
-	require.Equal(t, 448+507, frozen)
+	require.Equal(t, 446+503, frozen)
 
 	again2, err := svc.Approve(ctx, c.Campaign.ID, 2, ids)
 	require.NoError(t, err, "the same approval again (a double click) is answered, not refused")
 	require.Equal(t, c.Campaign.Status, again2.Campaign.Status)
 	require.NoError(t, plan.Briefs.DB().QueryRow(ctx, `SELECT COUNT(*) FROM deliveries WHERE campaign_id = $1`, c.Campaign.ID).Scan(&frozen))
-	require.Equal(t, 448+507, frozen, "and never freezes the recipients twice")
+	require.Equal(t, 446+503, frozen, "and never freezes the recipients twice")
 	_, err = svc.Edit(ctx, c.Campaign.ID, 2, edited)
 	require.ErrorIs(t, err, campaign.ErrStaleVersion, "an approved campaign's messages are frozen")
 }

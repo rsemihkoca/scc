@@ -57,3 +57,11 @@ CREATE TABLE crm.snapshot (
   generated_at timestamptz NOT NULL,
   loaded_at    timestamptz NOT NULL
 );
+
+-- Who has a usable address on each channel, without the address: the audience counts "who it
+-- reaches" as the send will (an E.164 phone; an e-mail with a dotted domain), and the reader role,
+-- which never sees phones or e-mails, gets only ids (the view runs with its owner's rights).
+CREATE OR REPLACE VIEW crm.reachable AS
+  SELECT id AS contact_id, 'sms'::text AS channel FROM crm.contacts WHERE phone ~ '^\+[1-9][0-9]{7,14}$'
+  UNION ALL
+  SELECT id, 'email' FROM crm.contacts WHERE email ~ '^[^@[:space:]<>()",;:]+@[^@[:space:]<>()",;:]+\.[^@[:space:]<>()",;:.]+$';

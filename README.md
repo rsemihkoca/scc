@@ -150,8 +150,7 @@ HTML. They are visible in the deliveries list; no real key or secret is in the d
   executable rule are not cross-checked in code (a valid rule can drop a filter the reading named;
   the review screen shows both); approval does not bind the exact recipient set the review counted;
   AI copy is checked for format and length, not for facts (an invented urgency passes); the editor can
-  lose an edit that cannot be saved yet when leaving through the step menu; the review counts consented
-  people, not usable addresses (invalid ones are skipped at send time); a keyless free-text answer
+  lose an edit that cannot be saved yet when leaving through the step menu; a keyless free-text answer
   that is not recorded fails and needs a key.
 - **The input guard is a first filter, not the defence.** The backend validates typed rules and channel
   limits, but a valid rule can still misread a brief. Review the conditions and copy before approval.

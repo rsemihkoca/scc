@@ -73,11 +73,23 @@ func where(r rule.Rule, now time.Time, loc *time.Location) pg.BoolExpression {
 	return pg.AND(filters...)
 }
 
+// granted: the contact consented to the channel and has an address the send can use there
+// (crm.reachable: ids only; the same rules as the send), so the counts are who it really reaches.
 func granted(c *table.ConsentsTable, ch rule.Channel) pg.BoolExpression {
+	usable := pg.SELECT(reachableContact).FROM(reachable).
+		WHERE(reachableContact.EQ(c.ContactID).AND(reachableChannel.EQ(pg.String(string(ch)))))
 	return c.ContactID.EQ(table.Contacts.ID).
 		AND(c.Channel.EQ(pg.String(string(ch)))).
-		AND(c.Status.EQ(pg.String("granted")))
+		AND(c.Status.EQ(pg.String("granted"))).
+		AND(pg.EXISTS(usable))
 }
+
+// crm.reachable (a view: contact_id, channel), typed here as Jet would.
+var (
+	reachableContact = pg.IntegerColumn("contact_id")
+	reachableChannel = pg.StringColumn("channel")
+	reachable        = pg.NewTable("crm", "reachable", "", reachableContact, reachableChannel)
+)
 
 // conditions is the Visitor: one method per condition kind, each returning a WHERE expression.
 type conditions struct {

@@ -172,7 +172,7 @@ func (s Service) funnels(ctx context.Context, count CountFunc, conds []rule.Cond
 			return c.Email
 		}
 		f := Funnel{Channel: ch, Everyone: prefix[0].Total,
-			Steps: []Step{{Label: map[rule.Channel]string{rule.SMS: "gave SMS consent", rule.Email: "gave email consent"}[ch], Count: on(prefix[0])}}}
+			Steps: []Step{{Label: map[rule.Channel]string{rule.SMS: "gave SMS consent (with a usable phone)", rule.Email: "gave email consent (with a usable address)"}[ch], Count: on(prefix[0])}}}
 		for i := range conds {
 			f.Steps = append(f.Steps, Step{Label: describe[i], Count: on(prefix[i+1])})
 		}

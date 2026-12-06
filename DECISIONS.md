@@ -308,3 +308,8 @@ Kullanıcının kararı (6 Aralık): zamanlanmış gönderim evet; A/B ve dile g
 - Onaylanmış kampanyaya bir başlama saati verilir (30 sn – 30 gün ileri). Saat `scheduled_starts` tablosunda, başlatma River'da o saate zamanlanmış bir iş olarak durur; iş, "Start sending" ile aynı başlatmayı (EnqueueTx) çalıştırır. İzin her teslimatta gönderimden hemen önce okunduğu için saat gelince geçerli olan izin uygulanır.
 - Elle başlatma ya da iptal zamanlamayı siler (River işi iptal edilir; çalışsa bile hiçbir şey yapmaz). Kampanya o sırada onaylı değilse (durdurulmuş, başlamış) iş de hiçbir şey yapmaz.
 - Neden River: işler zaten orada, transaction'la birlikte yazılıyor; ayrı bir zamanlayıcı süreç gerekmiyor.
+
+## D47 · "Kaç kişiye gider" = izin verenlerden kullanılabilir adresi olanlar
+Son incelemenin bulgusu (6 Aralık).
+- Kitle sayıları ve onayda dondurulan alıcılar, kanalın iznini vermiş ve o kanalda kullanılabilir adresi olan kişilerdir (geçerli E.164 telefon; alan adı noktalı e-posta: gönderimdeki kontrolle aynı kural). Daha önce izin verenlerin hepsi sayılıyor, geçersiz adresliler gönderimde atlanıyordu (953 kişide 6).
+- Okuma rolü telefon ve e-postayı görmez (D23); bunun için `crm.reachable` view'ı yalnızca kişi kimliği ve kanalı verir.

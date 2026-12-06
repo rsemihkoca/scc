@@ -20,3 +20,6 @@ GRANT SELECT (id, first_name, last_name, email, phone, city, country, birth_date
 GRANT SELECT (contact_id, type, occurred_at, category, product, amount_minor) ON crm.events TO crm_sender;
 ALTER ROLE crm_sender SET default_transaction_read_only = on;
 ALTER ROLE crm_sender SET statement_timeout = '5s';
+
+-- crm.reachable (01-schema.sql): ids only, for the audience counts.
+GRANT SELECT ON crm.reachable TO crm_reader;
