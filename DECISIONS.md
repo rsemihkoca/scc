@@ -172,7 +172,7 @@ Kullanıcının kararı (6 Aralık).
 
 ## D25 · AI çağrı bütçesi
 Kullanıcının kararı (6 Aralık).
-- Karar: `make prod` için varsayılan günde 5, ayda 50; yerelde `docker compose up` için günde 200, ayda 2000. İkisi de `AI_DAILY_LIMIT` ve `AI_MONTHLY_LIMIT` ile değiştirilebilir. Bir planlama denemesi, mesaj yazımı veya seçenek isteği bir birimdir; iç model çağrıları ayrı sayılmaz. Sayaç veritabanında kalır. Anahtarsız oynatma bütçeye takılmaz; anahtarlı mod kota dolunca kendiliğinden oynatmaya geçmez.
+- Karar: `make prod` için varsayılan günde 20, ayda 200 (kullanıcının kararı, 6 Aralık: bir brief birden fazla AI isteği yapar); yerelde `docker compose up` için günde 200, ayda 2000. İkisi de `AI_DAILY_LIMIT` ve `AI_MONTHLY_LIMIT` ile değiştirilebilir. Bir planlama denemesi, mesaj yazımı veya seçenek isteği bir birimdir; iç model çağrıları ayrı sayılmaz. Sayaç veritabanında kalır. Anahtarsız oynatma bütçeye takılmaz; anahtarlı mod kota dolunca kendiliğinden oynatmaya geçmez.
 
 ## D26 · Kod ilkeleri
 Kullanıcının kararı (6 Aralık). Her review bu listeye göre yapılır.

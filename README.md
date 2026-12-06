@@ -29,7 +29,7 @@ before committing.
   question. Suggest / Shorter / More urgent / Friendlier replay recorded options. Manual edits work
   without a key; AI requests without a matching recording need one.
 - **With a key** the AI is `claude-haiku-5-5`. The defaults are 200 AI requests a day and 2,000 a
-  month locally, 5 a day and 50 a month with `make prod` (`AI_DAILY_LIMIT`, `AI_MONTHLY_LIMIT`, D25).
+  month locally, 20 a day and 200 a month with `make prod` (`AI_DAILY_LIMIT`, `AI_MONTHLY_LIMIT`, D25).
   One request is a planning attempt, a message generation or an options request.
 - Only the UI (`127.0.0.1:5173`, API behind it at `/api`, OpenAPI `/openapi.json`, reference `/docs`) and
   Grafana (`127.0.0.1:3000`) are published. The dev UI also proxies `/metrics`; both modes proxy
