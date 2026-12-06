@@ -32,6 +32,7 @@ const examples = [
   "Ankara ve İzmir'deki 35 yaş ve üzeri kadınlara yeni serumu e-postayla duyur.",
   'Geçen ay parfüm satın alanlara yeni koleksiyonu tanıt.',
   'Send an SMS to customers in Germany who spent more than 3000 TL in the last 6 months.',
+  'Sadık müşterilerimize yeni parfüm koleksiyonunu duyur.', // unclear on purpose: the AI asks what "sadık" means
 ]
 </script>
 

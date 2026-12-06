@@ -18,8 +18,10 @@ open http://localhost:5173  # the app
 open http://localhost:3000  # Grafana: logs, traces and metrics in one place (dashboard "SCC")
 ```
 
-- **Without a key** the service replays recorded Claude answers (`scc-docs/ai-recordings/`): the example
-  briefs on the start screen work as they did with the model; anything new says it needs a key.
+- **Without a key** the service replays recorded Claude answers (`scc-docs/ai-recordings/`): the five example
+  briefs on the start screen run the whole flow as they did with the model (the last one asks a question;
+  its first answer is recorded), the messages stream, and Suggest / Shorter / More urgent / Friendlier give
+  their recorded options. Anything new (another brief, another answer, an edited message) says it needs a key.
 - **With a key** the AI is `claude-haiku-5-5`. Locally the budget is generous (200 AI requests a day:
   planning attempts, message writing and options; `AI_DAILY_LIMIT`, `AI_MONTHLY_LIMIT`); the hosted demo
   keeps 5 a day (D25).
