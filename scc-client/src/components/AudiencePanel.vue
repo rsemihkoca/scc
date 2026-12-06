@@ -15,6 +15,8 @@ const reachable = computed(() => {
   if (channels.value.length === 2) return c.sms + c.email - c.both
   return channels.value[0] === 'sms' ? c.sms : c.email
 })
+const funnelOf = (ch: 'sms' | 'email') => (props.audience.funnels ?? []).find((f) => f.channel === ch)
+
 // The four parts: a channel the brief did not ask for is dimmed (its people are not messaged on it).
 const cards = computed(() => {
   const c = props.audience.counts
@@ -54,16 +56,23 @@ const cards = computed(() => {
 
     <UAlert v-for="(w, i) in audience.warnings" :key="i" color="warning" variant="subtle" :title="w" />
 
-    <!-- Both channels share one row, each a funnel from everyone down to who is reached. -->
-    <div class="grid gap-3" :class="(audience.funnels ?? []).length > 1 ? 'md:grid-cols-2' : ''">
-      <UCard v-for="f in audience.funnels ?? []" :key="f.channel" :ui="{ header: 'px-4 py-2', body: 'p-4' }">
-        <template #header>
-          <UTooltip :text="`How the audience narrows on ${f.channel === 'sms' ? 'SMS' : 'email'}`">
-            <UIcon :name="f.channel === 'sms' ? 'i-lucide-message-square' : 'i-lucide-mail'" class="size-5 text-highlighted" />
-          </UTooltip>
-        </template>
-        <Funnel :funnel="f" :kinds="audience.kinds ?? []" />
-      </UCard>
+    <!-- Always two columns, SMS on the left and email on the right; a channel the brief does not
+         use keeps its place as an empty card, so the layout never moves. -->
+    <div class="grid gap-3 md:grid-cols-2">
+      <template v-for="ch in (['sms', 'email'] as const)" :key="ch">
+        <UCard v-if="funnelOf(ch)" :ui="{ header: 'px-4 py-2', body: 'p-4' }">
+          <template #header>
+            <UTooltip :text="`How the audience narrows on ${ch === 'sms' ? 'SMS' : 'email'}`">
+              <UIcon :name="ch === 'sms' ? 'i-lucide-message-square' : 'i-lucide-mail'" class="size-5 text-highlighted" />
+            </UTooltip>
+          </template>
+          <Funnel :funnel="funnelOf(ch)!" :kinds="audience.kinds ?? []" />
+        </UCard>
+        <div v-else class="rounded-lg border border-dashed border-default flex flex-col items-center justify-center gap-2 p-6 text-sm text-muted min-h-40">
+          <UIcon :name="ch === 'sms' ? 'i-lucide-message-square-off' : 'i-lucide-mail-x'" class="size-6 text-dimmed" />
+          This brief does not use {{ ch === 'sms' ? 'SMS' : 'email' }}
+        </div>
+      </template>
     </div>
   </div>
 </template>
