@@ -30,7 +30,7 @@ open http://localhost:3000  # Grafana: logs, traces and metrics in one place (da
 
 ```bash
 make test     # DSL, mock providers and the service against real PostgreSQL (scripted LLM), then a typed UI build
-make eval     # prompt regression: 29 real briefs against the real model (needs the key; costs a few cents)
+make eval     # prompt regression: 30 real briefs against the real model (needs the key; costs a few cents)
 ```
 
 ## What it does
@@ -109,7 +109,8 @@ HTML. They are visible in the deliveries list; no real key or secret is in the d
   campaign sends it (D45), but two different campaigns may both reach the same person.
 - No manual retry: retries are the system's (backoff on provider errors; on a saturated channel waits of
   1, 5 and 10 minutes, then sending pauses until the marketer resumes, D44; recovery after a crash; D40). A delivery that fails all its attempts stays failed; a stopped campaign is final.
-- The prompt eval (`make eval`, 29 real briefs, 29/29 with plan-v8) grades the reading's status and the
+- The prompt eval (`make eval`, 30 real briefs; 29/30 with plan-v8: the newest case, two cities and two
+  categories in one brief, still gets a question about the categories) grades the reading's status and the
   audience size, not the rule's every condition or the messages.
 
 ## Known limits (beyond this case's scale)
