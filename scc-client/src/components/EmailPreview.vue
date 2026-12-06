@@ -16,17 +16,19 @@ defineEmits<{ edit: [field: 'email_subject' | 'email_body'] }>()
   <div class="rounded-lg ring ring-default bg-default overflow-hidden flex flex-col">
     <div class="px-4 py-3 border-b border-default bg-elevated">
       <div class="text-xs text-muted">From: L'Oréal · To: Ayşe</div>
-      <div class="font-semibold text-highlighted">
+      <!-- The subject line and the body area are each one place: a double-click anywhere edits it. -->
+      <div class="font-semibold text-highlighted cursor-text select-none" title="Double-click to edit" @dblclick="$emit('edit', 'email_subject')">
         <slot name="subject">
-          <span class="cursor-text" title="Double-click to edit" @dblclick="$emit('edit', 'email_subject')">
+          <span>
             <template v-for="(part, i) in subject" :key="i"><span :class="{ 'text-primary': part.name }">{{ part.text }}</span></template>
           </span>
         </slot>
       </div>
     </div>
-    <div class="flex-1 min-h-0 px-4 py-3 text-sm whitespace-pre-wrap overflow-auto" :class="{ 'min-h-32': writing }">
+    <div class="flex-1 min-h-0 px-4 py-3 text-sm whitespace-pre-wrap overflow-auto cursor-text select-none" :class="{ 'min-h-32': writing }"
+      title="Double-click to edit" @dblclick="$emit('edit', 'email_body')">
       <slot name="body">
-        <span class="cursor-text" title="Double-click to edit" @dblclick="$emit('edit', 'email_body')">
+        <span>
           <template v-for="(part, i) in body" :key="i"><span :class="{ 'text-primary font-medium': part.name }">{{ part.text }}</span></template>
         </span>
       </slot>

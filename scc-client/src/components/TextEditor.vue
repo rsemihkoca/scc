@@ -137,7 +137,7 @@ defineExpose({
 .scc-editor .cm-editor { padding: 0.5rem 0.75rem; }
 .scc-bare .cm-editor { padding: 0; background: transparent; }
 .scc-bare .cm-editor.cm-focused { outline: none; }
-.scc-bare .cm-content { padding: 0; font: inherit; }
+.scc-bare .cm-content { padding: 0; font: inherit; user-select: text; -webkit-user-select: text; } /* the preview around it is not selectable */
 /* The caret in the theme's text color (CodeMirror's default is black: invisible on dark). */
 .scc-editor .cm-content { caret-color: var(--ui-text-highlighted); }
 .scc-editor .cm-cursor, .scc-editor .cm-dropCursor { border-left: 2px solid var(--ui-primary); }

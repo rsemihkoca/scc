@@ -15,9 +15,11 @@ defineEmits<{ edit: [] }>()
   <div class="w-full bg-elevated flex flex-col overflow-hidden" :class="wide ? 'rounded-lg ring ring-default px-4 py-3' : 'rounded-[2rem] ring-4 ring-accented p-3'">
     <div class="text-center text-xs text-muted mb-3">L'Oréal · SMS</div>
     <div class="flex-1 min-h-0 overflow-auto flex flex-col justify-end">
-      <div class="self-start max-w-[90%] rounded-2xl rounded-bl-sm bg-accented px-3 py-2 text-sm whitespace-pre-wrap text-highlighted">
+      <!-- The whole bubble is the text's place: a double-click anywhere on it edits it. -->
+      <div class="self-start max-w-[90%] cursor-text select-none rounded-2xl rounded-bl-sm bg-accented px-3 py-2 text-sm whitespace-pre-wrap text-highlighted"
+        title="Double-click to edit" @dblclick="$emit('edit')">
         <slot name="text">
-          <span class="cursor-text" title="Double-click to edit" @dblclick="$emit('edit')">
+          <span>
             <template v-for="(part, i) in shown" :key="i"><span :class="{ 'text-primary font-medium': part.name }">{{ part.text }}</span></template>
           </span>
         </slot>

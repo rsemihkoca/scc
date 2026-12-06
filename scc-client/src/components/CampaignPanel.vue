@@ -106,6 +106,12 @@ function removeVariable(f: keyof Message, ph: string): void {
 }
 const variables = (f: keyof Message) => (spec(f)?.placeholders ?? []).map((ph) => ({ id: ph, label: placeholderLabel[ph] ?? ph }))
 const insertItems = (f: keyof Message) => variables(f).map((v) => ({ label: v.label, icon: 'i-lucide-braces', onSelect: () => insertInto(f, `{{${v.id}}}`) }))
+// The bar's "Insert variable": one group per text, each with the variables that text may use.
+const variableGroups = computed(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => [
+  { type: 'label' as const, label: ({ sms: 'SMS', email_subject: 'Email subject', email_body: 'Email body' })[f] },
+  ...insertItems(f),
+]))
+
 // Inserting into a text not being edited opens it first (at its end), then inserts.
 async function insertInto(f: keyof Message, text: string): Promise<void> {
   if (editing.value !== f) { startEdit(f); await nextTick() }
@@ -169,6 +175,8 @@ const sectionNotes = (fields: readonly (keyof Message)[]) => problems.value.filt
 // Preview mode, and one text at a time in edit mode (double-click it; Escape or clicking away ends).
 const editing = ref<keyof Message | ''>('')
 function startEdit(f: keyof Message): void {
+  if (editing.value === f) return // already editing it: a double-click in the editor selects a word, as usual
+  window.getSelection()?.removeAllRanges() // the double-click's own word selection
   if (!approved.value && latest.value && writing.value.kind !== 'writing') editing.value = f
 }
 
@@ -266,9 +274,6 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
               :class="{ 'mx-auto max-w-sm': ch.id === 'sms' }">
               <span v-for="f in ch.fields" :key="`t${f}`" class="flex items-center gap-2">
                 <span class="text-muted">{{ labels[f] }}</span>
-                <UDropdownMenu :items="insertItems(f)" :disabled="approved">
-                  <UButton size="xs" variant="ghost" icon="i-lucide-braces" label="Insert variable" :disabled="approved" />
-                </UDropdownMenu>
                 <span :class="counter(f).over ? 'text-warning font-medium' : 'text-muted'" class="tabular-nums">
                   {{ counter(f).n }}<template v-if="counter(f).max">/{{ counter(f).max }}</template>
                 </span>
@@ -349,7 +354,9 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
           <UButton v-if="!latest" size="xs" color="primary" variant="solid" icon="i-lucide-sparkles" label="Write the messages" @click="write" />
           <template v-else>
             <UButton v-for="q in quick" :key="q.label" size="xs" variant="soft" :icon="q.icon" :label="q.label" @click="askWith(q.request)" />
-            <UButton size="xs" variant="ghost" icon="i-lucide-refresh-cw" label="Write again" :disabled="changed || action.isPending.value" @click="write" />
+            <UDropdownMenu :items="variableGroups">
+              <UButton size="xs" variant="soft" icon="i-lucide-braces" label="Insert variable" />
+            </UDropdownMenu>
           </template>
         </template>
       </div>
