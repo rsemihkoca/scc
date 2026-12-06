@@ -29,7 +29,21 @@ func (d describer) window(w rule.Window) string {
 	if !i.ToInclusive {
 		to = to.Add(-time.Second)
 	}
-	return fmt.Sprintf("between %s and %s", i.From.In(d.loc).Format(layout), to.In(d.loc).Format(layout))
+	return fmt.Sprintf("between %s and %s (%s)", i.From.In(d.loc).Format(layout), to.In(d.loc).Format(layout), origin(w, d.now, d.loc))
+}
+
+// origin says how the dates were computed, so the marketer can check them: "last 30 days, counted
+// back from 6 Dec 2026 10:48", "last month".
+func origin(w rule.Window, now time.Time, loc *time.Location) string {
+	switch w := w.(type) {
+	case rule.LastDays:
+		return fmt.Sprintf("the last %d days, counted back from %s", w.Days, now.In(loc).Format("2 Jan 2006 15:04"))
+	case rule.Calendar:
+		return strings.ReplaceAll(string(w.Period), "_", " ") + ", calendar"
+	case rule.Between:
+		return "dates from the brief"
+	}
+	return ""
 }
 
 func category(c rule.Category) string {

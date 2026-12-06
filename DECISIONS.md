@@ -132,10 +132,10 @@ Case'e göre değerlendirildi (6 Aralık): case'in kuralı "aynı kişiye aynı 
 - Karar: Aynı mesajın iki kez gitmemesi kampanya + kişi + kanal tekilliğiyle garanti edilir. Farklı kampanyalar arasında frekans sınırı yok; çekirdek akışa ek karmaşıklık getirmemek için uyarı da şimdilik yok.
 - İleride: onay ekranında "bu kişilerden N'i son 24 saatte başka bir kampanya aldı" bilgisi (Fable önerisi).
 
-## D21 · Restate değerlendirildi, şimdilik yok
+## D21 · Restate kullanılmıyor
 - Restate (dayanıklı yürütme) brief planlamasında şunları kendiliğinden verirdi: brief başına tek yazıcı (virtual object, bizim kilidimiz), her AI çağrısının günlüğe yazılması (servis çökerse kaldığı adımdan devam, ödenmiş çağrı tekrar edilmez), "planlanıyor" durumunun ve yarım kalan planı yeniden başlatmanın ücretsiz gelmesi. Gönderimde de duraklat/devam/dur için uygun.
 - Ayrıntılı araştırma (6 Aralık, `scc-docs/research/2026-12-06-restate.md`): Restate'te saniye başına hız sınırı yok (sadece eşzamanlılık sınırı), yan etkiler tam olarak bir kez değil (idempotency anahtarı yine şart), lisans BSL, gönderimde ikinci bir doğruluk kaynağı yaratır. Gönderim için outbox daha basit; planlama için uygun ama şart değil.
-- Elendi (şimdilik): ayrı bir sunucu ve SDK modeli ekler; değerlendirenin de bunu öğrenmesi gerekir. Bir marka = bir servis örneği olduğu için süreç içi kilit + Postgres'te saklanan "planning" durumu + outbox aynı garantileri bu ölçekte veriyor. Gönderim birden fazla örneğe çıkarsa yeniden değerlendirilir.
+- Elendi (kullanıcının kararı, 6 Aralık): ciddi bir basitlik ve kod azalması getirmiyor. Planlamada verdiği şeyler (kilit, "planlanıyor" durumu, yeniden deneme) yazılmış ve test edilmiş durumda; gönderimde de sorumlulukları üstlenmiyor (bkz. D27). Ayrı bir sunucu, SDK modeli ve deterministik tekrar kuralları ekler; değerlendirenin de bunu öğrenmesi gerekir. Bir marka = bir servis örneği olduğu için süreç içi kilit + Postgres'te saklanan "planning" durumu + outbox aynı garantileri bu ölçekte veriyor. Gönderim birden fazla örneğe çıkarsa yeniden değerlendirilir.
 
 ## D22 · AI'ın hesap verebilirliği: açık > örtük
 Kullanıcının kararı (6 Aralık). Mimari ilke.
@@ -169,3 +169,26 @@ Kullanıcının kararı (6 Aralık). Her review bu listeye göre yapılır.
 - Sıfır kırılganlık; strictly typed (null yok, eksik alan yeni bir tiptir).
 - Deterministik, stokastik değil: async, timeout ve hata durumlarında ne olacağı kodda açıkça yazılıdır.
 - Basit ve okunur; aynı işi yapan güvenilir, yaygın bir üçüncü parti kütüphane/pattern/entegrasyon varsa onu kullan (D10).
+
+## D27 · Gönderim kuyruğu: River (OSS)
+Kullanıcının kararı (6 Aralık). Araştırma: `scc-docs/research/2026-12-06-river.md`.
+- Karar: Gönderim işleri River ile çalışır (Go, Postgres üstünde iş kuyruğu, MPL-2.0). Kendi gönderim tablomuz (`deliveries`) iş kayıtlarının yanında durur.
+- Neden River:
+  - **Transactional:** işler onayın kendi transaction'ında kuyruğa yazılır (`InsertManyTx`). Onay geri alınırsa iş de yoktur; ayrı bir outbox ve aktarıcı süreç yazmayız. Veritabanımız zaten Postgres: yeni bir altyapı (Redis, ayrı sunucu) gelmez.
+  - **Hazır sorumluluklar:** yeniden deneme ve backoff, 429'da `Retry-After` kadar erteleme (deneme hakkından düşmez), kalıcı hatada iptal, kuyruk duraklatma/devam ettirme, çöken işlerin kurtarılması (kaldığı yerden devam). Bunlar bizim yazacağımız ~600-1.000 satırdı.
+  - **Görünürlük:** River UI işleri durumlarına göre gösterir, tekrar dener, iptal eder (operasyon ekranı); metrik middleware'i hazır. İş ekranı (kampanya bazında gönderildi/başarısız/bekliyor) yine bizim `deliveries` tablomuzdan gelir.
+  - Test yardımcıları (`rivertest`) gerçek Postgres'le çalışır; testlerimizin yaklaşımıyla aynı.
+- River'ın üstlenmediği, bizde kalanlar:
+  - **İdempotency (en önemlisi):** River işi en az bir kez çalıştırır; provider çağrısından sonra, kaydetmeden önce çökme olursa iş tekrar çalışır. Bu yüzden: `UNIQUE(campaign_id, contact_id, channel)` kalıcı "iki kez yok" garantisidir; gönderim kimliği provider'a idempotency anahtarı olarak gider (provider aynı anahtarı ikinci kez göndermez); "gönderildi" kaydı ile işin tamamlanması tek transaction'dadır; iş başlarken kayıt zaten "gönderildi" ise hiçbir şey yapılmaz.
+  - **Kanal başına saniyede 100:** OSS'de hız sınırı yok (Pro'daki sınır eşzamanlılık, saniye değil) → kanal başına `x/time/rate`; tek süreç için doğru.
+  - **Rıza gönderim anında (D23).**
+- Riskler: 0.x sürüm (kırıcı değişiklikler changelog'da), sürüm sabitlenir. Alternatifler ve neden elendikleri araştırma dosyasında (Temporal, Restate, Asynq, NATS…).
+
+## D28 · SMS 160 karakter
+Kullanıcıyla değerlendirildi (6 Aralık).
+- Neden 160: tek bir SMS'in boyu. GSM-7 alfabesiyle 160 karakter tek parçadır; aşarsa mesaj parçalara bölünür (parça başına 153), her parça ayrı ücretlendirilir ve bazı operatörlerde birleşmeden ayrı mesajlar olarak gelir. Türkçe karakterler (ş, ğ, ı, İ) mesajı UCS-2 kodlamasına geçirir: parça başına 70. Yani bu bir yasal ceza değil, maliyet ve alıcı deneyimi meselesi; case bunu kesin bir kural olarak koymuş ("SMS en fazla 160 karakter").
+- Karar: Sınır kişiye giden gerçek metne uygulanır ({{first_name}} doldurulmuş hali), şablona değil.
+  - Şablon, değişken en kısa haliyle (baş harf, "L.") 160'ı aşıyorsa kabul edilmez (AI'a bir kez geri gönderilir, düzenlemede hata gösterilir).
+  - Gönderimde bir kişinin adıyla 160 aşılıyorsa ad kısaltılır, deterministik sırayla: tam ad → ilk ad ("Muhammed Ali" → "Muhammed") → baş harf ("M."). Onay ekranında kaç kişinin kısaltılmış ad alacağı gösterilir.
+  - Karakter sayısı Unicode karakter (rune) olarak sayılır; kodlama ve parça sayısı bilgi olarak gösterilir.
+- Email konusu 80 karakter için aynı kural.
