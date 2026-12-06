@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	pg "github.com/go-jet/jet/v2/postgres"
+	"scc/brief-service/briefdb"
 	ct "scc/dsl/crm/table"
 
 	"github.com/jackc/pgx/v5"
@@ -139,11 +140,7 @@ func NewNames(db *pgxpool.Pool) *Names { return &Names{db: db} }
 
 // FirstNames returns the first name of each contact id.
 func (n *Names) FirstNames(ctx context.Context, ids []int64) (map[int64]string, error) {
-	in := make([]pg.Expression, len(ids))
-	for i, id := range ids {
-		in[i] = pg.Int(id)
-	}
-	sql, args := pg.SELECT(ct.Contacts.ID, ct.Contacts.FirstName).FROM(ct.Contacts).WHERE(ct.Contacts.ID.IN(in...)).Sql()
+	sql, args := pg.SELECT(ct.Contacts.ID, ct.Contacts.FirstName).FROM(ct.Contacts).WHERE(briefdb.AnyID(ct.Contacts.ID, ids)).Sql()
 	rows, err := n.db.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err

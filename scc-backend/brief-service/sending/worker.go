@@ -53,16 +53,18 @@ func (w *worker) NextRetry(job *river.Job[SendArgs]) time.Time {
 //   - provider says 429              → wait Retry-After (snooze); after MaxSnoozes: failed
 //   - provider refused (4xx)         → failed
 //   - provider error, timeout, down  → retried with backoff; after MaxAttempts: failed
+//   - our own database or the CRM down → wait (snooze), not counted as an attempt: the delivery
+//     is not given up because of us, and the sender re-enqueues a lost job on start and resume
 func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error) {
-	ctx = observe.Continue(ctx, job.Args.Trace)
-	ctx, span := observe.Start(ctx, observe.OpDeliver, attribute.Int64("delivery_id", job.Args.DeliveryID), attribute.Int("attempt", job.Attempt))
+	ctx, span := observe.StartLinked(ctx, observe.OpDeliver, job.Args.Trace, // its own trace, linked to the approval's
+		attribute.Int64("delivery_id", job.Args.DeliveryID), attribute.Int("attempt", job.Attempt))
 	defer func() { observe.End(span, err) }()
 	d, err := w.s.rows.load(ctx, job.Args.DeliveryID)
 	if errors.Is(err, errNoDelivery) {
 		return river.JobCancel(err)
 	}
 	if err != nil {
-		return err
+		return w.wait(ctx, err)
 	}
 	if d.Status != Pending {
 		return nil
@@ -82,27 +84,29 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	case errors.Is(err, crm.ErrUnknownContact):
 		return w.finish(ctx, job, d, SkippedNoConsent, "", "the contact is no longer in the CRM")
 	case err != nil:
-		return err
+		return w.wait(ctx, err)
 	case !who.Consent:
 		return w.finish(ctx, job, d, SkippedNoConsent, "", "no "+d.Channel+" consent at send time")
 	case !validAddress(d.Channel, who.Address):
-		return w.finish(ctx, job, d, SkippedInvalidAddress, "", fmt.Sprintf("%q is not a usable %s address", who.Address, d.Channel))
+		// The address itself stays in the CRM (no personal data in the brief database, D24).
+		return w.finish(ctx, job, d, SkippedInvalidAddress, "", map[string]string{
+			"sms": "the phone number is not a valid E.164 number", "email": "the email address is not valid"}[d.Channel])
 	}
 
 	if err := w.s.limiters[d.Channel].Wait(ctx); err != nil {
-		return err
+		return w.wait(ctx, err)
 	}
-	sent := time.Now()
+	started := time.Now()
 	o := w.s.provider.Send(ctx, d.Channel, strconv.FormatInt(d.ID, 10), render(d, who))
 	span.SetAttributes(attribute.Int64("campaign_id", d.CampaignID), attribute.String("channel", d.Channel))
-	w.s.rows.attempt(ctx, d.ID, d.Channel, job.Attempt, o, time.Since(sent), w.s.clock())
+	w.s.rows.attempt(context.WithoutCancel(ctx), d.ID, d.Channel, job.Attempt, o, time.Since(started), w.s.clock())
 	switch o := o.(type) {
 	case Accepted:
 		return w.finish(ctx, job, d, Sent, o.ID, "")
 	case Throttled:
 		n, err := w.s.rows.snooze(ctx, d.ID)
 		if err != nil {
-			return err
+			return w.wait(ctx, err)
 		}
 		if n > w.s.cfg.MaxSnoozes {
 			return w.finish(ctx, job, d, Failed, "", fmt.Sprintf("the provider throttled it %d times", n))
@@ -119,29 +123,39 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	return fmt.Errorf("unknown provider outcome")
 }
 
-// finish writes the final status and completes the job in the same transaction (D27).
-func (w *worker) finish(ctx context.Context, job *river.Job[SendArgs], d delivery, s Status, providerID, detail string) error {
+// wait: something on our side failed (a database, the CRM, a cancelled context). The job tries
+// again after a pause without spending one of the delivery's attempts.
+func (w *worker) wait(ctx context.Context, err error) error {
+	w.s.log.WarnContext(ctx, "delivery waits: our side failed", "err", err)
+	return river.JobSnooze(w.s.cfg.Backoff)
+}
+
+// finish writes the final status and completes the job in the same transaction (D27). If that
+// fails the job waits and runs again; the row is still pending, so nothing is lost or sent twice
+// (the provider answers a repeated key with the first result).
+func (w *worker) finish(ctx context.Context, job *river.Job[SendArgs], d delivery, status Status, providerID, detail string) error {
 	err := pgx.BeginFunc(ctx, w.s.db, func(tx pgx.Tx) error {
-		if err := finishTx(ctx, tx, d, s, providerID, detail, w.s.clock()); err != nil {
+		if err := finishTx(ctx, tx, d, status, providerID, detail, w.s.clock()); err != nil {
 			return err
 		}
 		_, err := river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job)
 		return err
 	})
-	if err == nil {
-		observe.Deliveries.WithLabelValues(d.Channel, string(s)).Inc()
+	if err != nil {
+		return w.wait(ctx, err)
 	}
-	return err
+	observe.Deliveries.WithLabelValues(d.Channel, string(status)).Inc()
+	return nil
 }
 
 // render is the message as this person receives it: the name filled in, shortened when the SMS or
 // subject would not fit otherwise (D28, the rule the marketer accepted at approval).
 func render(d delivery, who crm.Reachable) Outgoing {
 	if d.Channel == "sms" {
-		text, _, _ := campaign.Personalize(d.Message.SMS, campaign.ToGSM(who.FirstName), 160) // one SMS, standard characters
+		text, _ := campaign.Personalize(d.Message.SMS, campaign.SMSName(who.FirstName), campaign.SMSSpec) // one SMS, standard characters
 		return Outgoing{To: who.Address, Text: text}
 	}
-	subject, _, _ := campaign.Personalize(d.Message.EmailSubject, who.FirstName, 80)
+	subject, _ := campaign.Personalize(d.Message.EmailSubject, who.FirstName, campaign.SubjectSpec)
 	return Outgoing{To: who.Address, Subject: subject, Text: campaign.Fill(d.Message.EmailBody, who.FirstName)}
 }
 

@@ -26,36 +26,47 @@ import (
 type Op string
 
 const (
-	OpPlanAttempt   Op = "plan.attempt"      // brief_id, version
-	OpAICall        Op = "ai.call"           // call
-	OpEvaluate      Op = "audience.evaluate" // detail
-	OpGenerate      Op = "campaign.generate" // campaign_id
-	OpApprove       Op = "campaign.approve"  // campaign_id
-	OpEnqueue       Op = "sending.enqueue"   // campaign_id
-	OpDeliver       Op = "sending.deliver"   // delivery_id, campaign_id, channel
-	OpProviderCall  Op = "provider.call"     // channel
-	OpRecoverOnBoot Op = "plan.recover"
+	OpPlanAttempt Op = "plan.attempt"      // brief_id, version
+	OpAICall      Op = "ai.call"           // call
+	OpEvaluate    Op = "audience.evaluate" // detail
+	OpGenerate    Op = "campaign.generate" // campaign_id
+	OpApprove     Op = "campaign.approve"  // campaign_id
+	OpEnqueue     Op = "sending.enqueue"   // campaign_id
+	OpDeliver     Op = "sending.deliver"   // delivery_id, campaign_id, channel
 )
 
 var required = map[Op][]attribute.Key{
-	OpPlanAttempt:  {"brief_id", "version"},
-	OpAICall:       {"call"},
-	OpEvaluate:     {"detail"},
-	OpGenerate:     {"campaign_id"},
-	OpApprove:      {"campaign_id"},
-	OpEnqueue:      {"campaign_id"},
-	OpDeliver:      {"delivery_id", "campaign_id", "channel"},
-	OpProviderCall: {"channel"},
+	OpPlanAttempt: {"brief_id", "version"},
+	OpAICall:      {"call"},
+	OpEvaluate:    {"detail"},
+	OpGenerate:    {"campaign_id"},
+	OpApprove:     {"campaign_id"},
+	OpEnqueue:     {"campaign_id"},
+	OpDeliver:     {"delivery_id"}, // campaign_id and channel are added once the row is read
 }
 
 var tracer = otel.Tracer("scc/brief-service")
 
 // Start starts a span for op. End it with End.
 func Start(ctx context.Context, op Op, attrs ...attribute.KeyValue) (context.Context, trace.Span) {
+	return start(ctx, op, attrs)
+}
+
+// StartLinked starts op as its own trace, linked to the one in c: a campaign's thousands of
+// deliveries are not one giant trace, and each still points at the approval that caused it.
+func StartLinked(ctx context.Context, op Op, c Carrier, attrs ...attribute.KeyValue) (context.Context, trace.Span) {
+	from := trace.SpanContextFromContext(Continue(context.Background(), c))
+	if !from.IsValid() {
+		return start(ctx, op, attrs)
+	}
+	return start(ctx, op, attrs, trace.WithNewRoot(), trace.WithLinks(trace.Link{SpanContext: from}))
+}
+
+func start(ctx context.Context, op Op, attrs []attribute.KeyValue, opts ...trace.SpanStartOption) (context.Context, trace.Span) {
 	if u := User(ctx); u != "" {
 		attrs = append(attrs, attribute.String("user.id", u))
 	}
-	ctx, span := tracer.Start(ctx, string(op), trace.WithAttributes(attrs...))
+	ctx, span := tracer.Start(ctx, string(op), append(opts, trace.WithAttributes(attrs...))...)
 	for _, k := range required[op] {
 		if !has(attrs, k) {
 			span.AddEvent("context_missing", trace.WithAttributes(attribute.String("key", string(k))))

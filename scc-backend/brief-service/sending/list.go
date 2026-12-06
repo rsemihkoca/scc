@@ -55,18 +55,14 @@ func (s *Sender) List(ctx context.Context, campaignID int64, f Filter) (Page, er
 		where = where.AND(d.Channel.EQ(pg.String(f.Channel)))
 	}
 	if strings.TrimSpace(f.Person) != "" {
-		ids, err := s.contacts.Search(ctx, f.Person, 1000)
+		ids, err := s.contacts.Search(ctx, f.Person, 50000)
 		if err != nil {
 			return Page{}, err
 		}
 		if len(ids) == 0 {
 			return Page{Rows: []Row{}}, nil
 		}
-		in := make([]pg.Expression, len(ids))
-		for i, id := range ids {
-			in[i] = pg.Int(id)
-		}
-		where = where.AND(d.ContactID.IN(in...))
+		where = where.AND(briefdb.AnyID(d.ContactID, ids))
 	}
 	if f.Before > 0 {
 		where = where.AND(d.ID.LT(pg.Int(f.Before)))

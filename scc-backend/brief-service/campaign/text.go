@@ -2,6 +2,7 @@ package campaign
 
 import (
 	"fmt"
+	"golang.org/x/text/unicode/norm"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -18,14 +19,35 @@ type Spec struct {
 	GSMOnly      bool              `json:"gsm_only" doc:"standard SMS characters only (Turkish letters are written without accents)"`
 	Alphabet     string            `json:"alphabet" doc:"the characters allowed when gsm_only; empty: any"`
 	Fold         map[string]string `json:"fold" doc:"how a character outside the alphabet is written (ş→s); the editor's Fix applies it"`
+	CountsTwice  string            `json:"counts_twice" doc:"characters that take two of the limit (an SMS: € ^ { } [ ] ~ | \\)"`
 	Placeholders []string          `json:"placeholders"`
 }
+
+// Size is how much of the limit a text uses: characters, and for an SMS septets (€ ^ { } [ ] ~ | \
+// take two in the GSM alphabet, so 160 of them would not fit one SMS).
+func (s Spec) Size(text string) int {
+	n := utf8.RuneCountInString(text)
+	if s.CountsTwice != "" {
+		for _, r := range text {
+			if strings.ContainsRune(s.CountsTwice, r) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// The specs by name, for the code that fills a message for one person.
+var (
+	SMSSpec     = Specs[0]
+	SubjectSpec = Specs[1]
+)
 
 // Placeholder is the only variable a text may use.
 const Placeholder = "first_name"
 
 var Specs = []Spec{
-	{Field: "sms", MaxChars: 160, GSMOnly: true, Alphabet: gsm7 + gsm7Extended, Fold: gsmPairs, Placeholders: []string{Placeholder}},
+	{Field: "sms", MaxChars: 160, GSMOnly: true, Alphabet: gsm7 + gsm7Extended, CountsTwice: gsm7Extended, Fold: gsmPairs, Placeholders: []string{Placeholder}},
 	{Field: "email_subject", MaxChars: 80, Fold: map[string]string{}, Placeholders: []string{Placeholder}},
 	{Field: "email_body", MaxChars: 0, Fold: map[string]string{}, Placeholders: []string{Placeholder}},
 }
@@ -75,15 +97,12 @@ func Check(m Message) []Problem {
 				out = append(out, Problem{spec.Field, "not_gsm", fmt.Sprintf("%s has characters an SMS cannot carry: %s", spec.Field, bad)})
 			}
 		}
-		if n := Length(text, "A."); spec.MaxChars > 0 && n > spec.MaxChars {
+		if n := spec.Size(Fill(text, "A.")); spec.MaxChars > 0 && n > spec.MaxChars {
 			out = append(out, Problem{spec.Field, "too_long", fmt.Sprintf("%s is %d characters even with the shortest name; the limit is %d", spec.Field, n, spec.MaxChars)})
 		}
 	}
 	return out
 }
-
-// Length is the text's length in characters with name filled in.
-func Length(text, name string) int { return utf8.RuneCountInString(Fill(text, name)) }
 
 // Fill puts name in every {{first_name}}.
 func Fill(text, name string) string {
@@ -109,17 +128,35 @@ func NameForms(name string) []string {
 	return forms
 }
 
-// Personalize fills text with the longest form of name that keeps it within max (0: no limit).
-// fits=false only if even the initial does not fit, which Check already refuses before approval.
-func Personalize(text, name string, max int) (out string, shortened, fits bool) {
+// Personalize fills text with the longest form of name that keeps it within the spec's limit.
+// Check refuses, before approval, a text that does not fit even with an initial, so the shortest
+// form always fits.
+func Personalize(text, name string, spec Spec) (out string, shortened bool) {
 	forms := NameForms(name)
 	for i, f := range forms {
 		out = Fill(text, f)
-		if max == 0 || utf8.RuneCountInString(out) <= max {
-			return out, i > 0, true
+		if spec.MaxChars == 0 || spec.Size(out) <= spec.MaxChars {
+			return out, i > 0
 		}
 	}
-	return out, len(forms) > 1, false
+	return out, len(forms) > 1
+}
+
+// SMSName is a first name as an SMS can carry it: Turkish letters without accents (ToGSM), other
+// accents dropped (María → Maria), and any letter still outside the alphabet left out (a name in
+// another script: no name). Deterministic.
+func SMSName(name string) string {
+	folded := ToGSM(name)
+	if nonGSM(folded) == "" {
+		return folded
+	}
+	var b strings.Builder
+	for _, r := range norm.NFD.String(folded) {
+		if strings.ContainsRune(gsm7, r) {
+			b.WriteRune(r)
+		}
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // ToGSM writes Turkish (and a few other) letters the standard SMS alphabet does not have without

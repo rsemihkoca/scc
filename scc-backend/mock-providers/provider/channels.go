@@ -31,7 +31,7 @@ var SMS = Channel{Name: "sms", Valid: ValidPhone, Read: func(body []byte) (strin
 	if strings.TrimSpace(r.Text) == "" {
 		return "", errors.New("text is required")
 	}
-	if n := utf8.RuneCountInString(r.Text); n > 160 || !gsm7Only(r.Text) {
+	if n := septets(r.Text); n > 160 || !gsm7Only(r.Text) {
 		return "", errors.New("one SMS only: at most 160 standard (GSM-7) characters")
 	}
 	return r.To, nil
@@ -39,6 +39,17 @@ var SMS = Channel{Name: "sms", Valid: ValidPhone, Read: func(body []byte) (strin
 
 const gsm7 = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?" +
 	"¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà^{}\\[~]|€\f"
+
+// septets: € ^ { } [ ] ~ | \ take two of an SMS's 160.
+func septets(s string) int {
+	n := utf8.RuneCountInString(s)
+	for _, r := range s {
+		if strings.ContainsRune("^{}\\[~]|€\f", r) {
+			n++
+		}
+	}
+	return n
+}
 
 func gsm7Only(s string) bool {
 	for _, r := range s {

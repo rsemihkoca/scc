@@ -64,8 +64,10 @@ function save(): void {
 
 const spec = (field: string) => details.value?.specs.find((s) => s.field === field)
 const counter = (field: keyof Message) => {
-  const max = spec(field)?.max_chars ?? 0
-  const n = length(edit[field])
+  const sp = spec(field)
+  const max = sp?.max_chars ?? 0
+  const twice = [...edit[field]].filter((ch) => sp?.counts_twice.includes(ch)).length // € in an SMS takes two
+  const n = length(edit[field]) + twice
   return { n, max, over: max > 0 && n > max }
 }
 const placeholderText = '{{first_name}}'

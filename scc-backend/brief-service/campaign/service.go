@@ -332,7 +332,7 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 			return Review{}, err
 		}
 		for _, cid := range smsIDs {
-			if _, shortened, _ := Personalize(msg.SMS, ToGSM(names[cid]), 160); shortened {
+			if _, shortened := Personalize(msg.SMS, SMSName(names[cid]), SMSSpec); shortened {
 				r.ShortenedNames++
 			}
 		}
@@ -371,6 +371,10 @@ func (s *Service) Approve(ctx context.Context, id int64, version int, acknowledg
 	a := Approval{MessageVersion: version, Acknowledged: texts, SMSRecipients: r.SMSRecipients,
 		EmailRecipients: r.EmailRecipients, ApprovedAt: s.Clock(), TraceID: observe.TraceID(ctx)}
 	if err := s.Store.Approve(ctx, id, a, r.recipients, s.OnApproved); err != nil {
+		// Two approvals at once: the other one won. Same version: it is done, answer as done.
+		if prev, perr := s.Store.ApprovalOf(ctx, id); errors.Is(err, ErrBadTransition) && perr == nil && prev.MessageVersion == version {
+			return s.Get(ctx, id)
+		}
 		return Details{}, err
 	}
 	s.Log.Info("approved", "campaign", id, "version", version, "sms", r.SMSRecipients, "email", r.EmailRecipients)

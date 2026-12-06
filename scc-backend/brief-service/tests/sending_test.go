@@ -471,6 +471,25 @@ func TestARestartedSenderContinuesWhereItLeftOff(t *testing.T) {
 	require.Equal(t, 1, st.MaxPerKey)
 }
 
+// A delivery whose job River gave up on (our database or the CRM was down through every attempt)
+// is not left pending for good: a starting sender gives every pending delivery its job back, and
+// a delivery that still has one is not queued twice.
+func TestLostJobsComeBackWhenTheSenderStarts(t *testing.T) {
+	e := newSendEnv(t, reliable, nil)
+	s := e.start()
+	ctx := context.Background()
+	id := e.campaign(s, []string{"sms"}, people(30)...)
+	require.NoError(t, s.Kill(ctx))
+	// Lose the jobs of the deliveries not sent yet, as River does when it discards them.
+	testdb.Exec(t, e.brief, fmt.Sprintf(`DELETE FROM river_job WHERE (args->>'delivery_id')::bigint IN
+		(SELECT id FROM deliveries WHERE campaign_id = %d AND status = 'pending')`, id))
+
+	again := e.start()
+	p := e.waitFinal(again, id, 20*time.Second)
+	require.Equal(t, 30, p.SMS.Sent)
+	require.Equal(t, 1, e.stats().MaxPerKey)
+}
+
 // The approval's transaction: a rollback leaves no job and no started campaign.
 func TestARolledBackApprovalQueuesNothing(t *testing.T) {
 	e := newSendEnv(t, reliable, nil)

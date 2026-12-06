@@ -14,7 +14,7 @@ const router = useRouter()
 
 const r = computed(() => review.data.value)
 const ready = computed(() => !!r.value && r.value.warnings.every((w) => accepted.value.includes(w.id)))
-const approved = computed(() => props.details.campaign.status === 'approved')
+const approved = computed(() => props.details.campaign.status !== 'draft') // approved, then sending at once
 
 function approve(): void {
   if (!r.value || action.isPending.value) return // once (the server also answers a repeat as done)

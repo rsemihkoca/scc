@@ -138,7 +138,11 @@ func (s *Sender) addQueue(campaignID int64) error {
 	if _, done := s.queues.LoadOrStore(name, true); done {
 		return nil
 	}
-	return s.river.Queues().Add(name, river.QueueConfig{MaxWorkers: s.cfg.WorkersPerCampaign})
+	err := s.river.Queues().Add(name, river.QueueConfig{MaxWorkers: s.cfg.WorkersPerCampaign})
+	if err != nil {
+		s.queues.Delete(name) // the next call tries again
+	}
+	return err
 }
 
 // Start runs the sender, with the queues of every campaign still sending or paused: a restarted
@@ -155,7 +159,9 @@ func (s *Sender) Start(ctx context.Context) error {
 		return err
 	}
 	for _, id := range ids {
-		if err := s.addQueue(id); err != nil {
+		// Every pending delivery gets its job back if it lost it (a job River gave up on while a
+		// database was down): unique by delivery, so a delivery with a live job is skipped.
+		if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.enqueuePendingTx(ctx, tx, id, observe.Carrier{}) }); err != nil {
 			return err
 		}
 	}
@@ -173,7 +179,18 @@ func (s *Sender) Kill(ctx context.Context) error { return s.river.StopAndCancel(
 func (s *Sender) EnqueueTx(ctx context.Context, tx pgx.Tx, campaignID int64) (err error) {
 	ctx, span := observe.Start(ctx, observe.OpEnqueue, attribute.Int64("campaign_id", campaignID))
 	defer func() { observe.End(span, err) }()
-	carrier := observe.Inject(ctx) // every delivery continues this trace
+	if err := s.enqueuePendingTx(ctx, tx, campaignID, observe.Inject(ctx)); err != nil { // deliveries link to this trace
+		return err
+	}
+	if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Start); err != nil {
+		return err
+	}
+	return completeIfDoneTx(ctx, tx, campaignID) // nobody to message: done at once
+}
+
+// enqueuePendingTx inserts one job per pending delivery of a campaign (River skips a delivery that
+// already has a live job: unique by delivery id) and makes sure this sender runs its queue.
+func (s *Sender) enqueuePendingTx(ctx context.Context, tx pgx.Tx, campaignID int64, carrier observe.Carrier) error {
 	dl := t.Deliveries
 	sql, args := pg.SELECT(dl.ID).FROM(dl).WHERE(dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Pending))))).ORDER_BY(dl.ID).Sql()
 	rows, _ := tx.Query(ctx, sql, args...)
@@ -188,23 +205,22 @@ func (s *Sender) EnqueueTx(ctx context.Context, tx pgx.Tx, campaignID int64) (er
 	for i, id := range ids {
 		jobs[i] = river.InsertManyParams{Args: SendArgs{DeliveryID: id, Trace: carrier}, InsertOpts: &river.InsertOpts{Queue: queueOf(campaignID)}}
 	}
-	if len(jobs) > 0 {
-		if _, err := s.river.InsertManyTx(ctx, tx, jobs); err != nil {
-			return err
-		}
+	if len(jobs) == 0 {
+		return nil
 	}
-	if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Start); err != nil {
-		return err
-	}
-	return completeIfDoneTx(ctx, tx, campaignID) // nobody to message: done at once
+	_, err = s.river.InsertManyTx(ctx, tx, jobs)
+	return err
 }
 
 // Pause: no new send starts; sends already running finish.
 func (s *Sender) Pause(ctx context.Context, campaignID int64) (Progress, error) {
-	if err := s.move(ctx, campaignID, campaign.Pause); err != nil {
-		return Progress{}, err
-	}
-	if err := s.river.QueuePause(ctx, queueOf(campaignID), nil); err != nil {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { // the status and the queue change together
+		if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Pause); err != nil {
+			return err
+		}
+		return s.river.QueuePauseTx(ctx, tx, queueOf(campaignID), nil)
+	})
+	if err != nil {
 		return Progress{}, err
 	}
 	return s.Progress(ctx, campaignID)
@@ -212,19 +228,19 @@ func (s *Sender) Pause(ctx context.Context, campaignID int64) (Progress, error) 
 
 // Resume: sending continues where it stopped.
 func (s *Sender) Resume(ctx context.Context, campaignID int64) (Progress, error) {
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { // the status and the queue change together
 		if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Resume); err != nil {
+			return err
+		}
+		if err := s.enqueuePendingTx(ctx, tx, campaignID, observe.Carrier{}); err != nil { // a lost job comes back
+			return err
+		}
+		if err := s.river.QueueResumeTx(ctx, tx, queueOf(campaignID), nil); err != nil {
 			return err
 		}
 		return completeIfDoneTx(ctx, tx, campaignID) // everything may have finished while it was paused
 	})
 	if err != nil {
-		return Progress{}, err
-	}
-	if err := s.addQueue(campaignID); err != nil {
-		return Progress{}, err
-	}
-	if err := s.river.QueueResume(ctx, queueOf(campaignID), nil); err != nil {
 		return Progress{}, err
 	}
 	return s.Progress(ctx, campaignID)
@@ -238,25 +254,17 @@ func (s *Sender) StopCampaign(ctx context.Context, campaignID int64) (Progress, 
 			return err
 		}
 		dl := t.Deliveries
-		_, err := briefdb.Exec(ctx, tx, dl.UPDATE(dl.Status, dl.Detail, dl.UpdatedAt).
-			SET(pg.String(string(Cancelled)), pg.String("the campaign was stopped"), pg.NOW()).
-			WHERE(dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Pending))))))
-		return err
+		if _, err := briefdb.Exec(ctx, tx, dl.UPDATE(dl.Status, dl.Detail, dl.UpdatedAt).
+			SET(pg.String(string(Cancelled)), pg.String("the campaign was stopped"), pg.TimestampzT(s.clock().UTC())).
+			WHERE(dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Pending)))))); err != nil {
+			return err
+		}
+		return s.river.QueueResumeTx(ctx, tx, queueOf(campaignID), nil) // its jobs drain as no-ops
 	})
 	if err != nil {
 		return Progress{}, err
 	}
-	if err := s.addQueue(campaignID); err != nil {
-		return Progress{}, err
-	}
-	if err := s.river.QueueResume(ctx, queueOf(campaignID), nil); err != nil { // let its jobs drain as no-ops
-		return Progress{}, err
-	}
 	return s.Progress(ctx, campaignID)
-}
-
-func (s *Sender) move(ctx context.Context, campaignID int64, e campaign.Event) error {
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return campaign.MoveTx(ctx, tx, campaignID, e) })
 }
 
 // Progress counts a campaign's deliveries per channel and status.

@@ -21,15 +21,11 @@ import (
 // D28: limits apply to the text a person receives; names shorten deterministically to fit.
 func TestNamesShortenToFitAndLimitsAreChecked(t *testing.T) {
 	sms := strings.Repeat("x", 150) + " {{first_name}}"
-	out, shortened, fits := campaign.Personalize(sms, "Muhammed Ali", 160)
-	require.True(t, fits)
+	out, shortened := campaign.Personalize(sms, "Muhammed Ali", campaign.SMSSpec)
 	require.True(t, shortened)
 	require.Equal(t, strings.Repeat("x", 150)+" Muhammed", out, "first given name")
-	out, _, fits = campaign.Personalize(sms, "Bartholomew", 160)
-	require.True(t, fits)
+	out, _ = campaign.Personalize(sms, "Bartholomew", campaign.SMSSpec)
 	require.True(t, strings.HasSuffix(out, " B."), "initial")
-	_, _, fits = campaign.Personalize(strings.Repeat("x", 160)+" {{first_name}}", "Ali", 160)
-	require.False(t, fits, "too long even with the initial: sent long, accepted at approval")
 
 	ps := campaign.Check(campaign.Message{SMS: strings.Repeat("y", 170), EmailSubject: "Merhaba {{name}}", EmailBody: ""})
 	kinds := map[string]string{}
@@ -37,6 +33,24 @@ func TestNamesShortenToFitAndLimitsAreChecked(t *testing.T) {
 		kinds[p.Field] = p.Kind
 	}
 	require.Equal(t, map[string]string{"sms": "too_long", "email_subject": "unknown_placeholder", "email_body": "empty"}, kinds)
+}
+
+// € ^ { } [ ] ~ | \ take two of an SMS's 160 septets: 159 characters with a € do not fit.
+func TestExtensionCharactersCountTwice(t *testing.T) {
+	require.Equal(t, 159, campaign.SMSSpec.Size(strings.Repeat("x", 159)))
+	require.Equal(t, 161, campaign.SMSSpec.Size(strings.Repeat("x", 159)+"€"))
+	require.Equal(t, 160, campaign.SubjectSpec.Size(strings.Repeat("x", 159)+"€"), "only an SMS counts septets")
+	ps := campaign.Check(campaign.Message{SMS: strings.Repeat("x", 159) + "€", EmailSubject: "s", EmailBody: "b"})
+	require.Len(t, ps, 1)
+	require.Equal(t, "too_long", ps[0].Kind)
+}
+
+// A name the SMS alphabet cannot write is sent without what it cannot carry, never refused by the
+// provider: Turkish letters lose their accents, other accents are dropped, another script is left out.
+func TestNamesAreWrittenInSMSCharacters(t *testing.T) {
+	for in, want := range map[string]string{"Şükrü": "Sükrü", "María": "Maria", "Zoé": "Zoé", "Иван": "", "Ayşe Gül": "Ayse Gül"} {
+		require.Equal(t, want, campaign.SMSName(in), in)
+	}
 }
 
 // D28: an SMS is always one SMS: standard characters only. Turkish letters lose their accents

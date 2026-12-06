@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	pg "github.com/go-jet/jet/v2/postgres"
+	"scc/brief-service/briefdb"
 	ct "scc/dsl/crm/table"
 	"strconv"
 	"strings"
@@ -62,12 +63,8 @@ func (c *Contacts) People(ctx context.Context, ids []int64) (map[int64]Person, e
 	if len(ids) == 0 {
 		return out, nil
 	}
-	in := make([]pg.Expression, len(ids))
-	for i, id := range ids {
-		in[i] = pg.Int(id)
-	}
 	x := ct.Contacts
-	sql, args := pg.SELECT(x.ID, x.FirstName, x.LastName, x.City, x.Phone, x.Email).FROM(x).WHERE(x.ID.IN(in...)).Sql()
+	sql, args := pg.SELECT(x.ID, x.FirstName, x.LastName, x.City, x.Phone, x.Email).FROM(x).WHERE(briefdb.AnyID(x.ID, ids)).Sql()
 	rows, err := c.db.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
