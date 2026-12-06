@@ -21,8 +21,11 @@ function dragStart(e: DragEvent, b: Entry): void {
   if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
 }
 function dragEnd(): void { dragging.value = undefined; over.value = undefined }
-function drop(folderId: number): void {
-  const b = dragging.value
+// The brief moved is the one this drag carries (its uid in the drag's data), never a leftover from
+// a drag that ended somewhere else.
+function drop(e: DragEvent, folderId: number): void {
+  const uid = e.dataTransfer?.getData('text/plain')
+  const b = (briefs.data.value ?? []).find((x) => x.uid === uid)
   dragEnd()
   if (b && b.folder_id !== folderId) {
     closed.value.delete(folderId) // open where it went
@@ -80,7 +83,7 @@ const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audie
         <UContextMenu :items="g.folder ? folderMenu(g.folder) : []" :disabled="!g.folder">
           <div class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 hover:bg-elevated/60 cursor-pointer transition-all duration-200"
             :class="over === g.id && dragging && dragging.folder_id !== g.id ? 'bg-primary/15 ring-1 ring-primary scale-[1.02]' : ''"
-            @click="toggle(g.id)" @dragover.prevent="over = g.id" @dragleave="over = over === g.id ? undefined : over" @drop.prevent="drop(g.id)">
+            @click="toggle(g.id)" @dragover.prevent="over = g.id" @dragleave="over = over === g.id ? undefined : over" @drop.prevent="drop($event, g.id)">
             <UIcon :name="closed.has(g.id) ? 'i-lucide-folder' : 'i-lucide-folder-open'" class="size-4 text-muted shrink-0" />
             <UInput v-if="g.folder && naming.kind === 'rename' && naming.id === g.id" ref="nameInput" v-model="name" size="xs" class="flex-1"
               :maxlength="60" @click.stop @keydown.enter="commitName(name)" @keydown.esc="naming = { kind: 'none' }" @blur="commitName(name)" />

@@ -70,7 +70,8 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
         <span class="truncate">· v{{ view.brief.version }} · {{ when(view.brief.created_at) }} · {{ view.plan.model }} · {{ (view.plan.duration_ms / 1000).toFixed(1) }}s
           · counts as of {{ when(view.plan.reference_at) }}</span>
       </p>
-      <template v-if="result.status === 'ready'">
+      <Transition name="fade">
+      <div v-if="result.status === 'ready'">
         <USeparator class="my-3" />
         <ul class="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-highlighted">
           <li v-if="!result.audience.conditions.length" class="font-medium text-warning">Everyone: the rule has no filter.</li>
@@ -81,7 +82,8 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
             <UBadge label="Consent" variant="soft" color="primary" size="sm" />{{ consent }}
           </li>
         </ul>
-      </template>
+      </div>
+      </Transition>
       <details v-if="view.versions.length > 1" class="mt-3 text-sm">
         <summary class="cursor-pointer text-muted">Earlier versions ({{ view.versions.length - 1 }})</summary>
         <div v-for="v in view.versions.slice(0, -1)" :key="v.version" class="mt-2 border-s-2 border-default ps-3">
@@ -93,39 +95,42 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
     </UCard>
 
     <UAlert v-if="action.isError.value" color="error" variant="subtle" :title="errorText(action.error.value)" />
+    <!-- What the plan says, one state at a time in one transition: the old one leaves, then the new
+         one comes in (separate transitions let the audience arrive under the leaving planning card
+         and jump up when it went). -->
     <Transition name="swap" mode="out-in">
       <UCard v-if="result.status === 'planning'" key="planning">
         <PlanningProgress :progress="result.progress" />
       </UCard>
+
+      <div v-else-if="result.status === 'clarify'" :key="`clarify${view.plan.id}`" class="flex flex-col gap-3">
+        <UAlert v-if="unmapped.length" color="warning" variant="subtle" icon="i-lucide-circle-slash"
+          :title="`Not applied: ${unmapped.map((u) => `“${u.phrase}”`).join(', ')}`" :description="unmapped.map((u) => u.reason).join(' · ')" />
+        <Questions id="step-clarify" :questions="result.questions" :busy="busy" @answer="answer" />
+      </div>
+
+      <div v-else-if="result.status === 'ready'" :key="`ready${view.plan.id}`" class="flex flex-col gap-3">
+        <UAlert v-if="unmapped.length" color="warning" variant="subtle" icon="i-lucide-circle-slash"
+          :title="`Not applied: ${unmapped.map((u) => `“${u.phrase}”`).join(', ')}`" :description="unmapped.map((u) => u.reason).join(' · ')" />
+        <AudiencePanel id="step-audience" :audience="result.audience" />
+      </div>
+
+      <UAlert v-else-if="result.status === 'reject'" key="reject" color="error" variant="subtle" icon="i-lucide-ban"
+        :title="view.brief.version > 1 ? 'Your last answer cannot be used' : 'This brief cannot be run'">
+        <template v-if="view.brief.version > 1" #actions>
+          <UButton :loading="busy" size="sm" label="Undo the answer" icon="i-lucide-undo-2" @click="undo" />
+        </template>
+        <template #description>
+          <p>{{ result.reason }}</p>
+          <ul v-if="result.findings.length" class="list-disc ps-5 mt-2">
+            <li v-for="(f, i) in result.findings" :key="i">{{ f.kind.replace('_', ' ') }}: “{{ f.phrase }}”</li>
+          </ul>
+        </template>
+      </UAlert>
+
+      <UAlert v-else-if="result.status === 'error'" key="error" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :title="result.error">
+        <template #actions><UButton :loading="busy" size="sm" label="Try again" @click="replan" /></template>
+      </UAlert>
     </Transition>
-
-    <UAlert v-if="unmapped.length" color="warning" variant="subtle" icon="i-lucide-circle-slash"
-      :title="`Not applied: ${unmapped.map((u) => `“${u.phrase}”`).join(', ')}`"
-      :description="unmapped.map((u) => u.reason).join(' · ')" />
-
-    <Transition name="swap">
-      <Questions v-if="result.status === 'clarify'" id="step-clarify" :key="view.plan.id" :questions="result.questions" :busy="busy" @answer="answer" />
-    </Transition>
-
-    <Transition name="swap">
-      <AudiencePanel v-if="result.status === 'ready'" id="step-audience" :audience="result.audience" />
-    </Transition>
-
-    <UAlert v-if="result.status === 'reject'" color="error" variant="subtle" icon="i-lucide-ban"
-      :title="view.brief.version > 1 ? 'Your last answer cannot be used' : 'This brief cannot be run'">
-      <template v-if="view.brief.version > 1" #actions>
-        <UButton :loading="busy" size="sm" label="Undo the answer" icon="i-lucide-undo-2" @click="undo" />
-      </template>
-      <template #description>
-        <p>{{ result.reason }}</p>
-        <ul v-if="result.findings.length" class="list-disc ps-5 mt-2">
-          <li v-for="(f, i) in result.findings" :key="i">{{ f.kind.replace('_', ' ') }}: “{{ f.phrase }}”</li>
-        </ul>
-      </template>
-    </UAlert>
-
-    <UAlert v-if="result.status === 'error'" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :title="result.error">
-      <template #actions><UButton :loading="busy" size="sm" label="Try again" @click="replan" /></template>
-    </UAlert>
   </FlowPage>
 </template>

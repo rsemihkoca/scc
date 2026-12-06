@@ -34,6 +34,15 @@ watch(page, (to, from) => {
 
 const overview = useOverview()
 const brief = useBrief(openUid)
+// Placeholders only for a load that takes a while: a quick one would flash them for an instant.
+const slow = ref(false)
+let slowTimer: ReturnType<typeof setTimeout> | undefined
+watch(() => !!openUid.value && !brief.data.value, (loading) => {
+  clearTimeout(slowTimer)
+  slow.value = false
+  if (loading) slowTimer = setTimeout(() => (slow.value = true), 250)
+}, { immediate: true })
+
 // The sidebar's search (briefs by the start of their id or by words).
 const search = ref('')
 const openSaid = computed(() => briefParts(brief.data.value?.brief.text ?? '').said)
@@ -121,7 +130,7 @@ const nav = computed<NavigationMenuItem[]>(() => [
                 <template #actions><UButton size="sm" variant="outline" label="New brief" to="/" /></template>
               </UAlert>
               <div v-else-if="!brief.data.value || !page" key="loading" class="flex flex-col gap-4">
-                <USkeleton class="h-14 w-full" /><USkeleton class="h-28 w-full" /><USkeleton class="h-48 w-full" />
+                <template v-if="slow"><USkeleton class="h-14 w-full" /><USkeleton class="h-28 w-full" /><USkeleton class="h-48 w-full" /></template>
               </div>
               <component :is="views[page]" v-else :key="`${page}${openUid}`" :view="brief.data.value" />
             </Transition>
