@@ -66,7 +66,7 @@ const nav = computed<NavigationMenuItem[]>(() => [
 </script>
 
 <template>
-  <UApp>
+  <UApp :toaster="{ position: 'top-center' }">
     <UDashboardGroup unit="rem">
       <UDashboardSidebar collapsible resizable :min-size="15" :default-size="20" :max-size="30" class="py-4">
         <template #header="{ collapsed }">

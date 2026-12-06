@@ -145,6 +145,14 @@ async function ask(): Promise<void> {
   }
 }
 const picked = reactive<{ sms: number; email: number }>({ sms: -1, email: -1 })
+// One-click asks; Suggest asks for fresh options.
+const quick = [
+  { label: 'Suggest', icon: 'i-lucide-lightbulb', request: '' },
+  { label: 'Shorter', icon: 'i-lucide-scissors', request: 'Make them shorter.' },
+  { label: 'More urgent', icon: 'i-lucide-timer', request: 'Make them more urgent.' },
+  { label: 'Friendlier', icon: 'i-lucide-smile', request: 'Make them friendlier and warmer.' },
+]
+function askWith(r: string): void { request.value = r; ask() }
 function pickSMS(i: number, text: string): void { edit.sms = text; picked.sms = i }
 function pickEmail(i: number, subject: string, body: string): void { edit.email_subject = subject; edit.email_body = body; picked.email = i }
 
@@ -197,21 +205,39 @@ const channels = [
 // Ready for review: saved, written, and nothing the server would block.
 const reviewable = computed(() => !!latest.value && !changed.value && !action.isPending.value && !approved.value && problems.value.length === 0)
 const problems = computed(() => details.value?.problems ?? [])
+
+// Notes come as a toast at the top centre, once each time they change (nothing in the page moves).
+const toast = useToast()
+const shownNotes = new Set<string>()
+function note(text: string, actions?: { label: string; onClick: () => void }[]): void {
+  if (!text || shownNotes.has(text)) return
+  shownNotes.add(text)
+  toast.add({ title: text, color: 'info', icon: 'i-lucide-info', actions: actions?.map((a) => ({ label: a.label, color: 'primary', variant: 'solid', size: 'xs', onClick: a.onClick })),
+    'onUpdate:open': (open: boolean) => { if (!open) shownNotes.delete(text) } })
+}
+watch(notice, (n) => note(n))
+watch(writing, (w) => { if (w.kind === 'writing' && w.notes.length) note(`The first draft went back to the AI: ${w.notes.join(' · ')}`) })
+watch(problems, (ps) => ps.forEach((p) => note(p.message)))
+watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsupported(f).join(' ')), () => {
+  for (const f of ['sms', 'email_subject', 'email_body'] as const) {
+    const bad = unsupported(f)
+    if (bad.length && !approved.value) note(`${bad.join(' ')} cannot be sent in one SMS`, fixable(f) ? [{ label: 'Fix', onClick: () => fix(f) }] : undefined)
+  }
+})
+
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
-  <!-- Room for one note above the card, so nothing jumps when one appears. -->
-  <div class="min-h-9">
-    <Transition name="fade">
-      <UAlert v-if="notice" color="info" variant="subtle" icon="i-lucide-info" :title="notice" :ui="{ root: 'py-2' }" />
-    </Transition>
-  </div>
+  <!-- The card, and under it the AI bar floating at the bottom of the screen. -->
+  <div class="flex flex-col gap-3 min-h-[calc(100dvh-7.5rem)]">
   <UCard id="step-message" :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
     <template #header>
       <div class="flex items-center justify-between gap-3">
         <span class="flex items-center gap-3">
-          <span class="font-semibold">Messages</span>
+          <span class="flex flex-col">
+            <span class="font-semibold">Messages</span>
+            <span v-if="latest && !approved" class="text-[11px] text-dimmed">Double-click a text to edit it · Esc to finish</span>
+          </span>
           <span v-if="details?.versions.length" class="text-xs text-muted">
             v{{ details.campaign.message_version }} · {{ details.versions.at(-1)?.source === 'ai' ? 'AI' : 'edited' }}
             <template v-if="!approved"> · {{ saveState }}</template>
@@ -228,9 +254,6 @@ const problems = computed(() => details.value?.problems ?? [])
     </template>
 
     <div class="flex flex-col gap-4">
-      <Working v-if="writing.kind === 'writing'" :label="writing.draft.email_subject !== undefined ? 'Writing the email' : 'Writing the SMS'" />
-      <UAlert v-if="writing.kind === 'writing' && writing.notes.length" color="info" variant="subtle" icon="i-lucide-rotate-ccw"
-        title="The first draft went back to the AI" :description="writing.notes.join(' · ')" />
 
       <!-- One channel after the other, each across the whole width: the message as people get it,
            then its text. Everything shows in full; nothing scrolls inside. -->
@@ -238,18 +261,8 @@ const problems = computed(() => details.value?.problems ?? [])
         <template v-for="ch in channels" :key="ch.id">
           <section class="flex flex-col gap-2 min-w-0">
             <USeparator :icon="ch.icon" :label="ch.label" />
-            <UAlert v-for="(n, i) in sectionNotes(ch.fields)" :key="i" color="info" variant="subtle" icon="i-lucide-info" :title="n" :ui="{ root: 'py-1.5' }" />
-            <template v-for="f in ch.fields" :key="`fix${f}`">
-              <UAlert v-if="unsupported(f).length && !approved" color="info" variant="subtle" icon="i-lucide-info" :ui="{ root: 'py-1.5' }"
-                :title="`${unsupported(f).join(' ')} cannot be sent in one SMS`">
-                <template v-if="fixable(f)" #actions>
-                  <UButton size="xs" label="Fix" icon="i-lucide-wand-sparkles" @click="fix(f)" />
-                </template>
-              </UAlert>
-            </template>
             <!-- Per text: insert a variable, and how much of the limit it uses. -->
             <div v-if="latest && writing.kind !== 'writing'" class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs">
-              <span v-if="!approved" class="me-auto text-dimmed">Double-click a text to edit it · Esc to finish</span>
               <span v-for="f in ch.fields" :key="`t${f}`" class="flex items-center gap-2">
                 <span class="text-muted">{{ labels[f] }}</span>
                 <UDropdownMenu :items="insertItems(f)" :disabled="approved">
@@ -290,9 +303,15 @@ const problems = computed(() => details.value?.problems ?? [])
         </template>
       </div>
 
-      <!-- Options the AI wrote on request: pick one per channel. -->
+    </div>
+  </UCard>
+
+  <!-- The AI bar: floating at the bottom, over the page. What the brief said about the message, quick
+       asks, the options the AI wrote, and a box to ask in the marketer's own words. -->
+  <div v-if="!approved" class="mt-auto sticky bottom-0 z-10 pb-1">
+    <div class="rounded-3xl bg-elevated/90 backdrop-blur ring ring-default shadow-lg p-3 flex flex-col gap-2">
       <Transition name="fade">
-        <section v-if="asking.kind === 'shown'" class="flex flex-col gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+        <section v-if="asking.kind === 'shown'" class="flex flex-col gap-3 max-h-[45dvh] overflow-auto">
           <div class="flex items-center justify-between">
             <span class="text-sm font-semibold">Options from the AI · pick one per channel</span>
             <UButton size="xs" icon="i-lucide-x" color="neutral" variant="ghost" aria-label="Close" @click="asking = { kind: 'idle' }" />
@@ -321,21 +340,21 @@ const problems = computed(() => details.value?.problems ?? [])
         </section>
       </Transition>
       <Working v-if="asking.kind === 'asking'" label="Writing three SMS and three emails" />
-      <Composer v-if="latest && !approved && writing.kind !== 'writing'" v-model="request" :busy="asking.kind === 'asking'"
-        placeholder="Ask the AI for options: shorter, more urgent, mention free delivery…" @submit="ask" />
-
-      <!-- Last row: what the brief said about the message, and the AI's writing. -->
-      <div class="flex items-center justify-between gap-4 pt-1">
-        <p class="text-sm text-muted min-w-0 truncate" :title="notes.join(' · ')">
-          <template v-if="notes.length"><span class="font-medium text-default">From the brief:</span> {{ notes.join(' · ') }}</template>
-        </p>
-        <template v-if="!approved && writing.kind !== 'writing'">
-          <UButton v-if="!latest" icon="i-lucide-sparkles" label="Write with AI" class="shrink-0" :loading="state.isPending.value" @click="write" />
-          <UButton v-else label="Write again with AI" variant="ghost" icon="i-lucide-sparkles" class="shrink-0"
-            :disabled="changed || action.isPending.value" @click="write" />
+      <Working v-else-if="writing.kind === 'writing'" :label="writing.draft.email_subject !== undefined ? 'Writing the email' : 'Writing the SMS'" />
+      <div class="flex flex-wrap items-center gap-1.5">
+        <UBadge v-for="(n, i) in notes" :key="`n${i}`" :label="n" variant="soft" color="neutral" icon="i-lucide-file-text" class="max-w-80 truncate" :title="`From the brief: ${n}`" />
+        <span class="ms-auto" />
+        <template v-if="writing.kind !== 'writing' && asking.kind !== 'asking'">
+          <UButton v-if="!latest" size="xs" color="primary" variant="solid" icon="i-lucide-sparkles" label="Write the messages" @click="write" />
+          <template v-else>
+            <UButton v-for="q in quick" :key="q.label" size="xs" variant="soft" :icon="q.icon" :label="q.label" @click="askWith(q.request)" />
+            <UButton size="xs" variant="ghost" icon="i-lucide-refresh-cw" label="Write again" :disabled="changed || action.isPending.value" @click="write" />
+          </template>
         </template>
       </div>
+      <Composer v-if="latest" v-model="request" :busy="asking.kind === 'asking'"
+        placeholder="Ask the AI: shorter, more urgent, mention free delivery… (three options each)" @submit="ask" />
     </div>
-  </UCard>
+  </div>
   </div>
 </template>
