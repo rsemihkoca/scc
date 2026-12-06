@@ -2,6 +2,7 @@ package tests
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,4 +45,24 @@ func TestRecordedAnswersAreReplayedForTheSameCallOnly(t *testing.T) {
 	retry.Problems = []string{"x"}
 	_, err = replay.Rule(ctx, retry)
 	require.ErrorIs(t, err, planner.ErrUnavailable, "a retry with problems is a different call")
+}
+
+// Without a key the recorded message is handed over in pieces, as the model writes it: the
+// previews fill in the same way, and the answer decodes the same.
+func TestARecordedMessageIsReplayedAsAStream(t *testing.T) {
+	dir := t.TempDir()
+	ai := &plannertest.Scripted{Messages: []plannertest.Script{{JSON: messageJSON}}}
+	in := planner.Input{Brief: "İstanbul'daki kadınlar", Catalog: catalog.CRM(catalog.Values{}), Now: time.Now(), Location: time.UTC}
+	ctx := context.Background()
+	_, err := planner.Planner{Model: &planner.Recording{Inner: ai, Dir: dir}}.Message(ctx, in, func(string) {})
+	require.NoError(t, err)
+
+	loaded, err := planner.LoadReplay(dir)
+	require.NoError(t, err)
+	var pieces []string
+	m, err := planner.Planner{Model: loaded}.Message(ctx, in, func(p string) { pieces = append(pieces, p) })
+	require.NoError(t, err)
+	require.Greater(t, len(pieces), 3, "in pieces, not at once")
+	require.Equal(t, messageJSON, strings.Join(pieces, ""))
+	require.NotEmpty(t, m.Value.SMS)
 }

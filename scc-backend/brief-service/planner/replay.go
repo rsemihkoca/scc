@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Replay answers from recorded model answers (D18) instead of calling the model: without an API key,
@@ -67,3 +68,28 @@ func (r *Replay) Complete(_ context.Context, c Call, in Input) (Raw, error) {
 	}
 	return Raw{Text: raw, Model: "replay"}, nil
 }
+
+// Stream hands a recorded answer over in small pieces, the way the model writes it, so the
+// previews fill in as they do with a key (the decoding is the same; only the pacing is replayed).
+func (r *Replay) Stream(ctx context.Context, c Call, in Input, onText func(string)) (Raw, error) {
+	raw, err := r.Complete(ctx, c, in)
+	if err != nil {
+		return raw, err
+	}
+	text := []rune(raw.Text)
+	for i := 0; i < len(text); i += replayChunk {
+		onText(string(text[i:min(i+replayChunk, len(text))]))
+		select {
+		case <-ctx.Done():
+			return Raw{}, ctx.Err()
+		case <-time.After(replayPause):
+		}
+	}
+	return raw, nil
+}
+
+// The replay's pace: about 600 characters a second.
+const (
+	replayChunk = 12
+	replayPause = 20 * time.Millisecond
+)
