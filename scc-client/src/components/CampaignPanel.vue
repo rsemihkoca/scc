@@ -106,11 +106,14 @@ function removeVariable(f: keyof Message, ph: string): void {
 }
 const variables = (f: keyof Message) => (spec(f)?.placeholders ?? []).map((ph) => ({ id: ph, label: placeholderLabel[ph] ?? ph }))
 const insertItems = (f: keyof Message) => variables(f).map((v) => ({ label: v.label, icon: 'i-lucide-braces', onSelect: () => insertInto(f, `{{${v.id}}}`) }))
-// A channel's "Insert variable": one group per text of it, each with the variables that text may use.
-const variableGroups = (fields: readonly (keyof Message)[]) => fields.map((f) => [
-  { type: 'label' as const, label: ({ sms: 'SMS', email_subject: 'Email subject', email_body: 'Email body' })[f] },
-  ...insertItems(f),
-])
+// A channel's "Insert variable" goes into the text being edited (where its cursor is); when none of
+// the channel's texts is being edited, into its main text (the SMS, the email's body).
+const insertTarget = (fields: readonly (keyof Message)[]): keyof Message =>
+  editing.value && fields.includes(editing.value) ? editing.value : fields[fields.length - 1]!
+const variableItems = (fields: readonly (keyof Message)[]) => {
+  const f = insertTarget(fields)
+  return [[{ type: 'label' as const, label: `Into the ${({ sms: 'SMS', email_subject: 'subject', email_body: 'body' })[f]}` }, ...insertItems(f)]]
+}
 
 // Inserting into a text not being edited opens it first (at its end), then inserts.
 async function insertInto(f: keyof Message, text: string): Promise<void> {
@@ -287,7 +290,7 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
             <div class="flex items-center gap-3">
               <USeparator :icon="ch.icon" :label="ch.label" class="flex-1" />
               <!-- closing the menu leaves the focus in the editor (where the variable went), not on the button -->
-              <UDropdownMenu v-if="latest && !approved" :items="variableGroups(ch.fields)"
+              <UDropdownMenu v-if="latest && !approved" :items="variableItems(ch.fields)"
                 :content="{ onCloseAutoFocus: (e: Event) => e.preventDefault() }">
                 <UButton size="xs" variant="ghost" icon="i-lucide-braces" label="Insert variable" />
               </UDropdownMenu>

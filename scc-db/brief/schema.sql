@@ -98,7 +98,6 @@ CREATE TABLE deliveries (
   provider_id text NOT NULL DEFAULT '',   -- the provider's message id once sent
   detail      text NOT NULL DEFAULT '',   -- why it failed or was skipped
   snoozes     int NOT NULL DEFAULT 0,     -- times the provider said "retry later" (429)
-  retries      int NOT NULL DEFAULT 0,  -- retried by hand after failing: each retry is a new job
   updated_at  timestamptz NOT NULL DEFAULT now(),
   UNIQUE (campaign_id, contact_id, channel)
 );

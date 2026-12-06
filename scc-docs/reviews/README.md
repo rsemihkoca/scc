@@ -18,6 +18,7 @@ A reviewer playing an Insider One interviewer scores the repository against the 
 | # | Date | After | Model | Score |
 |---|---|---|---|---|
 | 1 | 6 Dec | audience stage QA (commit 9a7addb) | gpt-6.2-sol | **50/100** (LLM 14/25 · architecture 12/20 · backend 7/20 · frontend 9/20 · tests 8/15) |
+| 2 | 6 Dec | whole flow, before delivery (commit f24d918) | Fable 5.2 | **78/100** (LLM 20/25 · architecture 16/20 · backend 16/20 · frontend 15/20 · tests 11/15) |
 
 ## How a round runs
 1. A shared brief for the testers (`<round>/brief.md`): what the app does, what to attack, a budget of

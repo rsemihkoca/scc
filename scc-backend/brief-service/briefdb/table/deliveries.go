@@ -27,7 +27,6 @@ type deliveriesTable struct {
 	Detail     postgres.ColumnString
 	Snoozes    postgres.ColumnInteger
 	UpdatedAt  postgres.ColumnTimestampz
-	Retries    postgres.ColumnInteger
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -79,10 +78,9 @@ func newDeliveriesTableImpl(schemaName, tableName, alias string) deliveriesTable
 		DetailColumn     = postgres.StringColumn("detail")
 		SnoozesColumn    = postgres.IntegerColumn("snoozes")
 		UpdatedAtColumn  = postgres.TimestampzColumn("updated_at")
-		RetriesColumn    = postgres.IntegerColumn("retries")
-		allColumns       = postgres.ColumnList{IDColumn, CampaignIDColumn, ContactIDColumn, ChannelColumn, StatusColumn, CreatedAtColumn, ProviderIDColumn, DetailColumn, SnoozesColumn, UpdatedAtColumn, RetriesColumn}
-		mutableColumns   = postgres.ColumnList{CampaignIDColumn, ContactIDColumn, ChannelColumn, StatusColumn, CreatedAtColumn, ProviderIDColumn, DetailColumn, SnoozesColumn, UpdatedAtColumn, RetriesColumn}
-		defaultColumns   = postgres.ColumnList{IDColumn, ProviderIDColumn, DetailColumn, SnoozesColumn, UpdatedAtColumn, RetriesColumn}
+		allColumns       = postgres.ColumnList{IDColumn, CampaignIDColumn, ContactIDColumn, ChannelColumn, StatusColumn, CreatedAtColumn, ProviderIDColumn, DetailColumn, SnoozesColumn, UpdatedAtColumn}
+		mutableColumns   = postgres.ColumnList{CampaignIDColumn, ContactIDColumn, ChannelColumn, StatusColumn, CreatedAtColumn, ProviderIDColumn, DetailColumn, SnoozesColumn, UpdatedAtColumn}
+		defaultColumns   = postgres.ColumnList{IDColumn, ProviderIDColumn, DetailColumn, SnoozesColumn, UpdatedAtColumn}
 	)
 
 	return deliveriesTable{
@@ -99,7 +97,6 @@ func newDeliveriesTableImpl(schemaName, tableName, alias string) deliveriesTable
 		Detail:     DetailColumn,
 		Snoozes:    SnoozesColumn,
 		UpdatedAt:  UpdatedAtColumn,
-		Retries:    RetriesColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

@@ -74,6 +74,7 @@ type Sender struct {
 	contacts Contacts
 	provider Providers
 	limiters map[string]*rate.Limiter
+	holds    holds // a channel the provider throttled waits until its Retry-After has passed
 	cfg      Config
 	clock    func() time.Time
 	log      *slog.Logger
@@ -121,6 +122,26 @@ func New(db *pgxpool.Pool, contacts Contacts, cfg Config, clock func() time.Time
 	}
 	s.river = client
 	return s, nil
+}
+
+// holds: per channel, until when nothing is sent to it. A 429 holds the whole channel (every worker,
+// every campaign) for the provider's Retry-After, instead of each send meeting its own 429: the jobs
+// that come up meanwhile are put back in the queue (snoozed) until then, without a provider call.
+type holds struct{ until sync.Map } // channel → time.Time
+
+func (h *holds) hold(channel string, until time.Time) {
+	if prev, ok := h.until.Load(channel); ok && prev.(time.Time).After(until) {
+		return
+	}
+	h.until.Store(channel, until)
+}
+
+// wait is how long the channel is still held, 0 when it is open.
+func (h *holds) wait(channel string, now time.Time) time.Duration {
+	if until, ok := h.until.Load(channel); ok && until.(time.Time).After(now) {
+		return until.(time.Time).Sub(now)
+	}
+	return 0
 }
 
 // pace is one channel's limiter: evenly spaced sends, no burst, 5% under the cap. The cap is what the
@@ -193,10 +214,9 @@ func (s *Sender) EnqueueTx(ctx context.Context, tx pgx.Tx, campaignID int64) (er
 func (s *Sender) enqueuePendingTx(ctx context.Context, tx pgx.Tx, campaignID int64, carrier observe.Carrier) error {
 	dl := t.Deliveries
 	type pending struct {
-		ID      int64 `db:"id"`
-		Retries int   `db:"retries"`
+		ID int64 `db:"id"`
 	}
-	list, err := briefdb.All[pending](ctx, tx, briefdb.Select(briefdb.Named(dl.ID, dl.Retries)).FROM(dl).
+	list, err := briefdb.All[pending](ctx, tx, briefdb.Select(briefdb.Named(dl.ID)).FROM(dl).
 		WHERE(dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Pending))))).ORDER_BY(dl.ID))
 	if err != nil {
 		return err
@@ -206,8 +226,7 @@ func (s *Sender) enqueuePendingTx(ctx context.Context, tx pgx.Tx, campaignID int
 	}
 	jobs := make([]river.InsertManyParams, len(list))
 	for i, d := range list {
-		// unique by (delivery, retry): a delivery with a live job is skipped; a retried one gets a new job
-		jobs[i] = river.InsertManyParams{Args: SendArgs{DeliveryID: d.ID, Retry: d.Retries, Trace: carrier}, InsertOpts: &river.InsertOpts{Queue: queueOf(campaignID)}}
+		jobs[i] = river.InsertManyParams{Args: SendArgs{DeliveryID: d.ID, Trace: carrier}, InsertOpts: &river.InsertOpts{Queue: queueOf(campaignID)}}
 	}
 	if len(jobs) == 0 {
 		return nil
@@ -220,43 +239,6 @@ func (s *Sender) enqueuePendingTx(ctx context.Context, tx pgx.Tx, campaignID int
 // the marketer starts the send from the sending page).
 func (s *Sender) Launch(ctx context.Context, campaignID int64) (Progress, error) {
 	if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.EnqueueTx(ctx, tx, campaignID) }); err != nil {
-		return Progress{}, err
-	}
-	return s.Progress(ctx, campaignID)
-}
-
-// Retry sends failed deliveries again: the given ones, or every failed one when none is given. Each
-// goes back to pending with a new job (its retry counted); a completed campaign is sending again.
-// Never twice: a delivery the provider had accepted after all answers with its first result
-// (the delivery id is the provider's idempotency key).
-func (s *Sender) Retry(ctx context.Context, campaignID int64, deliveryIDs []int64) (Progress, error) {
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		c := t.Campaigns
-		var status string
-		if err := briefdb.Scan(ctx, tx, pg.SELECT(c.Status).FROM(c).WHERE(c.ID.EQ(pg.Int(campaignID))).FOR(pg.UPDATE()), &status); err != nil {
-			return err
-		}
-		switch campaign.Status(status) {
-		case campaign.Completed:
-			if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Reopen); err != nil {
-				return err
-			}
-		case campaign.Sending, campaign.Paused:
-		default:
-			return fmt.Errorf("%w: a %s campaign has nothing to retry", campaign.ErrBadTransition, status)
-		}
-		dl := t.Deliveries
-		which := dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Failed))))
-		if len(deliveryIDs) > 0 {
-			which = which.AND(briefdb.AnyID(dl.ID, deliveryIDs))
-		}
-		if _, err := briefdb.Exec(ctx, tx, dl.UPDATE(dl.Status, dl.Detail, dl.Retries, dl.UpdatedAt).
-			SET(pg.String(string(Pending)), pg.String(""), dl.Retries.ADD(pg.Int(1)), pg.TimestampzT(s.clock().UTC())).WHERE(which)); err != nil {
-			return err
-		}
-		return s.enqueuePendingTx(ctx, tx, campaignID, observe.Inject(ctx))
-	})
-	if err != nil {
 		return Progress{}, err
 	}
 	return s.Progress(ctx, campaignID)

@@ -45,7 +45,6 @@ const (
 	Resume   Event = "resume"   // sends continue
 	Stop     Event = "stop"     // final: the rest is cancelled
 	Complete Event = "complete" // every recipient is final
-	Reopen   Event = "reopen"   // failed deliveries retried after it completed
 )
 
 type Move struct {
@@ -60,7 +59,6 @@ var Moves = map[Event]Move{
 	Resume:   {From: []Status{Paused}, To: Sending},
 	Stop:     {From: []Status{Sending, Paused}, To: Stopped},
 	Complete: {From: []Status{Sending}, To: Completed},
-	Reopen:   {From: []Status{Completed}, To: Sending},
 }
 
 // Revision is one version of the messages.

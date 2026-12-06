@@ -313,23 +313,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/{id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Send failed deliveries again: the given ones, or every failed one */
-        post: operations["retry-deliveries"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/campaigns/{id}/review": {
         parameters: {
             query?: never;
@@ -937,10 +920,6 @@ export interface components {
         RetryEvent: {
             /** @description why the draft goes back to the model; the text restarts */
             problems: string[];
-        };
-        RetryInputBody: {
-            /** @description the failed deliveries to retry; empty: every failed one */
-            delivery_ids: number[];
         };
         Review: {
             /** Format: int64 */
@@ -1797,41 +1776,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Progress"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "retry-deliveries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RetryInputBody"];
-            };
-        };
         responses: {
             /** @description OK */
             200: {

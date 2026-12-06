@@ -37,7 +37,7 @@ const control = useMutation({
   mutationFn: (f: () => Promise<Progress>) => f(),
   onSuccess: (v) => {
     qc.setQueryData(['progress', props.campaignId], v)
-    qc.invalidateQueries({ queryKey: ['deliveries', props.campaignId] }) // the rows changed (start, retry, stop)
+    qc.invalidateQueries({ queryKey: ['deliveries', props.campaignId] }) // the rows changed (start, stop)
   },
 })
 const confirmStop = ref(false)
@@ -109,7 +109,6 @@ const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.v
   </UCard>
   <UCard v-if="p" :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
     <template #header><span class="font-semibold">Deliveries</span></template>
-    <DeliveryList :campaign-id="campaignId" :live="live(p.status)" :failed="p.sms.failed + p.email.failed"
-      :retrying="control.isPending.value" @retry="(ids) => act(() => api.retry(campaignId, ids))" />
+    <DeliveryList :campaign-id="campaignId" :live="live(p.status)" />
   </UCard>
 </template>

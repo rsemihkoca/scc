@@ -24,8 +24,7 @@ import (
 // queued twice while its job exists (the row's status is the lasting guarantee).
 type SendArgs struct {
 	DeliveryID int64           `json:"delivery_id" river:"unique"`
-	Retry      int             `json:"retry" river:"unique"` // retried by hand: a new job for the same delivery
-	Trace      observe.Carrier `json:"trace"`                // the approval's trace, continued by the delivery (not part of uniqueness)
+	Trace      observe.Carrier `json:"trace"` // the approval's trace, continued by the delivery (not part of uniqueness)
 }
 
 func (SendArgs) Kind() string { return "send" }
@@ -52,7 +51,8 @@ func (w *worker) NextRetry(job *river.Job[SendArgs]) time.Time {
 //   - no consent now (D23)           → skipped_no_consent, never sent
 //   - no usable address              → skipped_invalid_address
 //   - provider accepted              → sent, in one transaction with the job's completion
-//   - provider says 429              → wait Retry-After (snooze); after MaxSnoozes: failed
+//   - provider says 429              → the channel holds for Retry-After (every send to it is put back
+//     in the queue until then); this one after MaxSnoozes: failed
 //   - provider refused (4xx)         → failed
 //   - provider error, timeout, down  → retried with backoff; after MaxAttempts: failed
 //   - our own database or the CRM down → wait (snooze), not counted as an attempt: the delivery
@@ -97,6 +97,9 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 			"sms": "the phone number is not a valid E.164 number", "email": "the email address is not valid"}[d.Channel])
 	}
 
+	if held := w.s.holds.wait(d.Channel, time.Now()); held > 0 {
+		return river.JobSnooze(held) // the channel is throttled: back in the queue until it opens, no call made
+	}
 	if err := w.s.limiters[d.Channel].Wait(ctx); err != nil {
 		return w.wait(ctx, err)
 	}
@@ -107,6 +110,7 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	case Accepted:
 		return w.finish(ctx, job, d, Sent, o.ID, "")
 	case Throttled:
+		w.s.holds.hold(d.Channel, time.Now().Add(o.RetryAfter)) // the whole channel waits, not only this send
 		n, err := w.s.rows.snooze(ctx, d.ID)
 		if err != nil {
 			return w.wait(ctx, err)
