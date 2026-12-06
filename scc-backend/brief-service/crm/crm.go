@@ -101,10 +101,6 @@ func (r *Reader) Snapshot(ctx context.Context, f func(count audience.CountFunc) 
 }
 
 func (r *Reader) readOnly(ctx context.Context, f func(pgx.Tx) error) error {
-	return pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {
-			return err
-		}
-		return f(tx)
-	})
+	// The statement timeout is the crm_reader role's default (scc-db/crm/init/03-roles.sql): one source.
+	return pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, f)
 }

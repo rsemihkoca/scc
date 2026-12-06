@@ -13,8 +13,7 @@ var Earliest = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 // WindowsAreReal: a window resolves to a real period that has already started, with valid dates.
 type WindowsAreReal struct{}
 
-func (WindowsAreReal) Name() string       { return "windows are real past periods" }
-func (WindowsAreReal) Stage() issue.Stage { return issue.StageSemantic }
+func (WindowsAreReal) Name() string { return "windows are real past periods" }
 
 func (WindowsAreReal) Validate(r rule.Rule, c Context) []issue.Issue {
 	var out []issue.Issue

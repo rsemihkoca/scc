@@ -20,8 +20,7 @@ const (
 // Limits: every number and list is within its bounds, and nothing required is empty.
 type Limits struct{}
 
-func (Limits) Name() string       { return "numbers and lists are within bounds" }
-func (Limits) Stage() issue.Stage { return issue.StageSemantic }
+func (Limits) Name() string { return "numbers and lists are within bounds" }
 
 func (Limits) Validate(r rule.Rule, _ Context) []issue.Issue {
 	l := limits{}

@@ -22,12 +22,13 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner/plannertest"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/tests/testdb"
 )
 
 // tinyCRM is a CRM with the real schema: 3 contacts; sms granted by 2, email by 1; 4 events.
 func tinyCRM(t *testing.T) *pgxpool.Pool {
 	db := freshDB(t, "crm/init/01-schema.sql")
-	exec(t, db, `
+	testdb.Exec(t, db, `
 		INSERT INTO crm.tenant VALUES ('loreal', 'L''Oréal', 'cosmetics', 'TRY');
 		INSERT INTO crm.contacts (id, first_name, last_name, email, phone, language, country, city, address, birth_date, gender, signup_at)
 		SELECT n, 'F', 'L', n || '@example.test', '+90500000000' || n, 'tr', 'TR', 'İstanbul', 'x', '1990-01-01', 'female', now()

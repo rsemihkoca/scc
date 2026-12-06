@@ -1,5 +1,5 @@
 -- Briefs: what the marketer asked for. Owned by the brief service.
--- Statuses are defined in Go (brief/brief.go), the single place for them.
+-- Statuses and their moves are defined in Go (brief/brief.go: Moves), the single place for them.
 CREATE TABLE briefs (
   id         bigserial PRIMARY KEY,
   text       text NOT NULL,              -- the latest version's text
@@ -24,7 +24,7 @@ CREATE TABLE plans (
   brief_id       bigint NOT NULL REFERENCES briefs (id),
   brief_version  int NOT NULL,
   reference_at   timestamptz NOT NULL,   -- "now" every relative window was resolved against
-  status         text NOT NULL,          -- ready | clarify | reject | error
+  status         text NOT NULL,          -- planning | ready | clarify | reject | error (Go: planning/outcome.go)
   model          text NOT NULL,
   prompt_version text NOT NULL,
   raw_output     text NOT NULL,          -- the model's output as received (audit)

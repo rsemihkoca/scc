@@ -1,9 +1,9 @@
-// Package validate holds every check a rule must pass, one Validator per file. Each validator
-// belongs to one stage; the pipeline runs a stage's validators together and reports all their
-// issues at once.
+// Package validate holds every check a rule must pass. Checks belong to one of two stages (the
+// two lists below); the pipeline runs a stage's checks together and reports all their issues at
+// once.
 //
-// To add a check: write a failing case in tests/pipeline_test.go, add a Validator here, register
-// it in All.
+// To add a check: write a failing case in tests/pipeline_test.go, add a Validator, put it in its
+// stage's list.
 package validate
 
 import (
@@ -23,43 +23,30 @@ type Context struct {
 
 // Validator is one check (a specification the rule must satisfy).
 type Validator interface {
-	Name() string       // what it checks, in words
-	Stage() issue.Stage // when it runs
+	Name() string // what it checks, in words
 	Validate(r rule.Rule, c Context) []issue.Issue
 }
 
-// All is the registry: every validator, in the order they run.
-func All() []Validator {
-	return []Validator{
-		// schema: closed sets of the language and of the tenant
-		KnownChannels{},
-		KnownFields{},
-		KnownOperators{},
-		KnownEvents{},
-		KnownCategories{},
-		KnownPeriods{},
-		ClosedFieldValues{},
-
-		// semantic: does the rule make sense?
-		Limits{},
-		WindowsAreReal{},
-		ValuesExistInData{},
-		AttributeContradiction{},
-		EventContradiction{},
-		NoDuplicates{},
-		NoTautology{},
-	}
+// SchemaChecks: the closed sets of the language and of the tenant.
+var SchemaChecks = []Validator{
+	KnownChannels{},
+	KnownFields{},
+	KnownOperators{},
+	KnownEvents{},
+	KnownCategories{},
+	KnownPeriods{},
+	ClosedFieldValues{},
 }
 
-// ForStage returns the registered validators of one stage, in order.
-func ForStage(s issue.Stage) []Validator {
-	var out []Validator
-	for _, v := range All() {
-		if v.Stage() == s {
-			out = append(out, v)
-		}
-	}
-	return out
+// SemanticChecks: does the rule make sense for this tenant?
+var SemanticChecks = []Validator{
+	Limits{},
+	WindowsAreReal{},
+	ValuesExistInData{},
+	AttributeContradiction{},
+	EventContradiction{},
+	NoDuplicates{},
+	NoTautology{},
 }
 
 // Run runs validators and collects every issue.

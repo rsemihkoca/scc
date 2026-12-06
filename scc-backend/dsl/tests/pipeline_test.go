@@ -119,10 +119,12 @@ func TestAllIssuesOfAStageAreReported(t *testing.T) {
 	require.Len(t, invalid.Issues, 3)
 }
 
-// The registry is the answer to "what do we check?": every validator has a name and a stage.
-func TestEveryValidatorIsNamedAndStaged(t *testing.T) {
-	for _, v := range validate.All() {
+// The two lists are the answer to "what do we check?": every check has a name, in one list only.
+func TestEveryValidatorIsNamedOnce(t *testing.T) {
+	seen := map[string]bool{}
+	for _, v := range append(append([]validate.Validator{}, validate.SchemaChecks...), validate.SemanticChecks...) {
 		require.NotEmpty(t, v.Name())
-		require.Contains(t, []issue.Stage{issue.StageSchema, issue.StageSemantic}, v.Stage(), v.Name())
+		require.False(t, seen[v.Name()], v.Name())
+		seen[v.Name()] = true
 	}
 }

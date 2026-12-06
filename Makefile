@@ -1,5 +1,5 @@
 # Everything is scripted (GitOps). The Anthropic key comes from .env (cp .env.example .env), which
-# docker compose reads by itself; without it the service runs and says the AI is not available.
+# docker compose reads by itself; without it the service replays recorded AI answers (D18).
 TEST_DB := postgres://brief:brief-local-dev@brief-db:5432/postgres?sslmode=disable
 
 .PHONY: dev down reset-data logs test eval crm-data dsl-gen api-types

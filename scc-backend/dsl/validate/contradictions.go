@@ -14,7 +14,6 @@ type AttributeContradiction struct{}
 func (AttributeContradiction) Name() string {
 	return "some value of each field satisfies all its attribute conditions"
 }
-func (AttributeContradiction) Stage() issue.Stage { return issue.StageSemantic }
 
 func (AttributeContradiction) Validate(r rule.Rule, _ Context) []issue.Issue {
 	allowed := map[rule.Field][]string{} // values every "in" so far allows
@@ -55,7 +54,6 @@ type EventContradiction struct{}
 func (EventContradiction) Name() string {
 	return "nothing is required more often than another condition allows"
 }
-func (EventContradiction) Stage() issue.Stage { return issue.StageSemantic }
 
 // count is "at least n" (min) or "fewer than n" (max) of one event type and category in a window.
 type count struct {
@@ -118,8 +116,7 @@ func positive(a rule.Amount) bool {
 // NoDuplicates: the same filter twice is a sign the brief was misread.
 type NoDuplicates struct{}
 
-func (NoDuplicates) Name() string       { return "no filter appears twice" }
-func (NoDuplicates) Stage() issue.Stage { return issue.StageSemantic }
+func (NoDuplicates) Name() string { return "no filter appears twice" }
 
 func (NoDuplicates) Validate(r rule.Rule, _ Context) []issue.Issue {
 	seen := map[string]int{}

@@ -10,8 +10,7 @@ import (
 // "aged 0 or older", "signed up ever" in place of the real conditions).
 type NoTautology struct{}
 
-func (NoTautology) Name() string       { return "every condition filters something" }
-func (NoTautology) Stage() issue.Stage { return issue.StageSemantic }
+func (NoTautology) Name() string { return "every condition filters something" }
 
 func (NoTautology) Validate(r rule.Rule, _ Context) []issue.Issue {
 	var out []issue.Issue

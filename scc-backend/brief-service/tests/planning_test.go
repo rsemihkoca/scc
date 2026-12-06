@@ -4,12 +4,10 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
@@ -18,6 +16,7 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner/plannertest"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/tests/testdb"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
 )
 
@@ -25,16 +24,7 @@ import (
 // brief -> guard -> AI -> DSL -> counts, without an API key.
 
 func realCRM(t *testing.T) (*crm.Reader, time.Time) {
-	t.Helper()
-	url := os.Getenv("TEST_CRM_URL")
-	if url == "" {
-		t.Fatal("TEST_CRM_URL is not set: run the tests with `make test`")
-	}
-	db, err := pgxpool.New(context.Background(), url)
-	require.NoError(t, err)
-	t.Cleanup(db.Close)
-	var loaded time.Time
-	require.NoError(t, db.QueryRow(context.Background(), `SELECT loaded_at FROM crm.snapshot`).Scan(&loaded))
+	db, loaded := testdb.CRM(t)
 	return crm.NewReader(db), loaded
 }
 

@@ -37,7 +37,7 @@ const (
 type Issue struct {
 	Stage   Stage  `json:"stage"`
 	Code    Code   `json:"code"`
-	Path    string `json:"path"` // e.g. "conditions[2].within_days"
+	Path    string `json:"path"` // e.g. "conditions[2].window.days"
 	Message string `json:"message"`
 }
 

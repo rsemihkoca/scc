@@ -11,8 +11,7 @@ import (
 // invented value ("Istanbul" for "İstanbul") is reported instead of silently matching nobody.
 type ValuesExistInData struct{}
 
-func (ValuesExistInData) Name() string       { return "attribute values exist in the tenant's data" }
-func (ValuesExistInData) Stage() issue.Stage { return issue.StageSemantic }
+func (ValuesExistInData) Name() string { return "attribute values exist in the tenant's data" }
 
 func (ValuesExistInData) Validate(r rule.Rule, ctx Context) []issue.Issue {
 	var out []issue.Issue

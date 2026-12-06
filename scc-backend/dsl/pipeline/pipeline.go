@@ -61,11 +61,6 @@ func Run(input []byte, env Env) (Result, error) {
 	return run(&State{Input: input, Env: env}, Stages)
 }
 
-// RunRule runs an already typed rule from the Schema stage's checks on.
-func RunRule(r rule.Rule, env Env) (Result, error) {
-	return run(&State{Rule: r, Env: env}, []Stage{schemaChecks{}, Semantic{}, Normalize{}, Compile{}})
-}
-
 func run(s *State, stages []Stage) (Result, error) {
 	if s.Env.Now.IsZero() {
 		return Result{}, errors.New("pipeline: Env.Now is required")
@@ -79,12 +74,4 @@ func run(s *State, stages []Stage) (Result, error) {
 		}
 	}
 	return Result{Rule: s.Rule, Hash: s.Hash, Statement: s.Statement, Warnings: s.Warnings}, nil
-}
-
-// schemaChecks is the Schema stage without decoding, for rules built in Go.
-type schemaChecks struct{}
-
-func (schemaChecks) Name() issue.Stage { return issue.StageSchema }
-func (schemaChecks) Run(s *State) []issue.Issue {
-	return Schema{}.validators(s)
 }

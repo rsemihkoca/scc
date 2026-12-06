@@ -43,7 +43,7 @@ func toView(v planning.View) View {
 	}}
 }
 
-// Outcome is planning.Outcome on the wire: one of four objects told apart by "status".
+// Outcome is planning.Outcome on the wire: one of five objects told apart by "status".
 type Outcome json.RawMessage
 
 func (o Outcome) MarshalJSON() ([]byte, error) { return json.RawMessage(o), nil }

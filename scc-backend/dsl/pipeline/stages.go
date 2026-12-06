@@ -35,7 +35,7 @@ func (Schema) Run(s *State) []issue.Issue {
 }
 
 func (Schema) validators(s *State) []issue.Issue {
-	return validate.Run(validate.ForStage(issue.StageSchema), s.Rule, s.validation())
+	return validate.Run(validate.SchemaChecks, s.Rule, s.validation())
 }
 
 // Semantic: the rule makes sense for this tenant.
@@ -43,7 +43,7 @@ type Semantic struct{}
 
 func (Semantic) Name() issue.Stage { return issue.StageSemantic }
 func (Semantic) Run(s *State) []issue.Issue {
-	return validate.Run(validate.ForStage(issue.StageSemantic), s.Rule, s.validation())
+	return validate.Run(validate.SemanticChecks, s.Rule, s.validation())
 }
 
 // Normalize: one canonical form and its hash.
