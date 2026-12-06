@@ -1,0 +1,446 @@
+{
+ "$defs": {
+  "age_range": {
+   "anyOf": [
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "at_least",
+       "type": "string"
+      },
+      "years": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "kind",
+      "years"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "at_most",
+       "type": "string"
+      },
+      "years": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "kind",
+      "years"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "between",
+       "type": "string"
+      },
+      "max": {
+       "type": "integer"
+      },
+      "min": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "kind",
+      "max",
+      "min"
+     ],
+     "type": "object"
+    }
+   ]
+  },
+  "amount": {
+   "anyOf": [
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "more_than",
+       "type": "string"
+      },
+      "value": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "kind",
+      "value"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "at_least",
+       "type": "string"
+      },
+      "value": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "kind",
+      "value"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "less_than",
+       "type": "string"
+      },
+      "value": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "kind",
+      "value"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "at_most",
+       "type": "string"
+      },
+      "value": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "kind",
+      "value"
+     ],
+     "type": "object"
+    }
+   ]
+  },
+  "condition": {
+   "anyOf": [
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "attribute",
+       "type": "string"
+      },
+      "field": {
+       "enum": [
+        "city",
+        "country",
+        "gender",
+        "language"
+       ],
+       "type": "string"
+      },
+      "op": {
+       "enum": [
+        "in",
+        "not_in"
+       ],
+       "type": "string"
+      },
+      "values": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "kind",
+      "field",
+      "op",
+      "values"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "age",
+       "type": "string"
+      },
+      "range": {
+       "$ref": "#/$defs/age_range"
+      }
+     },
+     "required": [
+      "kind",
+      "range"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "signed_up",
+       "type": "string"
+      },
+      "window": {
+       "$ref": "#/$defs/window"
+      }
+     },
+     "required": [
+      "kind",
+      "window"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "event",
+       "type": "string"
+      },
+      "category": {
+       "enum": [
+        "any",
+        "skin_care",
+        "makeup",
+        "hair_care",
+        "fragrance",
+        "body_care"
+       ],
+       "type": "string"
+      },
+      "event": {
+       "enum": [
+        "page_view",
+        "cart_add",
+        "purchase"
+       ],
+       "type": "string"
+      },
+      "times": {
+       "$ref": "#/$defs/times"
+      },
+      "window": {
+       "$ref": "#/$defs/window"
+      }
+     },
+     "required": [
+      "kind",
+      "category",
+      "event",
+      "times",
+      "window"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "spend",
+       "type": "string"
+      },
+      "amount": {
+       "$ref": "#/$defs/amount"
+      },
+      "category": {
+       "enum": [
+        "any",
+        "skin_care",
+        "makeup",
+        "hair_care",
+        "fragrance",
+        "body_care"
+       ],
+       "type": "string"
+      },
+      "window": {
+       "$ref": "#/$defs/window"
+      }
+     },
+     "required": [
+      "kind",
+      "amount",
+      "category",
+      "window"
+     ],
+     "type": "object"
+    }
+   ]
+  },
+  "rule": {
+   "additionalProperties": false,
+   "properties": {
+    "channels": {
+     "items": {
+      "enum": [
+       "sms",
+       "email"
+      ],
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "conditions": {
+     "items": {
+      "$ref": "#/$defs/condition"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "channels",
+    "conditions"
+   ],
+   "type": "object"
+  },
+  "times": {
+   "anyOf": [
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "at_least",
+       "type": "string"
+      },
+      "count": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "kind",
+      "count"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "fewer_than",
+       "type": "string"
+      },
+      "count": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "kind",
+      "count"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "never",
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind"
+     ],
+     "type": "object"
+    }
+   ]
+  },
+  "window": {
+   "anyOf": [
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "ever",
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "last_days",
+       "type": "string"
+      },
+      "days": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "kind",
+      "days"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "calendar",
+       "type": "string"
+      },
+      "period": {
+       "enum": [
+        "today",
+        "yesterday",
+        "this_week",
+        "last_week",
+        "this_month",
+        "last_month",
+        "this_year",
+        "last_year"
+       ],
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "period"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "between",
+       "type": "string"
+      },
+      "from": {
+       "type": "string"
+      },
+      "to": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "from",
+      "to"
+     ],
+     "type": "object"
+    }
+   ]
+  }
+ },
+ "$ref": "#/$defs/rule"
+}

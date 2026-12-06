@@ -75,3 +75,17 @@ func run(s *State, stages []Stage) (Result, error) {
 	}
 	return Result{Rule: s.Rule, Hash: s.Hash, Statement: s.Statement, Warnings: s.Warnings}, nil
 }
+
+// Decoded runs only Decode and Schema's typing (no checks): the typed rule as written. For tests
+// of the wire form.
+func Decoded(input []byte) (rule.Rule, error) {
+	s := &State{Input: input}
+	if issues := (Decode{}).Run(s); len(issues) > 0 {
+		return rule.Rule{}, &issue.InvalidError{Issues: issues}
+	}
+	r, issues := toRule(s.wire)
+	if len(issues) > 0 {
+		return rule.Rule{}, &issue.InvalidError{Issues: issues}
+	}
+	return r, nil
+}

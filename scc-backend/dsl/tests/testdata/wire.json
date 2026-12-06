@@ -1,0 +1,135 @@
+{
+ "channels": [
+  "sms"
+ ],
+ "conditions": [
+  {
+   "amount": {
+    "kind": "at_least",
+    "value": 200
+   },
+   "category": "fragrance",
+   "kind": "spend",
+   "window": {
+    "kind": "ever"
+   }
+  },
+  {
+   "amount": {
+    "kind": "at_most",
+    "value": 8000
+   },
+   "category": "hair_care",
+   "kind": "spend",
+   "window": {
+    "kind": "ever"
+   }
+  },
+  {
+   "amount": {
+    "kind": "less_than",
+    "value": 9000
+   },
+   "category": "skin_care",
+   "kind": "spend",
+   "window": {
+    "kind": "ever"
+   }
+  },
+  {
+   "amount": {
+    "kind": "more_than",
+    "value": 100
+   },
+   "category": "any",
+   "kind": "spend",
+   "window": {
+    "kind": "ever"
+   }
+  },
+  {
+   "category": "any",
+   "event": "page_view",
+   "kind": "event",
+   "times": {
+    "count": 2,
+    "kind": "at_least"
+   },
+   "window": {
+    "days": 30,
+    "kind": "last_days"
+   }
+  },
+  {
+   "category": "any",
+   "event": "purchase",
+   "kind": "event",
+   "times": {
+    "kind": "never"
+   },
+   "window": {
+    "from": "2026-01-01",
+    "kind": "between",
+    "to": "2026-06-30"
+   }
+  },
+  {
+   "category": "makeup",
+   "event": "cart_add",
+   "kind": "event",
+   "times": {
+    "count": 5,
+    "kind": "fewer_than"
+   },
+   "window": {
+    "kind": "calendar",
+    "period": "last_month"
+   }
+  },
+  {
+   "field": "city",
+   "kind": "attribute",
+   "op": "in",
+   "values": [
+    "İstanbul"
+   ]
+  },
+  {
+   "field": "country",
+   "kind": "attribute",
+   "op": "not_in",
+   "values": [
+    "DE"
+   ]
+  },
+  {
+   "kind": "age",
+   "range": {
+    "kind": "at_least",
+    "years": 18
+   }
+  },
+  {
+   "kind": "age",
+   "range": {
+    "kind": "at_most",
+    "years": 65
+   }
+  },
+  {
+   "kind": "age",
+   "range": {
+    "kind": "between",
+    "max": 70,
+    "min": 20
+   }
+  },
+  {
+   "kind": "signed_up",
+   "window": {
+    "kind": "ever"
+   }
+  }
+ ]
+}
+hash 2d0435f05b371c8b7423fb5ae8986b31b62743e2e03789d15b92ce6961c239b1
