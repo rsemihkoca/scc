@@ -1,14 +1,25 @@
 # Production images (deploy): `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`.
 # No source mounts, no hot reload: the brief service is one static binary on distroless (~30 MB),
-# the client is the built files on nginx (~95 MB), which also forwards the API.
+# the client is the built files on nginx (~95 MB), which also forwards the API; the mock providers
+# are static binaries on distroless too.
 services:
   brief-service:
+    image: scc-brief-service:prod # own tag: never replaces the dev image
     build: { context: ./scc-backend, dockerfile: brief-service/Dockerfile, target: prod }
     volumes: !override
       - ./scc-docs/ai-recordings:/ai-recordings # recorded AI answers are still kept and replayed (D18)
   client:
+    image: scc-client:prod # own tag: never replaces the dev image
     build: { context: ./scc-client, target: prod }
     environment: !reset {}
     volumes: !reset []
     ports: !override
       - "127.0.0.1:${SCC_PORT:-5173}:8080"
+  mock-sms-provider:
+    image: scc-mock-sms-provider:prod # own tag: never replaces the dev image
+    build: { context: ./scc-backend/mock-providers, target: prod, args: { SERVICE: sms } }
+    volumes: !reset []
+  mock-email-provider:
+    image: scc-mock-email-provider:prod # own tag: never replaces the dev image
+    build: { context: ./scc-backend/mock-providers, target: prod, args: { SERVICE: email } }
+    volumes: !reset []
