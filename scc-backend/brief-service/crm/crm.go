@@ -97,19 +97,6 @@ func (r *Reader) Count(ctx context.Context, q audience.Query) (compile.Counts, e
 	return c, err
 }
 
-// Breakdown runs a compiled breakdown query (value, count rows).
-func (r *Reader) Breakdown(ctx context.Context, q audience.Query) ([]audience.Group, error) {
-	var out []audience.Group
-	err := r.readOnly(ctx, func(tx pgx.Tx) error {
-		sql, args := q.Sql()
-		rows, _ := tx.Query(ctx, sql, args...)
-		var err error
-		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[audience.Group])
-		return err
-	})
-	return out, err
-}
-
 func (r *Reader) readOnly(ctx context.Context, f func(pgx.Tx) error) error {
 	return pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {

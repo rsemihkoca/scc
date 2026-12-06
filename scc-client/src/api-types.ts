@@ -107,6 +107,8 @@ export interface components {
             channels: ("sms" | "email")[];
             conditions: string[];
             counts: components["schemas"]["Counts"];
+            /** @description one per targeted channel; empty when only counts were asked for */
+            funnels: components["schemas"]["Funnel"][];
             hash: string;
             /**
              * Format: int64
@@ -115,7 +117,6 @@ export interface components {
             minors: number;
             /** @description the canonical rule (DSL wire form) */
             rule: unknown;
-            stages: components["schemas"]["Stage"][];
             warnings: string[];
         };
         Brief: {
@@ -220,6 +221,13 @@ export interface components {
             kind: "injection" | "data_change" | "consent_bypass";
             phrase: string;
         };
+        Funnel: {
+            /** @enum {string} */
+            channel: "sms" | "email";
+            /** Format: int64 */
+            everyone: number;
+            steps: components["schemas"]["Step"][];
+        };
         Item: {
             choice: components["schemas"]["OptionChoice"] | components["schemas"]["TextChoice"];
             /** Format: int64 */
@@ -265,7 +273,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             model: string;
-            outcome: components["schemas"]["PlanningOutcome"] | components["schemas"]["ReadyOutcome"] | components["schemas"]["ClarifyOutcome"] | components["schemas"]["RejectedOutcome"] | components["schemas"]["FailedOutcome"];
+            outcome: components["schemas"]["ClarifyOutcome"] | components["schemas"]["RejectedOutcome"] | components["schemas"]["FailedOutcome"] | components["schemas"]["PlanningOutcome"] | components["schemas"]["ReadyOutcome"];
             prompt_version: string;
             /**
              * Format: date-time
@@ -306,15 +314,10 @@ export interface components {
              */
             status: "reject";
         };
-        Segment: {
+        Step: {
             /** Format: int64 */
             count: number;
-            kept: boolean;
             label: string;
-        };
-        Stage: {
-            label: string;
-            segments: components["schemas"]["Segment"][];
         };
         Tenant: {
             currency: string;

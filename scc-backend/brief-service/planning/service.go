@@ -304,7 +304,7 @@ func (s *Service) decide(ctx context.Context, b brief.Brief, now time.Time, know
 	case planner.RejectReading:
 		return Rejected{Reason: r.Reason, Findings: []guard.Finding{}, Feedback: feedback}, audit.answer()
 	case planner.ReadyReading:
-		a, failed := s.ruleFor(ctx, in, b.Text, audience.WithStages, known, audit)
+		a, failed := s.ruleFor(ctx, in, b.Text, audience.WithFunnels, known, audit)
 		if failed != nil {
 			return failed, audit.answer()
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
+	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
 )
 
 // Planning scenarios against the real CRM (read-only role) with a scripted AI: the flow
@@ -98,30 +99,26 @@ func TestCaseBriefGivesItsAudienceAndFunnel(t *testing.T) {
 	require.Equal(t, int64(448), r.Audience.Counts.SMS)
 	require.Equal(t, int64(507), r.Audience.Counts.Email)
 
-	// The sankey: city first (İstanbul kept, the two largest other cities, the rest), then the
-	// behaviour filters, then consent. Each stage's segments add up to what entered it, and what a
-	// stage keeps is exactly what the next stage receives.
-	st := r.Audience.Stages
-	require.Len(t, st, 4)
-	require.Equal(t, "City", st[0].Label)
-	require.Equal(t, "İstanbul", st[0].Segments[0].Label)
-	require.True(t, st[0].Segments[0].Kept)
-	require.Equal(t, "other cities", st[0].Segments[len(st[0].Segments)-1].Label)
-	sum := func(s audience.Stage, keptOnly bool) (n int64) {
-		for _, seg := range s.Segments {
-			if seg.Kept || !keptOnly {
-				n += seg.Count
-			}
+	// One funnel per channel: everyone, then consent on that channel, then each condition in the
+	// marketer's reading order (who they are, then what they did). Each step only narrows, and the
+	// last step is exactly the channel's audience.
+	fs := r.Audience.Funnels
+	require.Len(t, fs, 2)
+	for _, f := range fs {
+		require.Equal(t, int64(10000), f.Everyone)
+		require.Len(t, f.Steps, 4, "consent + 3 conditions")
+		require.Contains(t, f.Steps[0].Label, "consent")
+		require.Equal(t, "city is İstanbul", f.Steps[1].Label)
+		prev := f.Everyone
+		for _, st := range f.Steps {
+			require.LessOrEqual(t, st.Count, prev, st.Label)
+			prev = st.Count
 		}
-		return n
 	}
-	require.Equal(t, int64(10000), sum(st[0], false))
-	for i := 1; i < len(st); i++ {
-		require.Equal(t, sum(st[i-1], true), sum(st[i], false), "stage %d %s", i, st[i].Label)
-	}
-	require.Equal(t, "Consent", st[3].Label)
-	require.Equal(t, r.Audience.Counts.Total, sum(st[3], false))
-	require.Equal(t, r.Audience.Counts.SMS+r.Audience.Counts.Email-r.Audience.Counts.Both, sum(st[3], true))
+	require.Equal(t, rule.SMS, fs[0].Channel)
+	require.Equal(t, int64(7043), fs[0].Steps[0].Count, "everyone with SMS consent")
+	require.Equal(t, r.Audience.Counts.SMS, fs[0].Steps[3].Count)
+	require.Equal(t, r.Audience.Counts.Email, fs[1].Steps[3].Count)
 }
 
 func TestGuardBlocksBeforeTheAI(t *testing.T) {

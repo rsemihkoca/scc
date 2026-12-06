@@ -37,10 +37,15 @@ const channelText = computed(() => (channels.value.length === 2 ? 'by SMS or ema
       :title="`${fmt(audience.minors)} people in this audience are under 18`"
       description="They are not removed. Check that the campaign and its message are suitable for minors before you send it." />
 
-    <UCard>
-      <template #header><span class="font-semibold">How the audience narrows</span></template>
-      <Funnel :stages="audience.stages" :conditions="audience.conditions" />
-      <UAlert v-for="(w, i) in audience.warnings" :key="i" class="mt-4" color="warning" variant="subtle" :title="w" />
-    </UCard>
+    <UAlert v-for="(w, i) in audience.warnings" :key="i" color="warning" variant="subtle" :title="w" />
+
+    <div class="grid gap-4" :class="(audience.funnels ?? []).length > 1 ? 'md:grid-cols-2' : ''">
+      <UCard v-for="f in audience.funnels ?? []" :key="f.channel">
+        <template #header>
+          <span class="font-semibold">{{ f.channel === 'sms' ? 'SMS' : 'Email' }}: how the audience narrows</span>
+        </template>
+        <Funnel :funnel="f" />
+      </UCard>
+    </div>
   </div>
 </template>

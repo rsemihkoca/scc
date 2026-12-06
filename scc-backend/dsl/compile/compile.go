@@ -46,17 +46,6 @@ func Audience(r rule.Rule, now time.Time, loc *time.Location) pg.SelectStatement
 	).WHERE(where(r, now, loc))
 }
 
-// Breakdown returns, for the contacts matching r, how many hold each value of field (largest
-// first): the sankey's split of one stage.
-func Breakdown(r rule.Rule, field rule.Field, now time.Time, loc *time.Location) pg.SelectStatement {
-	col := column(field)
-	return pg.SELECT(col.AS("value"), pg.COUNT(pg.STAR).AS("count")).
-		FROM(table.Contacts).
-		WHERE(where(r, now, loc)).
-		GROUP_BY(col).
-		ORDER_BY(pg.COUNT(pg.STAR).DESC(), col.ASC())
-}
-
 // where is the rule as one boolean expression over crm.contacts.
 func where(r rule.Rule, now time.Time, loc *time.Location) pg.BoolExpression {
 	w := conditions{now: now, loc: loc}
