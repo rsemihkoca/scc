@@ -1,7 +1,7 @@
 // The brief service's API. Every type comes from its OpenAPI document (src/api-types.ts, generated
 // by `make api-types`); nothing here is written by hand except the names.
 import createClient from 'openapi-fetch'
-import type { components, paths } from './api-types'
+import type { components, paths } from '@/api-types'
 
 type S = components['schemas']
 

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, errorText, fmt, type Overview } from '../api'
-import { useBriefAction } from '../queries'
-import Steps from './Steps.vue'
+import { api, errorText, fmt, type Overview } from '@/api'
+import { useBriefAction } from '@/queries'
+import Steps from '@/components/Steps.vue'
 
 defineProps<{ overview: Overview | undefined }>() // undefined while it loads
 

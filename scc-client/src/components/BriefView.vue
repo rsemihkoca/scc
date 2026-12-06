@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { api, errorText, type AnswerInput, type BriefView } from '../api'
-import { useBriefAction } from '../queries'
-import Questions from './Questions.vue'
-import AudiencePanel from './AudiencePanel.vue'
-import FeedbackPanel from './FeedbackPanel.vue'
-import Steps from './Steps.vue'
+import { api, errorText, type AnswerInput, type BriefView } from '@/api'
+import { useBriefAction } from '@/queries'
+import Questions from '@/components/Questions.vue'
+import AudiencePanel from '@/components/AudiencePanel.vue'
+import FeedbackPanel from '@/components/FeedbackPanel.vue'
+import Steps from '@/components/Steps.vue'
 
 const props = defineProps<{ view: BriefView }>()
 const result = computed(() => props.view.plan.outcome)

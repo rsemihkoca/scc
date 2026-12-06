@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { fmt, type Audience } from '../api'
-import Funnel from './Funnel.vue'
+import { fmt, type Audience } from '@/api'
+import Funnel from '@/components/Funnel.vue'
 
 const props = defineProps<{ audience: Audience }>()
 

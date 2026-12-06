@@ -5,6 +5,14 @@
     "types": ["vite/client"],
     "allowArbitraryExtensions": true,
 
+    /* Imports: always from the src root (@/...), never ../ */
+    "paths": { "@/*": ["./src/*"] },
+
+    /* Strictness beyond "strict" (from @vue/tsconfig) */
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+
     /* Linting */
     "noUnusedLocals": true,
     "noUnusedParameters": true,

@@ -2,7 +2,7 @@
 // and refreshing after a change are the library's; this file only says which data and when.
 import { computed, type Ref } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { api, ApiError, type BriefView } from './api'
+import { api, ApiError, type BriefView } from '@/api'
 
 export const keys = {
   overview: ['overview'] as const,

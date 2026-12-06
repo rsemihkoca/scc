@@ -4,7 +4,7 @@ import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import ui from '@nuxt/ui/vue-plugin'
 import { VueQueryPlugin } from '@tanstack/vue-query'
-import App from './App.vue'
+import App from '@/App.vue'
 
 // Two screens: a new brief (/) and one brief (/briefs/:id). App.vue reads the route; the URL is
 // the single source of what is open, so a refresh keeps it.

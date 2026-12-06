@@ -1,0 +1,7 @@
+go 1.27.4
+
+// The backend's modules, built together: brief-service uses dsl from this checkout (no ../ replace).
+use (
+	./brief-service
+	./dsl
+)

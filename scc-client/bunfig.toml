@@ -1,0 +1,7 @@
+# Bun is the only package manager and runtime here (D02); version pinned in package.json.
+[install]
+exact = true          # bun add writes exact versions: what was tested is what is installed
+saveTextLockfile = true
+
+[run]
+bun = true            # scripts run on Bun, not Node

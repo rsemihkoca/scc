@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Feedback } from '../api'
+import type { Feedback } from '@/api'
 
 defineProps<{ feedback: Feedback; hideUnmapped?: boolean }>() // hidden when the page shows it on top
 </script>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive } from 'vue'
-import { fmt, type AnswerInput, type Question } from '../api'
+import { fmt, type AnswerInput, type Question } from '@/api'
 
 const props = defineProps<{ questions: Question[]; busy: boolean }>()
 const emit = defineEmits<{ answer: [answers: AnswerInput[]] }>()

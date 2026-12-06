@@ -2,15 +2,15 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
-import { errorText } from './api'
-import { useBrief, useBriefList, useOverview } from './queries'
-import NewBrief from './components/NewBrief.vue'
-import BriefView from './components/BriefView.vue'
+import { errorText } from '@/api'
+import { useBrief, useBriefList, useOverview } from '@/queries'
+import NewBrief from '@/components/NewBrief.vue'
+import BriefView from '@/components/BriefView.vue'
 
 const route = useRoute()
 
 // The open brief comes from the URL; 0 means the "new brief" screen.
-const openId = computed<number>(() => (route.name === 'brief' ? Number(route.params.id) : 0))
+const openId = computed<number>(() => (route.name === 'brief' ? Number(route.params['id']) : 0))
 
 const overview = useOverview()
 const briefs = useBriefList()

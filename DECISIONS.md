@@ -188,7 +188,14 @@ Kullanıcının kararı (6 Aralık). Araştırma: `scc-docs/research/2026-12-06-
 Kullanıcıyla değerlendirildi (6 Aralık).
 - Neden 160: tek bir SMS'in boyu. GSM-7 alfabesiyle 160 karakter tek parçadır; aşarsa mesaj parçalara bölünür (parça başına 153), her parça ayrı ücretlendirilir ve bazı operatörlerde birleşmeden ayrı mesajlar olarak gelir. Türkçe karakterler (ş, ğ, ı, İ) mesajı UCS-2 kodlamasına geçirir: parça başına 70. Yani bu bir yasal ceza değil, maliyet ve alıcı deneyimi meselesi; case bunu kesin bir kural olarak koymuş ("SMS en fazla 160 karakter").
 - Karar: Sınır kişiye giden gerçek metne uygulanır ({{first_name}} doldurulmuş hali), şablona değil.
-  - Şablon, değişken en kısa haliyle (baş harf, "L.") 160'ı aşıyorsa kabul edilmez (AI'a bir kez geri gönderilir, düzenlemede hata gösterilir).
+  - Şablon, değişken en kısa haliyle (baş harf, "L.") bile 160'ı aşıyorsa reddedilmez; kullanıcı açıkça uyarılır (kaç kişiye kaç parça gideceği, maliyet etkisi) ve bunu onaylamadan gönderim olmaz. Kullanıcının bilgisi dışında hiçbir şey gönderilmez. AI'ın ürettiği metin bu durumda bir kez kısaltması için geri gönderilir; düzenleme ekranı aynı kuralları canlı gösterir (kullanıcının kendi kararı, 6 Aralık).
   - Gönderimde bir kişinin adıyla 160 aşılıyorsa ad kısaltılır, deterministik sırayla: tam ad → ilk ad ("Muhammed Ali" → "Muhammed") → baş harf ("M."). Onay ekranında kaç kişinin kısaltılmış ad alacağı gösterilir.
   - Karakter sayısı Unicode karakter (rune) olarak sayılır; kodlama ve parça sayısı bilgi olarak gösterilir.
 - Email konusu 80 karakter için aynı kural.
+
+## D29 · Kod ve paket düzeni: göreli yol yok, Bun ≥ 1.4
+Kullanıcının kararı (6 Aralık), H28 expo uygulamasındaki düzenden.
+- Client'ta import'lar her zaman kaynak kökünden: `@/api`, `@/components/...` (tsconfig `paths` + Vite alias); `../` yok.
+- Go tarafında `replace ../dsl` yerine Go workspace (`scc-backend/go.work`).
+- Bun tek paket yöneticisi ve çalışma ortamı; en az 1.4 (`engines`, `packageManager`, container `oven/bun:1.4`). `bunfig.toml`: tam sürüm (exact), script'ler Bun'da.
+- TypeScript `strict` üstüne: `noUncheckedIndexedAccess`, `noImplicitOverride`, `noPropertyAccessFromIndexSignature` (D26: sıfır kırılganlık).

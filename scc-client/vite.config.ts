@@ -1,8 +1,10 @@
 import vue from '@vitejs/plugin-vue'
 import ui from '@nuxt/ui/vite'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } }, // imports from the src root, never ../
   plugins: [
     vue(),
     ui({
