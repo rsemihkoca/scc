@@ -343,3 +343,14 @@ func UsesProfile(body string) bool {
 	}
 	return false
 }
+
+// ContentHash names a channel's message text (the template, before names are filled): two
+// campaigns with the same hash send the same message (the claim in sending uses it).
+func ContentHash(channel string, m Message) string {
+	text := m.SMS
+	if channel == "email" {
+		text = m.EmailSubject + "\x00" + m.EmailBody
+	}
+	sum := sha256.Sum256([]byte(channel + "\x00" + text))
+	return hex.EncodeToString(sum[:])
+}

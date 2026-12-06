@@ -22,12 +22,12 @@ export const campaignTone: Record<CampaignDetails['campaign']['status'], Tone> =
 
 export const deliveryTone: Record<DeliveryRow['status'], Tone> = {
   pending: 'neutral', sent: 'primary', failed: 'error', skipped_no_consent: 'neutral',
-  skipped_invalid_address: 'warning', cancelled: 'neutral',
+  skipped_invalid_address: 'warning', skipped_duplicate: 'neutral', cancelled: 'neutral',
 }
 
 export const deliveryLabel: Record<DeliveryRow['status'], string> = {
   pending: 'pending', sent: 'sent', failed: 'failed', skipped_no_consent: 'no consent',
-  skipped_invalid_address: 'bad address', cancelled: 'cancelled',
+  skipped_invalid_address: 'bad address', skipped_duplicate: 'already got it', cancelled: 'cancelled',
 }
 
 // Fluid sizes: n px on a 360px-wide (s) or 640px-tall (vs) screen, scaled by the viewport and

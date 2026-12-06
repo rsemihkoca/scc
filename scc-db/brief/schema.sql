@@ -109,6 +109,19 @@ CREATE INDEX deliveries_campaign_id ON deliveries (campaign_id, id);
 -- What is left to send: the pending-deliveries gauge, starting and completing a campaign.
 CREATE INDEX deliveries_pending ON deliveries (campaign_id) WHERE status = 'pending';
 
+-- "The same message never goes to the same person twice" (the case), across campaigns: before a
+-- send, its delivery claims (person, channel, message text); a second campaign with the very same
+-- text for that person finds the claim and skips. Released when the send failed without reaching
+-- anyone, so another campaign may deliver it.
+CREATE TABLE message_claims (
+  contact_id   bigint NOT NULL,
+  channel      text NOT NULL,
+  content_hash text NOT NULL,      -- sha256 of the channel's message text (the template, before names)
+  delivery_id  bigint NOT NULL REFERENCES deliveries (id),
+  PRIMARY KEY (contact_id, channel, content_hash)
+);
+CREATE INDEX message_claims_delivery ON message_claims (delivery_id);
+
 -- Every call to a provider for a delivery, kept for good (River's job rows are deleted after their
 -- retention): what was tried, when, and what came back. Debugging and audit read this.
 CREATE TABLE delivery_attempts (

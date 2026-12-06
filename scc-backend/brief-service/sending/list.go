@@ -21,7 +21,7 @@ type Row struct {
 	ID         int64      `json:"id" db:"id"`
 	ContactID  int64      `json:"contact_id" db:"contact_id"`
 	Channel    string     `json:"channel" db:"channel" enum:"sms,email"`
-	Status     Status     `json:"status" db:"status" enum:"pending,sent,failed,skipped_no_consent,skipped_invalid_address,cancelled"`
+	Status     Status     `json:"status" db:"status" enum:"pending,sent,failed,skipped_no_consent,skipped_invalid_address,skipped_duplicate,cancelled"`
 	Detail     string     `json:"detail" db:"detail"`
 	ProviderID string     `json:"provider_id" db:"provider_id"`
 	Attempts   int        `json:"attempts" db:"attempts" doc:"provider calls so far"`
@@ -31,7 +31,7 @@ type Row struct {
 
 // Filter selects deliveries; an empty Status or Channel means all.
 type Filter struct {
-	Status  string `query:"status" enum:"pending,sent,failed,skipped_no_consent,skipped_invalid_address,cancelled," doc:"empty: all"`
+	Status  string `query:"status" enum:"pending,sent,failed,skipped_no_consent,skipped_invalid_address,skipped_duplicate,cancelled," doc:"empty: all"`
 	Channel string `query:"channel" enum:"sms,email," doc:"empty: all"`
 	Person  string `query:"person" maxLength:"100" doc:"a name (or part of one) or a contact id; empty: everyone"`
 	Before  int64  `query:"before" minimum:"0" doc:"the last id of the previous page; 0: the first page"`

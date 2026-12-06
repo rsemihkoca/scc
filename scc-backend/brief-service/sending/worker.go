@@ -121,6 +121,15 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 			"sms": "the phone number is not a valid E.164 number", "email": "the email address is not valid"}[d.Channel])
 	}
 
+	// The same message never goes to the same person twice, whichever campaign sends it (the case).
+	owner, err := w.s.rows.claim(ctx, d, campaign.ContentHash(d.Channel, d.Message))
+	if err != nil {
+		return w.wait(ctx, err)
+	}
+	if owner != d.ID {
+		return w.finish(ctx, job, d, SkippedDuplicate, "", fmt.Sprintf("this person already got the very same message (delivery %d, another campaign)", owner))
+	}
+
 	person := campaign.Person{FirstName: who.FirstName, Now: w.s.clock()}
 	if d.Channel == "email" && campaign.UsesProfile(d.Message.EmailBody) { // the body's other variables: the person's profile, read now
 		p, err := w.s.contacts.Profile(ctx, d.ContactID)

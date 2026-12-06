@@ -136,16 +136,7 @@ func (e *sendEnv) campaign(s *sending.Sender, channels []string, people ...conta
 func (e *sendEnv) approved(channels []string, people ...contact) int64 {
 	e.t.Helper()
 	ctx := context.Background()
-	var briefID, planID, campaignID int64
-	require.NoError(e.t, e.brief.QueryRow(ctx, `INSERT INTO briefs (text, version, status, created_at) VALUES ('t', 1, 'audience_ready', now()) RETURNING id`).Scan(&briefID))
-	require.NoError(e.t, e.brief.QueryRow(ctx, `INSERT INTO plans (brief_id, brief_version, reference_at, status, model, prompt_version, raw_output, result, duration_ms, created_at)
-		VALUES ($1, 1, now(), 'ready', 'test', 'test', '', '{}', 0, now()) RETURNING id`, briefID).Scan(&planID))
-	require.NoError(e.t, e.brief.QueryRow(ctx, `INSERT INTO campaigns (brief_id, plan_id, rule, rule_hash, status, message_version, created_at)
-		VALUES ($1, $2, '{}', 'h', 'approved', 1, now()) RETURNING id`, briefID, planID).Scan(&campaignID))
-	testdb.Exec(e.t, e.brief, fmt.Sprintf(`
-		INSERT INTO message_versions (campaign_id, version, source, sms, email_subject, email_body, model, raw_output, created_at)
-		VALUES (%d, 1, 'human', 'Merhaba {{first_name}}, sepetin seni bekliyor.', '{{first_name}}, sepetin', 'Merhaba {{first_name}}', 'human', '', now());
-		INSERT INTO approvals VALUES (%d, 1, '[]', 0, 0, now());`, campaignID, campaignID))
+	campaignID := e.approvedCampaign()
 	for _, p := range people {
 		id := nextContact
 		nextContact++
@@ -165,6 +156,33 @@ func (e *sendEnv) approved(channels []string, people ...contact) int64 {
 			require.NoError(e.t, err)
 		}
 	}
+	return campaignID
+}
+
+// sameAudience is a second approved campaign, of another brief, with the same message and the
+// same recipients as campaign src: what two marketers do when they write the same campaign.
+func (e *sendEnv) sameAudience(src int64) int64 {
+	e.t.Helper()
+	id := e.approvedCampaign()
+	testdb.Exec(e.t, e.brief, fmt.Sprintf(`INSERT INTO deliveries (campaign_id, contact_id, channel, status, created_at)
+		SELECT %d, contact_id, channel, 'pending', now() FROM deliveries WHERE campaign_id = %d`, id, src))
+	return id
+}
+
+// approvedCampaign stores a brief, its plan and an approved campaign with the test message.
+func (e *sendEnv) approvedCampaign() int64 {
+	e.t.Helper()
+	ctx := context.Background()
+	var briefID, planID, campaignID int64
+	require.NoError(e.t, e.brief.QueryRow(ctx, `INSERT INTO briefs (text, version, status, created_at) VALUES ('t', 1, 'audience_ready', now()) RETURNING id`).Scan(&briefID))
+	require.NoError(e.t, e.brief.QueryRow(ctx, `INSERT INTO plans (brief_id, brief_version, reference_at, status, model, prompt_version, raw_output, result, duration_ms, created_at)
+		VALUES ($1, 1, now(), 'ready', 'test', 'test', '', '{}', 0, now()) RETURNING id`, briefID).Scan(&planID))
+	require.NoError(e.t, e.brief.QueryRow(ctx, `INSERT INTO campaigns (brief_id, plan_id, rule, rule_hash, status, message_version, created_at)
+		VALUES ($1, $2, '{}', 'h', 'approved', 1, now()) RETURNING id`, briefID, planID).Scan(&campaignID))
+	testdb.Exec(e.t, e.brief, fmt.Sprintf(`
+		INSERT INTO message_versions (campaign_id, version, source, sms, email_subject, email_body, model, raw_output, created_at)
+		VALUES (%d, 1, 'human', 'Merhaba {{first_name}}, sepetin seni bekliyor.', '{{first_name}}, sepetin', 'Merhaba {{first_name}}', 'human', '', now());
+		INSERT INTO approvals VALUES (%d, 1, '[]', 0, 0, now());`, campaignID, campaignID))
 	return campaignID
 }
 
@@ -630,4 +648,26 @@ func TestASaturatedChannelPausesSendingAfterTheLastWait(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, campaign.Sending, p.Status)
 	require.Empty(t, p.PausedBecause)
+}
+
+// Two marketers, two campaigns, the same message to the same people, sent at the same time: every
+// person gets it once per channel (the case: the same message never twice); the other campaign's
+// row says why it was skipped.
+func TestTheSameMessageFromTwoCampaignsGoesOnce(t *testing.T) {
+	e := newSendEnv(t, reliable, nil)
+	s := e.start()
+	ctx := context.Background()
+	a := e.approved([]string{"sms", "email"}, people(30)...)
+	b := e.sameAudience(a)
+	require.NoError(t, pgx.BeginFunc(ctx, e.brief, func(tx pgx.Tx) error {
+		if err := s.EnqueueTx(ctx, tx, a); err != nil {
+			return err
+		}
+		return s.EnqueueTx(ctx, tx, b)
+	}))
+	pa, pb := e.waitFinal(s, a, 15*time.Second), e.waitFinal(s, b, 15*time.Second)
+	require.Equal(t, 30, pa.SMS.Sent+pb.SMS.Sent, "each person once on SMS")
+	require.Equal(t, 30, pa.Email.Sent+pb.Email.Sent, "and once by email")
+	require.Equal(t, 30, pa.SMS.SkippedDuplicate+pb.SMS.SkippedDuplicate)
+	require.Equal(t, 60, e.stats().Totals.Accepted, "the provider got 60 messages, not 120")
 }

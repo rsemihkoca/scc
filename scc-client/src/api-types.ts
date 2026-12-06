@@ -596,6 +596,8 @@ export interface components {
             /** Format: int64 */
             sent: number;
             /** Format: int64 */
+            skipped_duplicate: number;
+            /** Format: int64 */
             skipped_invalid_address: number;
             /** Format: int64 */
             skipped_no_consent: number;
@@ -991,7 +993,7 @@ export interface components {
             person: components["schemas"]["Person"];
             provider_id: string;
             /** @enum {string} */
-            status: "pending" | "sent" | "failed" | "skipped_no_consent" | "skipped_invalid_address" | "cancelled";
+            status: "pending" | "sent" | "failed" | "skipped_no_consent" | "skipped_invalid_address" | "skipped_duplicate" | "cancelled";
             /** Format: date-time */
             updated_at: string;
         };
@@ -1541,7 +1543,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description empty: all */
-                status?: "pending" | "sent" | "failed" | "skipped_no_consent" | "skipped_invalid_address" | "cancelled" | "";
+                status?: "pending" | "sent" | "failed" | "skipped_no_consent" | "skipped_invalid_address" | "skipped_duplicate" | "cancelled" | "";
                 /** @description empty: all */
                 channel?: "sms" | "email" | "";
                 /** @description a name (or part of one) or a contact id; empty: everyone */

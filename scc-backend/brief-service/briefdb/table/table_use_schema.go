@@ -20,6 +20,7 @@ func UseSchema(schema string) {
 	Deliveries = Deliveries.FromSchema(schema)
 	DeliveryAttempts = DeliveryAttempts.FromSchema(schema)
 	Folders = Folders.FromSchema(schema)
+	MessageClaims = MessageClaims.FromSchema(schema)
 	MessageVersions = MessageVersions.FromSchema(schema)
 	Plans = Plans.FromSchema(schema)
 	RiverNotification = RiverNotification.FromSchema(schema)

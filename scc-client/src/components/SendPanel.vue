@@ -67,7 +67,7 @@ function stop(): void {
 }
 
 type Part = { key: Exclude<keyof ChannelCounts, 'pending'>; label: string; cls: string }
-const parts: Part[] = (['sent', 'failed', 'skipped_no_consent', 'skipped_invalid_address', 'cancelled'] as const)
+const parts: Part[] = (['sent', 'failed', 'skipped_no_consent', 'skipped_invalid_address', 'skipped_duplicate', 'cancelled'] as const)
   .map((key) => ({ key, label: deliveryLabel[key], cls: toneBg[deliveryTone[key]] }))
 const total = (c: ChannelCounts) => parts.reduce((n, x) => n + c[x.key], 0) + c.pending
 const pct = (n: number, of: number) => (of ? `${(n / of) * 100}%` : '0%')

@@ -105,8 +105,10 @@ HTML. They are visible in the deliveries list; no real key or secret is in the d
 
 - No CI and no client unit tests: `make test` is run by hand (it covers the DSL, the providers, the
   service against real PostgreSQL and the providers, and a typed build of the client).
-- No manual retry: retries are the system's (backoff on provider errors, the channel hold on 429, recovery
-  after a crash; D40). A delivery that fails all its attempts stays failed; a stopped campaign is final.
+- No frequency cap across campaigns: the very same message never reaches a person twice, whichever
+  campaign sends it (D45), but two different campaigns may both reach the same person.
+- No manual retry: retries are the system's (backoff on provider errors; on a saturated channel waits of
+  1, 5 and 10 minutes, then sending pauses until the marketer resumes, D44; recovery after a crash; D40). A delivery that fails all its attempts stays failed; a stopped campaign is final.
 - The prompt eval (`make eval`, 29 real briefs, 29/29 with plan-v8) grades the reading's status and the
   audience size, not the rule's every condition or the messages.
 

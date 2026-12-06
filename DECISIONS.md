@@ -296,7 +296,9 @@ Kullanıcının kararı (6 Aralık), değerlendirme 3'ün bulgusu üstüne.
 - Bekleyişten sonra 2 dakika tıkanma olmazsa sayaç baştan başlar.
 - Sınır: bekleyiş süreç içindedir (tek gönderici süreci, README "Known limits"); servis yeniden başlarsa sayaç sıfırlanır, duraklatılmış kampanyalar duraklatılmış kalır.
 
-## D45 · İki pazarlamacı aynı brief'te
+## D45 · İki pazarlamacı: aynı kişilere ayrı kampanyalar, aynı brief'te birlikte çalışma
+- **Aynı mesaj iki kez gitmez, kampanyadan bağımsız (case: "Aynı kişiye aynı mesaj iki kez gitmez").** Gönderimden hemen önce teslimat (kişi, kanal, mesaj metninin özeti) için bir talep alır (`message_claims`, birincil anahtar). Aynı metni aynı kişiye gönderecek ikinci kampanya talebi dolu bulur ve o satır "skipped_duplicate" (ekranda "already got it") olur; hangi teslimatın gönderdiği satırda yazar. İki kampanya aynı anda gönderse de veritabanı yalnızca birine izin verir. Gönderim kimseye ulaşmadan başarısız olursa talep bırakılır; başka kampanya gönderebilir.
+- **Farklı mesajlar aynı kişiye gidebilir.** Case bunu yasaklamıyor; bir sıklık sınırı (kişi başına kanal başına 24 saatte en fazla N mesaj) bir ürün kararıdır ve bu teslimde yok (README "Not done").
 - Planlama: bir brief'i aynı anda tek deneme planlar; ikinci istek 409 alır, ekran ilerlemeyi gösterir (D15, tur 1).
 - Mesaj: her kayıt beklenen sürümle gider (eski sürüme yazılan 409). Taslak 5 sn'de bir yeniden okunur: diğerinin kaydettiği sürüm, burada yazılmış ama kaydedilmemiş bir şey yoksa ekrana kendiliğinden gelir; varsa çakışma gösterilir ve pazarlamacı seçer ("Keep mine": benimki sonraki sürüm olur, onunki geçmişte kalır; "Take theirs"). Yazılan hiçbir şey sormadan silinmez.
 - Onay: ekranda görülen sürüme verilir; inceleme başka bir sürümünse sayfa yenilenir. Aynı sürümün ikinci onayı "zaten onaylandı" döner; başlatma tek kez olur (ikincisi 409).

@@ -25,6 +25,7 @@ const (
 	Failed                Status = "failed"                  // the provider refused it, or kept failing
 	SkippedNoConsent      Status = "skipped_no_consent"      // consent withdrawn after approval (D23)
 	SkippedInvalidAddress Status = "skipped_invalid_address" // no usable phone / email
+	SkippedDuplicate      Status = "skipped_duplicate"       // the same message already went to this person (another campaign)
 	Cancelled             Status = "cancelled"               // the campaign was stopped first
 )
 
@@ -96,7 +97,29 @@ func finishTx(ctx context.Context, tx pgx.Tx, d delivery, status Status, provide
 		WHERE(dl.ID.EQ(pg.Int(d.ID)).AND(dl.Status.IN(statusList(from)...)))); err != nil {
 		return err
 	}
+	if status != Sent { // not sent: its claim goes, unless an earlier call may have reached the person
+		mc, a := t.MessageClaims, t.DeliveryAttempts
+		reached := pg.SELECT(a.ID).FROM(a).WHERE(a.DeliveryID.EQ(pg.Int(d.ID)).AND(a.Outcome.IN(pg.String("accepted"), pg.String("unreachable"))))
+		if _, err := briefdb.Exec(ctx, tx, mc.DELETE().WHERE(mc.DeliveryID.EQ(pg.Int(d.ID)).AND(pg.NOT(pg.EXISTS(reached))))); err != nil {
+			return err
+		}
+	}
 	return completeIfDoneTx(ctx, tx, d.CampaignID)
+}
+
+// claim takes (person, channel, message text) for this delivery before its send. It answers the
+// delivery that holds it: this one (the send goes on; a retry finds its own claim) or another
+// campaign's, which already sent or is sending the very same message to this person.
+func (d deliveries) claim(ctx context.Context, x delivery, contentHash string) (int64, error) {
+	mc := t.MessageClaims
+	if _, err := briefdb.Exec(ctx, d.db, mc.INSERT(mc.ContactID, mc.Channel, mc.ContentHash, mc.DeliveryID).
+		VALUES(x.ContactID, x.Channel, contentHash, x.ID).ON_CONFLICT(mc.ContactID, mc.Channel, mc.ContentHash).DO_NOTHING()); err != nil {
+		return 0, err
+	}
+	var owner int64
+	err := briefdb.Scan(ctx, d.db, pg.SELECT(mc.DeliveryID).FROM(mc).WHERE(mc.ContactID.EQ(pg.Int(x.ContactID)).
+		AND(mc.Channel.EQ(pg.String(x.Channel))).AND(mc.ContentHash.EQ(pg.String(contentHash)))), &owner)
+	return owner, err
 }
 
 // lockCampaignTx serialises the end of a campaign's deliveries: without it, the last two finishing
@@ -144,6 +167,7 @@ type ChannelCounts struct {
 	Failed                int `json:"failed"`
 	SkippedNoConsent      int `json:"skipped_no_consent"`
 	SkippedInvalidAddress int `json:"skipped_invalid_address"`
+	SkippedDuplicate      int `json:"skipped_duplicate"`
 	Cancelled             int `json:"cancelled"`
 }
 
@@ -159,6 +183,8 @@ func (c *ChannelCounts) add(s Status, n int) {
 		c.SkippedNoConsent += n
 	case SkippedInvalidAddress:
 		c.SkippedInvalidAddress += n
+	case SkippedDuplicate:
+		c.SkippedDuplicate += n
 	case Cancelled:
 		c.Cancelled += n
 	}
