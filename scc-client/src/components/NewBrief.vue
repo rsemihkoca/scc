@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorText, fmt, type Overview } from '@/api'
 import { useBriefAction } from '@/queries'
+import Working from '@/components/Working.vue'
 
 defineProps<{ overview: Overview | undefined }>() // undefined while it loads
 
@@ -33,30 +34,37 @@ const examples = [
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
-    <div>
-      <h1 class="text-2xl font-bold text-highlighted">What would you like to send?</h1>
-      <p v-if="overview" class="text-sm text-muted mt-1">
+  <!-- One question in the middle of the screen, the way chat tools open; examples under it. -->
+  <div class="min-h-[calc(100dvh-9rem)] flex flex-col items-center justify-center gap-6 w-full max-w-3xl mx-auto">
+    <div class="text-center">
+      <h1 class="text-3xl font-semibold text-highlighted">What would you like to send?</h1>
+      <p v-if="overview" class="text-sm text-muted mt-2">
         {{ overview.tenant.name }} · {{ fmt(overview.contacts) }} contacts ·
         SMS opt-in {{ fmt(overview.sms_granted) }} · email opt-in {{ fmt(overview.email_granted) }}
       </p>
     </div>
 
     <UChatPrompt v-model="text" :maxlength="2000" placeholder="Describe who you want to reach and what to send…"
-      variant="subtle" @submit="submit">
+      variant="subtle" class="w-full" :ui="{ root: 'rounded-3xl' }" @submit="submit">
       <UChatPromptSubmit :status="create.isPending.value ? 'submitted' : 'ready'" />
     </UChatPrompt>
 
-    <div v-if="!create.isPending.value && !text" class="flex flex-col gap-2">
-      <span class="text-xs text-muted">Try one of these</span>
-      <button v-for="(e, i) in examples" :key="i" type="button"
-        class="text-start text-sm rounded-md px-3 py-2 ring ring-default hover:bg-elevated" @click="text = e; submit()">
-        {{ e }}
-      </button>
-      <p class="text-xs text-muted truncate">Data: city, country, gender, language, age, sign-up, views, cart adds, purchases, spend.</p>
+    <div class="min-h-6">
+      <Transition name="fade" mode="out-in">
+        <Working v-if="create.isPending.value" key="w" label="Starting the brief" />
+        <UAlert v-else-if="create.isError.value" key="e" color="error" variant="subtle" :title="errorText(create.error.value)" />
+      </Transition>
     </div>
 
-
-    <UAlert v-if="create.isError.value" color="error" variant="subtle" :title="errorText(create.error.value)" />
+    <Transition name="fade">
+      <div v-if="!create.isPending.value && !text" class="grid gap-2 sm:grid-cols-2 w-full">
+        <button v-for="(e, i) in examples" :key="i" type="button"
+          class="text-start text-sm rounded-xl px-4 py-3 ring ring-default hover:bg-elevated transition-colors text-muted hover:text-highlighted"
+          @click="text = e; submit()">
+          {{ e }}
+        </button>
+        <p class="sm:col-span-2 text-center text-xs text-dimmed mt-1">Data: city, country, gender, language, age, sign-up, views, cart adds, purchases, spend.</p>
+      </div>
+    </Transition>
   </div>
 </template>

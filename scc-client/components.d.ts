@@ -65,5 +65,6 @@ declare module 'vue' {
     USwitch: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Switch.vue')['default']
     UTooltip: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Tooltip.vue')['default']
     Venn: typeof import('./src/components/Venn.vue')['default']
+    Working: typeof import('./src/components/Working.vue')['default']
   }
 }

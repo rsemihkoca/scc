@@ -1,6 +1,8 @@
 <script setup lang="ts">
-// What a running attempt is doing, step by step, as the server reports it (polled while planning).
+// What a running attempt is doing, as the server reports it (polled while planning): the steps
+// appear one after another as they start, the finished ones checked, the running one working.
 import { computed } from 'vue'
+import Working from '@/components/Working.vue'
 
 type Progress = { step: 'reading' | 'writing_rule' | 'counting' | 'counting_options'; done: number; total: number }
 const props = defineProps<{ progress: Progress }>()
@@ -15,24 +17,21 @@ const label = {
   counting: 'Counting the audience',
   counting_options: 'Counting each option',
 } as const
-const state = (s: Progress['step']) => {
-  const at = order.value.indexOf(props.progress.step as never)
-  const i = order.value.indexOf(s as never)
-  return i < at ? 'done' : i === at ? 'now' : 'next'
-}
+// Only what has started: done steps, then the one running.
+const started = computed(() => order.value.slice(0, order.value.indexOf(props.progress.step as never) + 1))
+const running = (s: Progress['step']) => s === props.progress.step
+const text = (s: Progress['step']) =>
+  s === 'counting_options' && props.progress.total ? `${label[s]} ${props.progress.done}/${props.progress.total}` : label[s]
 </script>
 
 <template>
-  <div>
-  <ul class="flex flex-col gap-1.5 text-sm">
-    <li v-for="s in order" :key="s" class="flex items-center gap-2 transition-opacity duration-300"
-      :class="{ 'opacity-40': state(s) === 'next' }">
-      <UIcon v-if="state(s) === 'done'" name="i-lucide-check" class="text-success" />
-      <UIcon v-else-if="state(s) === 'now'" name="i-lucide-loader-circle" class="text-primary animate-spin" />
-      <UIcon v-else name="i-lucide-circle" class="text-dimmed" />
-      <span :class="{ 'text-highlighted': state(s) === 'now' }">{{ label[s] }}</span>
-      <span v-if="s === 'counting_options' && progress.total" class="text-muted tabular-nums">{{ progress.done }}/{{ progress.total }}</span>
+  <TransitionGroup name="list" tag="ul" class="relative flex flex-col gap-2 text-sm">
+    <li v-for="s in started" :key="s" class="flex items-center gap-2.5">
+      <Working v-if="running(s)" :key="`w${s}`" :label="text(s)" />
+      <template v-else>
+        <UIcon name="i-lucide-check" class="size-4 text-primary" />
+        <span class="text-muted">{{ label[s] }}</span>
+      </template>
     </li>
-  </ul>
-  </div>
+  </TransitionGroup>
 </template>

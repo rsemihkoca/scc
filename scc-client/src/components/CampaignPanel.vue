@@ -9,6 +9,7 @@ import { generate } from '@/generate'
 import { length } from '@/message'
 import { keys, useCampaign, useCampaignAction, type CampaignState } from '@/queries'
 import TextEditor from '@/components/TextEditor.vue'
+import Working from '@/components/Working.vue'
 import SmsPreview from '@/components/SmsPreview.vue'
 import EmailPreview from '@/components/EmailPreview.vue'
 
@@ -146,9 +147,7 @@ const problems = computed(() => details.value?.problems ?? [])
       </div>
 
       <UAlert v-if="writing.kind === 'failed'" color="error" variant="subtle" :title="writing.error" />
-      <div v-if="writing.kind === 'writing'" class="flex items-center gap-2 text-sm text-highlighted">
-        <UIcon name="i-lucide-loader-circle" class="size-4 text-primary animate-spin" /> Writing the SMS and the email…
-      </div>
+      <Working v-if="writing.kind === 'writing'" :label="writing.draft.email_subject !== undefined ? 'Writing the email' : 'Writing the SMS'" />
       <UAlert v-if="writing.kind === 'writing' && writing.notes.length" color="warning" variant="subtle" icon="i-lucide-rotate-ccw"
         title="The first draft went back to the AI" :description="writing.notes.join(' · ')" />
 

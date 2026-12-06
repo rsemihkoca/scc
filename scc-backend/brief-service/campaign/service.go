@@ -336,9 +336,8 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 				r.ShortenedNames++
 			}
 		}
-		if r.ShortenedNames > 0 {
-			warn(fmt.Sprintf("shortened:%d", r.ShortenedNames), "%d names shortened to keep each SMS to one SMS.", r.ShortenedNames)
-		}
+		// Shortened names are counted, not a warning to accept: shortening is the rule for every SMS
+		// (D28) and changes nothing the marketer must decide (owner, 6 Dec; D00).
 	}
 	return r, nil
 }
