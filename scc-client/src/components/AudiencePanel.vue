@@ -22,11 +22,14 @@ const cards = computed(() => {
   const c = props.audience.counts
   const sms = channels.value.includes('sms')
   const email = channels.value.includes('email')
+  // One channel: everyone reached is on it ("only" means nothing when the other is not used), and
+  // the parts that do not apply show "—", not a number.
+  const one = !(sms && email)
   return [
-    { region: 'sms' as const, label: 'Only SMS', icons: ['i-lucide-message-square'], count: c.sms - c.both, off: !sms },
-    { region: 'email' as const, label: 'Only email', icons: ['i-lucide-mail'], count: c.email - c.both, off: !email },
-    { region: 'both' as const, label: 'Both', icons: ['i-lucide-message-square', 'i-lucide-mail'], count: c.both, off: !(sms && email) },
-    { region: 'all' as const, label: 'Total reach', icons: ['i-lucide-users'], count: reachable.value, off: false },
+    { region: 'sms' as const, label: one ? 'SMS' : 'Only SMS', icons: ['i-lucide-message-square'], count: one ? c.sms : c.sms - c.both, off: !sms, whole: one },
+    { region: 'email' as const, label: one ? 'Email' : 'Only email', icons: ['i-lucide-mail'], count: one ? c.email : c.email - c.both, off: !email, whole: one },
+    { region: 'both' as const, label: 'Both', icons: ['i-lucide-message-square', 'i-lucide-mail'], count: c.both, off: one, whole: false },
+    { region: 'all' as const, label: 'Total reach', icons: ['i-lucide-users'], count: reachable.value, off: false, whole: false },
   ]
 })
 </script>
@@ -41,9 +44,9 @@ const cards = computed(() => {
           <span class="flex items-center gap-1.5 text-xs text-muted">
             <UIcon v-for="i in c.icons" :key="i" :name="i" class="size-4" />{{ c.label }}
           </span>
-          <Venn :region="c.region" />
+          <Venn :region="c.region" :whole="c.whole" />
         </div>
-        <div class="font-bold text-highlighted tabular-nums text-2xl">{{ fmt(c.count) }}</div>
+        <div class="font-bold text-highlighted tabular-nums text-2xl">{{ c.off ? '—' : fmt(c.count) }}</div>
         <UTooltip v-if="c.region === 'all'" text="Matching people who consent to at least one of the brief's channels, counted now.">
           <span class="flex items-center gap-1 text-xs text-muted w-fit">of {{ fmt(audience.counts.total) }} matching <UIcon name="i-lucide-info" class="size-3.5" /></span>
         </UTooltip>
@@ -63,7 +66,9 @@ const cards = computed(() => {
         <UCard v-if="funnelOf(ch)" :ui="{ header: 'px-4 py-2', body: 'p-4' }">
           <template #header>
             <UTooltip :text="`How the audience narrows on ${ch === 'sms' ? 'SMS' : 'email'}`">
-              <UIcon :name="ch === 'sms' ? 'i-lucide-message-square' : 'i-lucide-mail'" class="size-5 text-highlighted" />
+              <span class="flex items-center gap-2 font-semibold">
+                <UIcon :name="ch === 'sms' ? 'i-lucide-message-square' : 'i-lucide-mail'" class="size-5 text-highlighted" />{{ ch === 'sms' ? 'SMS' : 'Email' }}
+              </span>
             </UTooltip>
           </template>
           <Funnel :funnel="funnelOf(ch)!" :kinds="audience.kinds ?? []" />
