@@ -478,7 +478,7 @@
   },
   {
    "type": "logs",
-   "title": "Logs (brief-service): click a line, then its trace_id",
+   "title": "Logs: brief $brief_id (click a line, then its trace)",
    "datasource": {
     "type": "loki",
     "uid": "loki"
@@ -502,14 +502,14 @@
       "type": "loki",
       "uid": "loki"
      },
-     "expr": "{service_name=\"brief-service\"}",
+     "expr": "{service_name=\"brief-service\"} | brief_id=~\"^${brief_id}$\"",
      "editorMode": "code"
     }
    ]
   },
   {
    "type": "table",
-   "title": "Recent traces",
+   "title": "Traces: brief $brief_id",
    "datasource": {
     "type": "tempo",
     "uid": "tempo"
@@ -528,11 +528,25 @@
       "uid": "tempo"
      },
      "queryType": "traceql",
-     "query": "{resource.service.name=\"brief-service\" && name!~\"GET.*\"}",
+     "query": "{span.brief_id =~ \"^${brief_id}$\"}",
      "limit": 30,
      "editorMode": "code"
     }
    ]
   }
- ]
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "brief_id",
+    "label": "Brief id (.* = all)",
+    "type": "textbox",
+    "query": ".*",
+    "current": {
+     "text": ".*",
+     "value": ".*"
+    }
+   }
+  ]
+ }
 }

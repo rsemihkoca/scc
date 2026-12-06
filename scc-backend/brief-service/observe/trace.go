@@ -2,6 +2,8 @@ package observe
 
 import (
 	"errors"
+	"strconv"
+	"sync/atomic"
 
 	"context"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
@@ -73,6 +75,9 @@ func StartLinked(ctx context.Context, op Op, c Carrier, attrs ...attribute.KeyVa
 func start(ctx context.Context, op Op, attrs []attribute.KeyValue, opts ...trace.SpanStartOption) (context.Context, trace.Span) {
 	if u := User(ctx); u != "" {
 		attrs = append(attrs, attribute.String("user.id", u))
+	}
+	if b := Brief(ctx); b > 0 && !has(attrs, "brief_id") {
+		attrs = append(attrs, BriefAttr(b))
 	}
 	ctx, span := tracer.Start(ctx, string(op), append(opts, trace.WithAttributes(attrs...))...)
 	for _, k := range required[op] {
@@ -195,6 +200,41 @@ func User(ctx context.Context) string {
 	return u
 }
 
+// ---- which brief: everything a brief causes carries its id (logs, spans, deliveries) ---------
+
+type briefKey struct{}
+
+// briefHolder lets the request log line (written outside the handler) learn the brief the
+// handler found.
+type briefHolder struct{ id atomic.Int64 }
+
+// WithBrief marks ctx as work for brief id: every log line and span under it carries brief_id.
+func WithBrief(ctx context.Context, id int64) context.Context {
+	if h, ok := ctx.Value(briefHolderKey{}).(*briefHolder); ok {
+		h.id.Store(id)
+	}
+	trace.SpanFromContext(ctx).SetAttributes(BriefAttr(id))
+	return context.WithValue(ctx, briefKey{}, id)
+}
+
+type briefHolderKey struct{}
+
+// BriefAttr is brief_id as a span attribute: text, so Grafana can filter it with a pattern.
+func BriefAttr(id int64) attribute.KeyValue {
+	return attribute.String("brief_id", strconv.FormatInt(id, 10))
+}
+
+// Brief is the brief ctx works for, 0 if none.
+func Brief(ctx context.Context) int64 {
+	if id, ok := ctx.Value(briefKey{}).(int64); ok {
+		return id
+	}
+	if h, ok := ctx.Value(briefHolderKey{}).(*briefHolder); ok {
+		return h.id.Load()
+	}
+	return 0
+}
+
 // ---- logs that carry the trace and the user ------------------------------------------------
 
 // LogHandler adds trace_id, span_id and user to every record logged with a context.
@@ -206,6 +246,9 @@ func (h LogHandler) Handle(ctx context.Context, r slog.Record) error {
 	}
 	if u := User(ctx); u != "" {
 		r.AddAttrs(slog.String("user", u))
+	}
+	if b := Brief(ctx); b > 0 {
+		r.AddAttrs(slog.Int64("brief_id", b))
 	}
 	return h.Handler.Handle(ctx, r)
 }

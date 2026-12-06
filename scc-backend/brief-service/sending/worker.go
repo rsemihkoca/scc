@@ -66,6 +66,8 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	if err != nil {
 		return w.wait(ctx, err)
 	}
+	ctx = observe.WithBrief(ctx, d.BriefID)
+	span.SetAttributes(attribute.Int64("campaign_id", d.CampaignID), attribute.String("channel", d.Channel))
 	if d.Status != Pending {
 		return nil
 	}
@@ -98,7 +100,6 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	}
 	started := time.Now()
 	o := w.s.provider.Send(ctx, d.Channel, strconv.FormatInt(d.ID, 10), render(d, who))
-	span.SetAttributes(attribute.Int64("campaign_id", d.CampaignID), attribute.String("channel", d.Channel))
 	w.s.rows.attempt(context.WithoutCancel(ctx), d.ID, d.Channel, job.Attempt, o, time.Since(started), w.s.clock())
 	switch o := o.(type) {
 	case Accepted:

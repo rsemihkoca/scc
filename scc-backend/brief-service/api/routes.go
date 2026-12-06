@@ -6,6 +6,8 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -46,6 +48,7 @@ func NewHandler(d Deps) http.Handler {
 	cfg.CreateHooks = nil // no "$schema" link in every response body
 	api := humago.New(mux, cfg)
 	h := handlers{d}
+	api.UseMiddleware(briefOf(d))
 	ai := huma.Middlewares{spendLimit(api, d.Spend)} // only on the operations that call the AI
 
 	huma.Get(api, "/healthz", h.health, op("health", "Liveness: the process answers"))
@@ -84,5 +87,24 @@ func op(id, summary string, mw ...huma.Middlewares) func(*huma.Operation) {
 		for _, m := range mw {
 			o.Middlewares = append(o.Middlewares, m...)
 		}
+	}
+}
+
+// briefOf marks every request about a brief, or about its campaign, with the brief's id: its log
+// line, its spans and everything it starts carry brief_id, so one id follows the whole story.
+func briefOf(d Deps) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		path := ctx.Operation().Path
+		id, err := strconv.ParseInt(ctx.Param("id"), 10, 64)
+		switch {
+		case err != nil:
+		case strings.HasPrefix(path, "/api/briefs/{id}"):
+			ctx = huma.WithContext(ctx, observe.WithBrief(ctx.Context(), id))
+		case strings.HasPrefix(path, "/api/campaigns/{id}") && d.Campaigns != nil:
+			if b, err := d.Campaigns.Store.BriefOf(ctx.Context(), id); err == nil {
+				ctx = huma.WithContext(ctx, observe.WithBrief(ctx.Context(), b))
+			}
+		}
+		next(ctx)
 	}
 }

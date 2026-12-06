@@ -6,6 +6,7 @@
 package observe
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
@@ -64,7 +65,7 @@ func logged(log *slog.Logger, next http.Handler) http.Handler {
 		if user == "" {
 			user = "anonymous"
 		}
-		r = r.WithContext(WithUser(r.Context(), user))
+		r = r.WithContext(context.WithValue(WithUser(r.Context(), user), briefHolderKey{}, &briefHolder{}))
 		start := time.Now()
 		id := r.Header.Get("X-Request-ID")
 		if id == "" {

@@ -195,3 +195,10 @@ func (s *Store) ApprovalOf(ctx context.Context, id int64) (Approval, error) {
 	a := Approval{MessageVersion: r.MessageVersion, SMSRecipients: r.SMSRecipients, EmailRecipients: r.EmailRecipients, ApprovedAt: r.ApprovedAt.UTC(), TraceID: r.TraceID}
 	return a, json.Unmarshal(r.Acknowledged, &a.Acknowledged)
 }
+
+// BriefOf is the brief a campaign was made from.
+func (s *Store) BriefOf(ctx context.Context, campaignID int64) (int64, error) {
+	var id int64
+	err := briefdb.Scan(ctx, s.db, pg.SELECT(t.Campaigns.BriefID).FROM(t.Campaigns).WHERE(t.Campaigns.ID.EQ(pg.Int(campaignID))), &id)
+	return id, err
+}

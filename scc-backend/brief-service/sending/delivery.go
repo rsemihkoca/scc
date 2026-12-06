@@ -31,6 +31,7 @@ const (
 type delivery struct {
 	ID         int64
 	CampaignID int64
+	BriefID    int64 // the brief the campaign was made from: logs and spans carry it
 	ContactID  int64
 	Channel    string
 	Status     Status
@@ -49,13 +50,13 @@ type deliveries struct {
 func (d deliveries) load(ctx context.Context, id int64) (delivery, error) {
 	var x delivery
 	dl, c, a, m := t.Deliveries, t.Campaigns, t.Approvals, t.MessageVersions
-	stmt := pg.SELECT(dl.ID, dl.CampaignID, dl.ContactID, dl.Channel, dl.Status, dl.Snoozes, c.Status, m.Sms, m.EmailSubject, m.EmailBody).
+	stmt := pg.SELECT(dl.ID, dl.CampaignID, c.BriefID, dl.ContactID, dl.Channel, dl.Status, dl.Snoozes, c.Status, m.Sms, m.EmailSubject, m.EmailBody).
 		FROM(dl.
 			INNER_JOIN(c, c.ID.EQ(dl.CampaignID)).
 			INNER_JOIN(a, a.CampaignID.EQ(c.ID)).
 			INNER_JOIN(m, m.CampaignID.EQ(c.ID).AND(m.Version.EQ(a.MessageVersion)))).
 		WHERE(dl.ID.EQ(pg.Int(id)))
-	err := briefdb.Scan(ctx, d.db, stmt, &x.ID, &x.CampaignID, &x.ContactID, &x.Channel, &x.Status, &x.Snoozes, &x.Campaign,
+	err := briefdb.Scan(ctx, d.db, stmt, &x.ID, &x.CampaignID, &x.BriefID, &x.ContactID, &x.Channel, &x.Status, &x.Snoozes, &x.Campaign,
 		&x.Message.SMS, &x.Message.EmailSubject, &x.Message.EmailBody)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return delivery{}, errNoDelivery

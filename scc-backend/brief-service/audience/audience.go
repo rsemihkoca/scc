@@ -36,6 +36,7 @@ type Audience struct {
 	Rule       json.RawMessage `json:"rule" doc:"the canonical rule (DSL wire form)"`
 	Hash       string          `json:"hash"`
 	Conditions []string        `json:"conditions"` // each condition in plain words, in stage order
+	Kinds      []string        `json:"kinds" doc:"what each condition filters on, same order: City, Gender, Age, Event, Sign-up, Spend…"`
 	Channels   []rule.Channel  `json:"channels" enum:"sms,email" doc:"empty means both"`
 	Counts     compile.Counts  `json:"counts"`
 	Funnels    []Funnel        `json:"funnels" doc:"one per targeted channel; empty when only counts were asked for"`
@@ -96,7 +97,7 @@ func (s Service) evaluate(ctx context.Context, count CountFunc, res pipeline.Res
 	conds := inStageOrder(res.Rule.Conditions)
 	d := describer{now: now, loc: loc, currency: cat.Currency}
 	a := Audience{Hash: res.Hash, Counts: counts, Channels: res.Rule.Channels, Warnings: res.Warnings,
-		Conditions: make([]string, len(conds)), Funnels: []Funnel{}}
+		Conditions: make([]string, len(conds)), Kinds: make([]string, len(conds)), Funnels: []Funnel{}}
 	a.Rule, _ = json.Marshal(rule.Wire(res.Rule))
 	if a.Channels == nil {
 		a.Channels = []rule.Channel{}
@@ -109,6 +110,7 @@ func (s Service) evaluate(ctx context.Context, count CountFunc, res pipeline.Res
 	}
 	for i, c := range conds {
 		a.Conditions[i] = rule.Visit[string](c, d)
+		a.Kinds[i] = kindOf(c)
 	}
 	if counts.Total > 0 {
 		minors := res.Rule
@@ -177,6 +179,23 @@ func (s Service) funnels(ctx context.Context, count CountFunc, conds []rule.Cond
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+// kindOf names what a condition filters on, as a badge shows it.
+func kindOf(c rule.Condition) string {
+	switch c := c.(type) {
+	case rule.Attribute:
+		return map[rule.Field]string{catalog.Country: "Country", catalog.City: "City", catalog.Gender: "Gender", catalog.Language: "Language"}[c.Field]
+	case rule.Age:
+		return "Age"
+	case rule.SignedUp:
+		return "Sign-up"
+	case rule.Event:
+		return "Event"
+	case rule.Spend:
+		return "Spend"
+	}
+	return "Filter"
 }
 
 // inStageOrder puts conditions in the order a marketer reads a funnel: who they are (country,

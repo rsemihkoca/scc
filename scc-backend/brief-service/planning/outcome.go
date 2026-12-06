@@ -83,6 +83,7 @@ type OptionView struct {
 	BriefAddition string          `json:"brief_addition"`
 	Counts        compile.Counts  `json:"counts"`
 	Conditions    []string        `json:"conditions" doc:"what the option counts, written by code from its rule (D22)"`
+	Kinds         []string        `json:"kinds" doc:"what each condition filters on, same order"`
 	Channels      []rule.Channel  `json:"channels" enum:"sms,email" doc:"empty means both"`
 	Rule          json.RawMessage `json:"rule" doc:"the option's validated rule; reused when it is chosen"`
 }

@@ -95,7 +95,8 @@ func (s *Service) plan(ctx context.Context, b brief.Brief, known []knownRule) (V
 func (s *Service) attempt(ctx context.Context, b brief.Brief, known []knownRule, audit *auditLog) (view View, err error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), planTimeout)
 	defer cancel()
-	ctx, span := observe.Start(ctx, observe.OpPlanAttempt, attribute.Int64("brief_id", b.ID), attribute.Int("version", b.Version))
+	ctx = observe.WithBrief(ctx, b.ID) // the request's log line and every line of the attempt carry it
+	ctx, span := observe.Start(ctx, observe.OpPlanAttempt, observe.BriefAttr(b.ID), attribute.Int("version", b.Version))
 	defer func() { observe.End(span, err) }()
 	start, now := time.Now(), s.Clock() // now: the one reference moment of this attempt
 	if s.Budget != nil {
@@ -305,7 +306,7 @@ func (s *Service) countOptions(ctx context.Context, in planner.Input, env pipeli
 					return nil
 				}
 				results[qi][oi] = option{view: OptionView{Label: o.Label, BriefAddition: o.BriefAddition, Counts: a.Counts,
-					Conditions: a.Conditions, Channels: a.Channels, Rule: a.Rule}}
+					Conditions: a.Conditions, Kinds: a.Kinds, Channels: a.Channels, Rule: a.Rule}}
 				return err
 			})
 		}
