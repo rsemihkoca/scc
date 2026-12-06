@@ -42,11 +42,12 @@ services:
     networks: [brief]
 
   # Brings the brief database to scc-db/brief/schema.sql (the desired state) before the service
-  # starts: Atlas plans the difference and applies it (D35). No hand-written migrations.
+  # starts: Atlas plans the difference and applies it (D35). No hand-written migrations. River's
+  # queue tables are River's own (its migrator creates them): Atlas leaves "river_*" alone.
   brief-migrate:
     image: arigaio/atlas:1.4.3
     command: >-
-      schema apply --auto-approve
+      schema apply --auto-approve --exclude "river_*"
       --url "postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable&search_path=public"
       --dev-url "postgres://brief:brief-local-dev@brief-db:5432/atlas_dev?sslmode=disable&search_path=public"
       --to file:///schema/schema.sql

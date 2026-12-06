@@ -3,6 +3,8 @@ package crm
 import (
 	"context"
 	"errors"
+	pg "github.com/go-jet/jet/v2/postgres"
+	ct "github.com/rsemihkoca/scc/scc-backend/dsl/crm/table"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,11 +31,15 @@ var ErrUnknownContact = errors.New("contact not found in the CRM")
 // Reach returns the contact's name, address and consent on channel ("sms" or "email").
 func (c *Contacts) Reach(ctx context.Context, contactID int64, channel string) (Reachable, error) {
 	var r Reachable
-	err := c.db.QueryRow(ctx, `
-		SELECT c.first_name,
-		       CASE WHEN $2 = 'sms' THEN c.phone ELSE c.email END,
-		       EXISTS (SELECT 1 FROM crm.consents x WHERE x.contact_id = c.id AND x.channel = $2 AND x.status = 'granted')
-		FROM crm.contacts c WHERE c.id = $1`, contactID, channel).Scan(&r.FirstName, &r.Address, &r.Consent)
+	ctc, cs := ct.Contacts, ct.Consents
+	address := ctc.Email
+	if channel == "sms" {
+		address = ctc.Phone
+	}
+	granted := pg.SELECT(cs.ContactID).FROM(cs).
+		WHERE(cs.ContactID.EQ(ctc.ID).AND(cs.Channel.EQ(pg.String(channel))).AND(cs.Status.EQ(pg.String("granted"))))
+	sql, args := pg.SELECT(ctc.FirstName, address, pg.EXISTS(granted)).FROM(ctc).WHERE(ctc.ID.EQ(pg.Int(contactID))).Sql()
+	err := c.db.QueryRow(ctx, sql, args...).Scan(&r.FirstName, &r.Address, &r.Consent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Reachable{}, ErrUnknownContact
 	}

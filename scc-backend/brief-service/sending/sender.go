@@ -17,6 +17,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	pg "github.com/go-jet/jet/v2/postgres"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb"
+	t "github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb/table"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -132,11 +135,9 @@ func (s *Sender) Start(ctx context.Context) error {
 	if err := s.river.Start(ctx); err != nil {
 		return err
 	}
-	rows, err := s.db.Query(ctx, `SELECT id FROM campaigns WHERE status = ANY($1)`,
-		[]campaign.Status{campaign.Sending, campaign.Paused})
-	if err != nil {
-		return err
-	}
+	c := t.Campaigns
+	sql, args := pg.SELECT(c.ID).FROM(c).WHERE(c.Status.IN(pg.String(string(campaign.Sending)), pg.String(string(campaign.Paused)))).Sql()
+	rows, _ := s.db.Query(ctx, sql, args...)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
 	if err != nil {
 		return err
@@ -158,10 +159,9 @@ func (s *Sender) Kill(ctx context.Context) error { return s.river.StopAndCancel(
 // EnqueueTx is the approval hook (campaign.Service.OnApproved): in the approval's transaction, one
 // job per frozen delivery, then the campaign starts sending. A rollback leaves no job behind.
 func (s *Sender) EnqueueTx(ctx context.Context, tx pgx.Tx, campaignID int64) error {
-	rows, err := tx.Query(ctx, `SELECT id FROM deliveries WHERE campaign_id = $1 AND status = $2 ORDER BY id`, campaignID, Pending)
-	if err != nil {
-		return err
-	}
+	dl := t.Deliveries
+	sql, args := pg.SELECT(dl.ID).FROM(dl).WHERE(dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Pending))))).ORDER_BY(dl.ID).Sql()
+	rows, _ := tx.Query(ctx, sql, args...)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
 	if err != nil {
 		return err
@@ -222,8 +222,10 @@ func (s *Sender) StopCampaign(ctx context.Context, campaignID int64) (Progress, 
 		if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Stop); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE deliveries SET status = $2, detail = 'the campaign was stopped', updated_at = now()
-			WHERE campaign_id = $1 AND status = $3`, campaignID, Cancelled, Pending)
+		dl := t.Deliveries
+		_, err := briefdb.Exec(ctx, tx, dl.UPDATE(dl.Status, dl.Detail, dl.UpdatedAt).
+			SET(pg.String(string(Cancelled)), pg.String("the campaign was stopped"), pg.NOW()).
+			WHERE(dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Pending))))))
 		return err
 	})
 	if err != nil {

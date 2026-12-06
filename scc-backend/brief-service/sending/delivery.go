@@ -5,9 +5,12 @@ import (
 	"errors"
 	"time"
 
+	pg "github.com/go-jet/jet/v2/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb"
+	t "github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb/table"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
 )
 
@@ -44,15 +47,15 @@ type deliveries struct {
 
 func (d deliveries) load(ctx context.Context, id int64) (delivery, error) {
 	var x delivery
-	err := d.db.QueryRow(ctx, `
-		SELECT d.id, d.campaign_id, d.contact_id, d.channel, d.status, d.snoozes, c.status, m.sms, m.email_subject, m.email_body
-		FROM deliveries d
-		JOIN campaigns c ON c.id = d.campaign_id
-		JOIN approvals a ON a.campaign_id = c.id
-		JOIN message_versions m ON m.campaign_id = c.id AND m.version = a.message_version
-		WHERE d.id = $1`, id).
-		Scan(&x.ID, &x.CampaignID, &x.ContactID, &x.Channel, &x.Status, &x.Snoozes, &x.Campaign,
-			&x.Message.SMS, &x.Message.EmailSubject, &x.Message.EmailBody)
+	dl, c, a, m := t.Deliveries, t.Campaigns, t.Approvals, t.MessageVersions
+	stmt := pg.SELECT(dl.ID, dl.CampaignID, dl.ContactID, dl.Channel, dl.Status, dl.Snoozes, c.Status, m.Sms, m.EmailSubject, m.EmailBody).
+		FROM(dl.
+			INNER_JOIN(c, c.ID.EQ(dl.CampaignID)).
+			INNER_JOIN(a, a.CampaignID.EQ(c.ID)).
+			INNER_JOIN(m, m.CampaignID.EQ(c.ID).AND(m.Version.EQ(a.MessageVersion)))).
+		WHERE(dl.ID.EQ(pg.Int(id)))
+	err := briefdb.Scan(ctx, d.db, stmt, &x.ID, &x.CampaignID, &x.ContactID, &x.Channel, &x.Status, &x.Snoozes, &x.Campaign,
+		&x.Message.SMS, &x.Message.EmailSubject, &x.Message.EmailBody)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return delivery{}, errNoDelivery
 	}
@@ -73,8 +76,10 @@ func finishTx(ctx context.Context, tx pgx.Tx, d delivery, status Status, provide
 	if status == Sent {
 		from = append(from, Cancelled)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE deliveries SET status = $2, provider_id = $3, detail = $4, updated_at = $5
-		WHERE id = $1 AND status = ANY($6)`, d.ID, status, providerID, detail, now.UTC(), from); err != nil {
+	dl := t.Deliveries
+	if _, err := briefdb.Exec(ctx, tx, dl.UPDATE(dl.Status, dl.ProviderID, dl.Detail, dl.UpdatedAt).
+		SET(pg.String(string(status)), pg.String(providerID), pg.String(detail), pg.TimestampzT(now.UTC())).
+		WHERE(dl.ID.EQ(pg.Int(d.ID)).AND(dl.Status.IN(statusList(from)...)))); err != nil {
 		return err
 	}
 	return completeIfDoneTx(ctx, tx, d.CampaignID)
@@ -83,24 +88,39 @@ func finishTx(ctx context.Context, tx pgx.Tx, d delivery, status Status, provide
 // lockCampaignTx serialises the end of a campaign's deliveries: without it, the last two finishing
 // at the same moment each still see the other pending, and the campaign never completes.
 func lockCampaignTx(ctx context.Context, tx pgx.Tx, campaignID int64) error {
-	_, err := tx.Exec(ctx, `SELECT 1 FROM campaigns WHERE id = $1 FOR UPDATE`, campaignID)
+	_, err := briefdb.Exec(ctx, tx, pg.SELECT(t.Campaigns.ID).FROM(t.Campaigns).WHERE(t.Campaigns.ID.EQ(pg.Int(campaignID))).FOR(pg.UPDATE()))
 	return err
 }
 
 // completeIfDoneTx moves a sending campaign to completed when no delivery is pending. The caller
 // holds the campaign's row lock (lockCampaignTx) or is the only writer.
 func completeIfDoneTx(ctx context.Context, tx pgx.Tx, campaignID int64) error {
-	m := campaign.Moves[campaign.Complete]
-	_, err := tx.Exec(ctx, `UPDATE campaigns SET status = $2 WHERE id = $1 AND status = ANY($3)
-		AND NOT EXISTS (SELECT 1 FROM deliveries WHERE campaign_id = $1 AND status = $4)`, campaignID, m.To, m.From, Pending)
+	m, c, dl := campaign.Moves[campaign.Complete], t.Campaigns, t.Deliveries
+	from := make([]pg.Expression, len(m.From))
+	for i, st := range m.From {
+		from[i] = pg.String(string(st))
+	}
+	pending := pg.SELECT(dl.ID).FROM(dl).WHERE(dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Pending)))))
+	_, err := briefdb.Exec(ctx, tx, c.UPDATE(c.Status).SET(pg.String(string(m.To))).
+		WHERE(c.ID.EQ(pg.Int(campaignID)).AND(c.Status.IN(from...)).AND(pg.NOT(pg.EXISTS(pending)))))
 	return err
 }
 
 // snooze counts one more "retry later" from the provider and returns the count.
 func (d deliveries) snooze(ctx context.Context, id int64) (int, error) {
 	var n int
-	err := d.db.QueryRow(ctx, `UPDATE deliveries SET snoozes = snoozes + 1, updated_at = now() WHERE id = $1 RETURNING snoozes`, id).Scan(&n)
+	dl := t.Deliveries
+	err := briefdb.Scan(ctx, d.db, dl.UPDATE(dl.Snoozes, dl.UpdatedAt).SET(dl.Snoozes.ADD(pg.Int(1)), pg.NOW()).
+		WHERE(dl.ID.EQ(pg.Int(id))).RETURNING(dl.Snoozes), &n)
 	return n, err
+}
+
+func statusList(ss []Status) []pg.Expression {
+	out := make([]pg.Expression, len(ss))
+	for i, st := range ss {
+		out[i] = pg.String(string(st))
+	}
+	return out
 }
 
 // ChannelCounts is how many deliveries of one channel are in each status.
@@ -140,13 +160,16 @@ type Progress struct {
 
 func (d deliveries) progress(ctx context.Context, campaignID int64) (Progress, error) {
 	p := Progress{CampaignID: campaignID}
-	if err := d.db.QueryRow(ctx, `SELECT status FROM campaigns WHERE id = $1`, campaignID).Scan(&p.Status); err != nil {
+	if err := briefdb.Scan(ctx, d.db, pg.SELECT(t.Campaigns.Status).FROM(t.Campaigns).WHERE(t.Campaigns.ID.EQ(pg.Int(campaignID))), &p.Status); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Progress{}, campaign.ErrNotFound
 		}
 		return Progress{}, err
 	}
-	rows, err := d.db.Query(ctx, `SELECT channel, status, COUNT(*) FROM deliveries WHERE campaign_id = $1 GROUP BY channel, status`, campaignID)
+	dl := t.Deliveries
+	sql, args := pg.SELECT(dl.Channel, dl.Status, pg.COUNT(pg.STAR)).FROM(dl).
+		WHERE(dl.CampaignID.EQ(pg.Int(campaignID))).GROUP_BY(dl.Channel, dl.Status).Sql()
+	rows, err := d.db.Query(ctx, sql, args...)
 	if err != nil {
 		return Progress{}, err
 	}

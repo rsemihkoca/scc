@@ -23,6 +23,10 @@ type deliveriesTable struct {
 	Channel    postgres.ColumnString
 	Status     postgres.ColumnString
 	CreatedAt  postgres.ColumnTimestampz
+	ProviderID postgres.ColumnString
+	Detail     postgres.ColumnString
+	Snoozes    postgres.ColumnInteger
+	UpdatedAt  postgres.ColumnTimestampz
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -70,9 +74,13 @@ func newDeliveriesTableImpl(schemaName, tableName, alias string) deliveriesTable
 		ChannelColumn    = postgres.StringColumn("channel")
 		StatusColumn     = postgres.StringColumn("status")
 		CreatedAtColumn  = postgres.TimestampzColumn("created_at")
-		allColumns       = postgres.ColumnList{IDColumn, CampaignIDColumn, ContactIDColumn, ChannelColumn, StatusColumn, CreatedAtColumn}
-		mutableColumns   = postgres.ColumnList{CampaignIDColumn, ContactIDColumn, ChannelColumn, StatusColumn, CreatedAtColumn}
-		defaultColumns   = postgres.ColumnList{IDColumn}
+		ProviderIDColumn = postgres.StringColumn("provider_id")
+		DetailColumn     = postgres.StringColumn("detail")
+		SnoozesColumn    = postgres.IntegerColumn("snoozes")
+		UpdatedAtColumn  = postgres.TimestampzColumn("updated_at")
+		allColumns       = postgres.ColumnList{IDColumn, CampaignIDColumn, ContactIDColumn, ChannelColumn, StatusColumn, CreatedAtColumn, ProviderIDColumn, DetailColumn, SnoozesColumn, UpdatedAtColumn}
+		mutableColumns   = postgres.ColumnList{CampaignIDColumn, ContactIDColumn, ChannelColumn, StatusColumn, CreatedAtColumn, ProviderIDColumn, DetailColumn, SnoozesColumn, UpdatedAtColumn}
+		defaultColumns   = postgres.ColumnList{IDColumn, ProviderIDColumn, DetailColumn, SnoozesColumn, UpdatedAtColumn}
 	)
 
 	return deliveriesTable{
@@ -85,6 +93,10 @@ func newDeliveriesTableImpl(schemaName, tableName, alias string) deliveriesTable
 		Channel:    ChannelColumn,
 		Status:     StatusColumn,
 		CreatedAt:  CreatedAtColumn,
+		ProviderID: ProviderIDColumn,
+		Detail:     DetailColumn,
+		Snoozes:    SnoozesColumn,
+		UpdatedAt:  UpdatedAtColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

@@ -22,11 +22,11 @@ BRIEF_READER := postgres://brief_app:brief-app-local-dev@brief-db:5432/brief?ssl
 brief-gen: ## regenerate the typed brief-database tables (brief-service/briefdb/table) from the running brief-db
 	docker compose up -d --wait brief-db && docker compose run --rm brief-migrate
 	docker compose run --rm --no-deps brief-service sh -c '\
-	  rm -rf /tmp/jet && go run $(JET) -dsn=$(BRIEF_READER) -schema=public -path=/tmp/jet && \
+	  rm -rf /tmp/jet && go run $(JET) -dsn=$(BRIEF_READER) -schema=public -ignore-tables=river_client,river_client_queue,river_job,river_leader,river_migration,river_queue -path=/tmp/jet && \
 	  rm -rf briefdb/table && mkdir -p briefdb && cp -r /tmp/jet/brief/public/table briefdb/table'
 
 migrate-plan: ## show what Atlas would change in the brief database to match scc-db/brief/schema.sql (changes nothing)
-	docker compose run --rm brief-migrate schema apply --dry-run \
+	docker compose run --rm brief-migrate schema apply --dry-run --exclude "river_*" \
 	  --url "postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable&search_path=public" \
 	  --dev-url "postgres://brief:brief-local-dev@brief-db:5432/atlas_dev?sslmode=disable&search_path=public" \
 	  --to file:///schema/schema.sql

@@ -224,6 +224,7 @@ Kullanıcının kararı (6 Aralık).
 - Roller ve yetkiler init SQL'de; Atlas'ın sonradan oluşturduğu her tablo `brief_app`'e otomatik yetkilendirilir (default privileges).
 - Testler aynı dosyadan boş veritabanı kurar (tek kaynak).
 - CRM şeması müşterinindir (D24): ona migration uygulamayız; seed'in init SQL'i yalnızca yerel kopyamız içindir.
+- River'ın kuyruk tabloları River'ın kendisinindir (kendi migrator'ı kurar); Atlas `river_*` nesnelerini hariç tutar (`--exclude`). Bunu ilk birleştirmede Atlas'ın River tablolarını silmeye kalkışmasıyla öğrendik; Atlas işlemi transaction içinde geri aldı, veri kaybı olmadı.
 - Elendi: goose / golang-migrate (sıralı, elle yazılan SQL migration'ları).
 
 ## D36 · İmajlar: geliştirme ve üretim ayrı hedefler
