@@ -137,7 +137,7 @@ HTML. They are visible in the deliveries list; no real key or secret is in the d
   The mocks forget idempotency keys on restart or reset. An ambiguous failure can hold a claim without
   confirmed delivery. Stopping during an in-flight send can release its claim before acceptance is recorded.
 - **Audience drift.** Approval uses a fresh CRM read, not the exact list shown in review. A same-size
-  membership change can go unnoticed. Consent-aware counts are not a guarantee of usable addresses.
+  membership change can go unnoticed.
   Seed dates shift once, on first load, and age as long as the volume is kept.
 - **One sender process.** The per-channel limit (95/s) and the 429 hold live in the process; two replicas
   would send ~190/s per channel, and a campaign is worked by the process that started it (or the next one
