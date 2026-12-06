@@ -132,7 +132,7 @@ func (w *worker) finish(ctx context.Context, job *river.Job[SendArgs], d deliver
 // subject would not fit otherwise (D28, the rule the marketer accepted at approval).
 func render(d delivery, who crm.Reachable) Outgoing {
 	if d.Channel == "sms" {
-		text, _, _ := campaign.Personalize(d.Message.SMS, who.FirstName, 160)
+		text, _, _ := campaign.Personalize(d.Message.SMS, campaign.ToGSM(who.FirstName), 160) // one SMS, standard characters
 		return Outgoing{To: who.Address, Text: text}
 	}
 	subject, _, _ := campaign.Personalize(d.Message.EmailSubject, who.FirstName, 80)

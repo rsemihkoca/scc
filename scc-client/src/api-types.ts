@@ -591,7 +591,7 @@ export interface components {
             /** @enum {string} */
             field: "sms" | "email_subject" | "email_body";
             /** @enum {string} */
-            kind: "empty" | "unknown_placeholder" | "too_long";
+            kind: "empty" | "unknown_placeholder" | "not_gsm" | "too_long";
             message: string;
         };
         Progress: {
@@ -647,16 +647,9 @@ export interface components {
             planned: number;
             /**
              * Format: int64
-             * @description SMS recipients whose name is shortened to fit 160 (D28)
+             * @description SMS recipients whose name is shortened to fit one SMS (D28)
              */
             shortened_names: number;
-            /** @enum {string} */
-            sms_encoding: "GSM-7" | "UCS-2";
-            /**
-             * Format: int64
-             * @description SMS parts for the longest rendered SMS
-             */
-            sms_parts: number;
             /** Format: int64 */
             sms_recipients: number;
             warnings: components["schemas"]["Warning"][];
@@ -674,6 +667,8 @@ export interface components {
         Spec: {
             /** @enum {string} */
             field: "sms" | "email_subject" | "email_body";
+            /** @description standard SMS characters only (Turkish letters are written without accents) */
+            gsm_only: boolean;
             /**
              * Format: int64
              * @description after {{first_name}} is filled in; 0: no limit

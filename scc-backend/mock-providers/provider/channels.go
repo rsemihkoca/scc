@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"unicode/utf8"
 )
 
 // The two providers' APIs differ, as real SMS and email providers do.
@@ -30,8 +31,23 @@ var SMS = Channel{Name: "sms", Valid: ValidPhone, Read: func(body []byte) (strin
 	if strings.TrimSpace(r.Text) == "" {
 		return "", errors.New("text is required")
 	}
+	if n := utf8.RuneCountInString(r.Text); n > 160 || !gsm7Only(r.Text) {
+		return "", errors.New("one SMS only: at most 160 standard (GSM-7) characters")
+	}
 	return r.To, nil
 }}
+
+const gsm7 = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?" +
+	"¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà^{}\\[~]|€\f"
+
+func gsm7Only(s string) bool {
+	for _, r := range s {
+		if !strings.ContainsRune(gsm7, r) {
+			return false
+		}
+	}
+	return true
+}
 
 // Email: plain addresses whose domain has a dot.
 var Email = Channel{Name: "email", Valid: ValidEmail, Read: func(body []byte) (string, error) {

@@ -184,14 +184,14 @@ Kullanıcının kararı (6 Aralık). Araştırma: `scc-docs/research/2026-12-06-
   - **Rıza gönderim anında (D23).**
 - Riskler: 0.x sürüm (kırıcı değişiklikler changelog'da), sürüm sabitlenir. Alternatifler ve neden elendikleri araştırma dosyasında (Temporal, Restate, Asynq, NATS…).
 
-## D28 · SMS 160 karakter
-Kullanıcıyla değerlendirildi (6 Aralık).
-- Neden 160: tek bir SMS'in boyu. GSM-7 alfabesiyle 160 karakter tek parçadır; aşarsa mesaj parçalara bölünür (parça başına 153), her parça ayrı ücretlendirilir ve bazı operatörlerde birleşmeden ayrı mesajlar olarak gelir. Türkçe karakterler (ş, ğ, ı, İ) mesajı UCS-2 kodlamasına geçirir: parça başına 70. Yani bu bir yasal ceza değil, maliyet ve alıcı deneyimi meselesi; case bunu kesin bir kural olarak koymuş ("SMS en fazla 160 karakter").
-- Karar: Sınır kişiye giden gerçek metne uygulanır ({{first_name}} doldurulmuş hali), şablona değil.
-  - Şablon, değişken en kısa haliyle (baş harf, "L.") bile 160'ı aşıyorsa reddedilmez; kullanıcı açıkça uyarılır (kaç kişiye kaç parça gideceği, maliyet etkisi) ve bunu onaylamadan gönderim olmaz. Kullanıcının bilgisi dışında hiçbir şey gönderilmez. AI'ın ürettiği metin bu durumda bir kez kısaltması için geri gönderilir; düzenleme ekranı aynı kuralları canlı gösterir (kullanıcının kendi kararı, 6 Aralık).
-  - Gönderimde bir kişinin adıyla 160 aşılıyorsa ad kısaltılır, deterministik sırayla: tam ad → ilk ad ("Muhammed Ali" → "Muhammed") → baş harf ("M."). Onay ekranında kaç kişinin kısaltılmış ad alacağı gösterilir.
-  - Karakter sayısı Unicode karakter (rune) olarak sayılır; kodlama ve parça sayısı bilgi olarak gösterilir.
-- Email konusu 80 karakter için aynı kural.
+## D28 · Bir SMS her zaman tek SMS, bir email tek email
+Kullanıcının kararı (6 Aralık, ilk halinin yerine: "bölme yok, MUST").
+- Neden: 160 karakter, standart SMS alfabesiyle (GSM-7) tek bir SMS'in boyu. Türkçe harfler (ş, ğ, ı, İ, ç) mesajı UCS-2'ye geçirir: tek SMS 70 karaktere düşer, uzun mesaj parçalara bölünür ve her parça ayrı ücretlenir. Türkçe ulusal karakter tablosu (3GPP 23.038 "Turkish single shift") Türkçe harfleri ~155 karakterle taşır ama sağlayıcı ve operatör desteğine bağlıdır; kullanıcı standart karakterlerle ilerlemeyi seçti (kullanıcının diline göre içerik case'te bonus).
+- Karar:
+  - SMS yalnızca standart karakterlerle yazılır. Türkçe harfler deterministik olarak aksansız yazılır (ş→s, ğ→g, ı→i, İ→I, ç→c; ö, ü, Ç GSM-7'dedir ve kalır), hem metinde hem içine konan isimde (`campaign.ToGSM`). Bunun dışında taşınamayan karakter (emoji vb.) hata olur.
+  - Kişiye giden metin (isim doldurulmuş) en fazla 160 karakterdir. İsim gerekirse kısaltılır: tam ad → ilk ad → baş harf. Baş harfle bile sığmayan şablon onaylanamaz (uyarı değil, engel). Onay ekranı kaç ismin kısaltılacağını gösterir.
+  - Email konusu en fazla 80 karakter, aynı kural.
+  - Mock SMS provider da 160'ı aşan ya da standart dışı karakter içeren SMS'i reddeder (sözleşme iki tarafta da yazılı).
 
 ## D29 · Kod ve paket düzeni: göreli yol yok, Bun ≥ 1.4
 Kullanıcının kararı (6 Aralık), H28 expo uygulamasındaki düzenden.

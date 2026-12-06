@@ -19,7 +19,7 @@ import (
 )
 
 // D28: limits apply to the text a person receives; names shorten deterministically to fit.
-func TestNamesShortenToFitAndLimitsAreWarnings(t *testing.T) {
+func TestNamesShortenToFitAndLimitsAreChecked(t *testing.T) {
 	sms := strings.Repeat("x", 150) + " {{first_name}}"
 	out, shortened, fits := campaign.Personalize(sms, "Muhammed Ali", 160)
 	require.True(t, fits)
@@ -39,13 +39,16 @@ func TestNamesShortenToFitAndLimitsAreWarnings(t *testing.T) {
 	require.Equal(t, map[string]string{"sms": "too_long", "email_subject": "unknown_placeholder", "email_body": "empty"}, kinds)
 }
 
-func TestSMSPartsAndEncoding(t *testing.T) {
-	parts, enc := campaign.Segments(strings.Repeat("a", 160))
-	require.Equal(t, 1, parts)
-	require.Equal(t, "GSM-7", enc)
-	parts, enc = campaign.Segments("Şahane " + strings.Repeat("a", 70))
-	require.Equal(t, "UCS-2", enc, "ş is not in GSM-7")
-	require.Equal(t, 2, parts)
+// D28: an SMS is always one SMS: standard characters only. Turkish letters lose their accents
+// (deterministically, in the text and in the names); what cannot be written is refused.
+func TestAnSMSIsAlwaysOneSMSInStandardCharacters(t *testing.T) {
+	require.Equal(t, "Sahane ilk siparisine özel. Iste cagri: Gül", campaign.ToGSM("Şahane ilk siparişine özel. İşte çağrı: Gül"),
+		"ö and ü are standard SMS characters and stay")
+	m := campaign.Message{SMS: "Merhaba {{first_name}}, şimdi %30 indirim!", EmailSubject: "Merhaba", EmailBody: "Merhaba"}.Normalized()
+	require.Equal(t, "Merhaba {{first_name}}, simdi %30 indirim!", m.SMS)
+	require.Empty(t, campaign.Check(m))
+	emoji := campaign.Message{SMS: "Indirim 🎉", EmailSubject: "x", EmailBody: "y"}.Normalized()
+	require.Equal(t, "not_gsm", campaign.Check(emoji)[0].Kind)
 }
 
 const messageJSON = `{"sms":"Merhaba {{first_name}}, sepetindeki ürünler %30 indirimle seni bekliyor!","email_subject":"{{first_name}}, sepetin seni bekliyor","email_body":"Merhaba {{first_name}},\n\nSepetindeki ürünlerde %30 indirim var."}`

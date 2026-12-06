@@ -8,12 +8,14 @@ import (
 )
 
 // The message rules (D28), in one place; the API serves them to the editor, so the client holds no
-// copy of 160 or 80.
+// copy of them. An SMS is always exactly one SMS: standard GSM characters only, at most 160 after
+// {{first_name}} is filled in. An email is one email: its subject at most 80.
 
 // Spec is a text's limit and the placeholders it may use.
 type Spec struct {
 	Field        string   `json:"field" enum:"sms,email_subject,email_body"`
 	MaxChars     int      `json:"max_chars" doc:"after {{first_name}} is filled in; 0: no limit"`
+	GSMOnly      bool     `json:"gsm_only" doc:"standard SMS characters only (Turkish letters are written without accents)"`
 	Placeholders []string `json:"placeholders"`
 }
 
@@ -21,7 +23,7 @@ type Spec struct {
 const Placeholder = "first_name"
 
 var Specs = []Spec{
-	{Field: "sms", MaxChars: 160, Placeholders: []string{Placeholder}},
+	{Field: "sms", MaxChars: 160, GSMOnly: true, Placeholders: []string{Placeholder}},
 	{Field: "email_subject", MaxChars: 80, Placeholders: []string{Placeholder}},
 	{Field: "email_body", MaxChars: 0, Placeholders: []string{Placeholder}},
 }
@@ -35,18 +37,24 @@ type Message struct {
 
 func (m Message) texts() []string { return []string{m.SMS, m.EmailSubject, m.EmailBody} }
 
+// Normalized is the message with its SMS in standard characters (ToGSM): what is stored and sent.
+func (m Message) Normalized() Message {
+	m.SMS = ToGSM(m.SMS)
+	return m
+}
+
 var placeholder = regexp.MustCompile(`\{\{\s*([^{}]*?)\s*\}\}`)
 
-// Problem is something wrong with a text. Over-long texts are warnings the marketer may accept
-// (D28); unknown placeholders and empty texts are errors.
+// Problem is something that keeps a message from being approved: an empty text, an unknown
+// placeholder, a character an SMS cannot carry, or a text over its limit even with the shortest
+// name (an initial, "A."). An SMS that would need two parts is never sent (D28).
 type Problem struct {
 	Field   string `json:"field" enum:"sms,email_subject,email_body"`
-	Kind    string `json:"kind" enum:"empty,unknown_placeholder,too_long"`
+	Kind    string `json:"kind" enum:"empty,unknown_placeholder,not_gsm,too_long"`
 	Message string `json:"message"`
 }
 
-// Check checks a message against the specs. A text that is too long even with the shortest form a
-// name can take (an initial, "A.") is a too_long warning.
+// Check checks a message against the specs.
 func Check(m Message) []Problem {
 	out := []Problem{}
 	for i, spec := range Specs {
@@ -58,6 +66,11 @@ func Check(m Message) []Problem {
 		for _, p := range placeholder.FindAllStringSubmatch(text, -1) {
 			if p[1] != Placeholder {
 				out = append(out, Problem{spec.Field, "unknown_placeholder", fmt.Sprintf("%s uses {{%s}}; only {{%s}} exists", spec.Field, p[1], Placeholder)})
+			}
+		}
+		if spec.GSMOnly {
+			if bad := nonGSM(Fill(text, "A.")); bad != "" {
+				out = append(out, Problem{spec.Field, "not_gsm", fmt.Sprintf("%s has characters an SMS cannot carry: %s", spec.Field, bad)})
 			}
 		}
 		if n := Length(text, "A."); spec.MaxChars > 0 && n > spec.MaxChars {
@@ -95,8 +108,7 @@ func NameForms(name string) []string {
 }
 
 // Personalize fills text with the longest form of name that keeps it within max (0: no limit).
-// If even the initial does not fit, the text goes with the initial and fits=false: the marketer
-// accepted that at approval (D28).
+// fits=false only if even the initial does not fit, which Check already refuses before approval.
 func Personalize(text, name string, max int) (out string, shortened, fits bool) {
 	forms := NameForms(name)
 	for i, f := range forms {
@@ -108,31 +120,23 @@ func Personalize(text, name string, max int) (out string, shortened, fits bool) 
 	return out, len(forms) > 1, false
 }
 
-// Segments is how many SMS parts a text takes, and its encoding: GSM-7 (160 for one part, 153
-// per part after) or, when a character is not in GSM-7 (Turkish ş, ğ, ı, İ…), UCS-2 (70 / 67).
-func Segments(text string) (parts int, encoding string) {
-	n, encoding := 0, "GSM-7"
-	for _, r := range text {
-		if !strings.ContainsRune(gsm7, r) && !strings.ContainsRune(gsm7Extended, r) {
-			encoding = "UCS-2"
+// ToGSM writes Turkish (and a few other) letters the standard SMS alphabet does not have without
+// their accents: ş→s, ğ→g, ı→i, İ→I, ç→c (Ç, ö, ü are in GSM-7 and stay). Deterministic; applied to
+// the SMS text and to the names filled into it.
+func ToGSM(s string) string { return gsmFold.Replace(s) }
+
+var gsmFold = strings.NewReplacer("ş", "s", "Ş", "S", "ğ", "g", "Ğ", "G", "ı", "i", "İ", "I", "ç", "c",
+	"â", "a", "Â", "A", "î", "i", "Î", "I", "û", "u", "Û", "U", "’", "'", "‘", "'", "“", "\"", "”", "\"", "–", "-", "—", "-", "…", "...")
+
+// nonGSM lists the characters of s outside the GSM-7 alphabet (default and extension tables).
+func nonGSM(s string) string {
+	var bad []string
+	for _, r := range s {
+		if !strings.ContainsRune(gsm7, r) && !strings.ContainsRune(gsm7Extended, r) && !strings.Contains(strings.Join(bad, ""), string(r)) {
+			bad = append(bad, string(r))
 		}
 	}
-	single, multi := 160, 153
-	if encoding == "UCS-2" {
-		single, multi = 70, 67
-		n = utf8.RuneCountInString(text)
-	} else {
-		for _, r := range text {
-			n++
-			if strings.ContainsRune(gsm7Extended, r) {
-				n++ // escape + character
-			}
-		}
-	}
-	if n <= single {
-		return 1, encoding
-	}
-	return (n + multi - 1) / multi, encoding
+	return strings.Join(bad, " ")
 }
 
 const (

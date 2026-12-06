@@ -36,8 +36,7 @@ function approve(): void {
           <div><div class="text-xs text-muted">Matching now</div><div class="text-lg font-semibold">{{ fmt(r.matching) }}</div></div>
           <div><div class="text-xs text-muted">SMS recipients</div><div class="text-lg font-semibold">{{ fmt(r.sms_recipients) }}</div></div>
           <div><div class="text-xs text-muted">Email recipients</div><div class="text-lg font-semibold">{{ fmt(r.email_recipients) }}</div></div>
-          <div><div class="text-xs text-muted">SMS</div><div class="text-lg font-semibold">{{ r.sms_parts }} part{{ r.sms_parts > 1 ? 's' : '' }}</div>
-            <div class="text-xs text-muted">{{ r.sms_encoding === 'UCS-2' ? 'Turkish characters' : 'GSM-7' }}</div></div>
+          <div><div class="text-xs text-muted">Shortened names</div><div class="text-lg font-semibold">{{ fmt(r.shortened_names) }}</div></div>
         </div>
         <div v-if="r.warnings.length" class="flex flex-col gap-2">
           <span class="text-sm font-medium">Accept to approve</span>

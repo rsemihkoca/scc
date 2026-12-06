@@ -172,13 +172,13 @@ func (s *Service) Generate(ctx context.Context, id int64, out Stream) (Details, 
 				return Details{}, err
 			}
 			in.Problems = []string{unusable.Reason}
-		} else if in.Problems = fixable(Check(fromPlanner(answer.Value))); len(in.Problems) == 0 || attempt == 2 {
+		} else if in.Problems = fixable(Check(fromPlanner(answer.Value).Normalized())); len(in.Problems) == 0 || attempt == 2 {
 			break
 		}
 		s.Log.Warn("message sent back", "campaign", id, "problems", in.Problems)
 		out.Retry(in.Problems)
 	}
-	v := Revision{Source: FromAI, Message: fromPlanner(answer.Value), Model: answer.Model, CreatedAt: s.Clock()}
+	v := Revision{Source: FromAI, Message: fromPlanner(answer.Value).Normalized(), Model: answer.Model, CreatedAt: s.Clock()}
 	if _, err := s.Store.AddVersion(ctx, id, c.MessageVersion, v, answer.Raw); err != nil {
 		return Details{}, err
 	}
@@ -213,8 +213,9 @@ func audienceWords(a audience.Audience) []string {
 // Edit stores the marketer's version of the messages. Too-long texts are allowed and become
 // warnings to accept at approval (D28); an empty text or an unknown placeholder is refused.
 func (s *Service) Edit(ctx context.Context, id int64, expected int, m Message) (Details, error) {
+	m = m.Normalized()
 	for _, p := range Check(m) {
-		if p.Kind != "too_long" {
+		if p.Kind != "too_long" { // too long can be saved and edited further; it blocks approval
 			return Details{}, &InvalidError{Problems: Check(m)}
 		}
 	}
@@ -249,9 +250,7 @@ type Review struct {
 	Matching        int64     `json:"matching" doc:"matching people now"`
 	SMSRecipients   int       `json:"sms_recipients"`
 	EmailRecipients int       `json:"email_recipients"`
-	ShortenedNames  int       `json:"shortened_names" doc:"SMS recipients whose name is shortened to fit 160 (D28)"`
-	SMSParts        int       `json:"sms_parts" doc:"SMS parts for the longest rendered SMS"`
-	SMSEncoding     string    `json:"sms_encoding" enum:"GSM-7,UCS-2"`
+	ShortenedNames  int       `json:"shortened_names" doc:"SMS recipients whose name is shortened to fit one SMS (D28)"`
 	Warnings        []Warning `json:"warnings"`
 
 	recipients []Recipient
@@ -271,10 +270,8 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 		return Review{}, err
 	}
 	msg := vs[len(vs)-1].Message
-	for _, p := range Check(msg) {
-		if p.Kind != "too_long" { // an empty text or an unknown placeholder cannot be sent: edit first
-			return Review{}, &InvalidError{Problems: Check(msg)}
-		}
+	if ps := Check(msg); len(ps) > 0 { // one SMS, one email, nothing unknown: edit first (D28)
+		return Review{}, &InvalidError{Problems: ps}
 	}
 	ready, _, err := s.readyAudience(ctx, c.BriefID)
 	if err != nil {
@@ -293,7 +290,7 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 		return Review{}, err
 	}
 	r := Review{MessageVersion: c.MessageVersion, Planned: ready.Audience.Counts.Total, Matching: int64(len(matches)),
-		Warnings: []Warning{}, SMSParts: 1, SMSEncoding: "GSM-7"}
+		Warnings: []Warning{}}
 	targets := func(ch rule.Channel) bool {
 		return len(res.Rule.Channels) == 0 || slices.Contains(res.Rule.Channels, ch)
 	}
@@ -330,32 +327,14 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 		if err != nil {
 			return Review{}, err
 		}
-		over := 0
 		for _, cid := range smsIDs {
-			text, shortened, fits := Personalize(msg.SMS, names[cid], 160)
-			if shortened {
+			if _, shortened, _ := Personalize(msg.SMS, ToGSM(names[cid]), 160); shortened {
 				r.ShortenedNames++
-			}
-			if !fits {
-				over++
-			}
-			if parts, enc := Segments(text); parts > r.SMSParts || enc == "UCS-2" {
-				r.SMSParts, r.SMSEncoding = max(parts, r.SMSParts), enc
 			}
 		}
 		if r.ShortenedNames > 0 {
-			warn(fmt.Sprintf("shortened:%d", r.ShortenedNames), "%d names shortened to fit 160 characters.", r.ShortenedNames)
+			warn(fmt.Sprintf("shortened:%d", r.ShortenedNames), "%d names shortened to keep each SMS to one SMS.", r.ShortenedNames)
 		}
-		if r.SMSParts > 1 {
-			why := map[bool]string{true: "Turkish letters: 67 per part", false: "153 per part"}[r.SMSEncoding == "UCS-2"]
-			warn(fmt.Sprintf("parts:%d:%s", r.SMSParts, r.SMSEncoding), "Each SMS is billed as up to %d SMS (%s).", r.SMSParts, why)
-		}
-		if over > 0 {
-			warn("sms_over", "%d SMS exceed 160 characters even with an initial.", over)
-		}
-	}
-	if Length(msg.EmailSubject, "A.") > 80 {
-		warn("subject_over", "Email subject exceeds 80 characters.")
 	}
 	return r, nil
 }
