@@ -210,3 +210,15 @@ Q-LESS requires a purchase).
 - SMS parts > 1 is a warning to accept (the case's limit is characters; the cost must still be visible).
 - The editor's counter uses a sample name (Ayşe); the server's review is the authority (longest real names).
 - Huma registers schemas by type name: `campaign.View`/`Version` clashed with existing ones → `Details`/`Revision`.
+
+## Round 10 — sending (fork, branch `sending`)
+
+Built in its own worktree and compose project (`docker compose -p scc-sending`) so the running stack was untouched.
+
+- **Mock provider** `scc-mock-provider/` (own module, container on an internal network): deterministic faults per idempotency key and attempt, never delivers a key twice, `/stats` and `/reset`. 6 tests.
+- **Sending** `brief-service/sending/`: River OSS, one job per delivery row, one queue per campaign, one 100/s limiter per channel, consent and address read right before each send through `crm_sender`, every outcome written in the worker (D30). Campaign lifecycle extended: approved → sending ⇄ paused → completed | stopped. Endpoints: progress, pause, resume, stop.
+- **Tests** (`tests/sending_test.go`, 15 scenarios, ~25 s, real Postgres + the mock): once per recipient; retries and lost answers never send twice; duplicate jobs do nothing; 429 waits Retry-After; endless 429 fails at the cap; ≤100/s per channel across two campaigns measured at the provider; consent withdrawn after approval is never sent; unusable addresses skipped; a provider refusal fails at once; a provider down fails after max attempts; pause stops and resume continues; stop cancels the rest; a killed sender's successor continues; a rolled-back approval queues nothing; moves follow the table.
+- **Bugs the tests found and fixed:** (1) the last two deliveries finishing together never completed the campaign (each saw the other pending) → finishing locks the campaign row; (2) a message accepted by the provider while the campaign was being stopped stayed `cancelled` → it is recorded `sent` (what really happened).
+- End to end in the separate stack: replayed brief → campaign → edited messages → review → approve → `completed`, 69 SMS + 81 email, provider max per key 1.
+
+**Decisions taken without asking:** queue per campaign (not per channel); `cancelled` as a sixth delivery status (stop needs it); unknown contact at send time counts as no consent (fail closed); River tables migrated by the owner role at startup; tests reset the shared mock provider and give it its defaults back.

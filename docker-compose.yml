@@ -51,6 +51,8 @@ services:
       AI_RECORDINGS_DIR: /ai-recordings
       AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-5} # D25: the reviewers' budget
       AI_MONTHLY_LIMIT: ${AI_MONTHLY_LIMIT:-50}
+      BRIEF_OWNER_DATABASE_URL: postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable # River's migrations only
+      PROVIDER_URL: http://mock-provider:8080
     working_dir: /src/brief-service
     volumes:
       - ./scc-backend:/src # brief-service imports ../dsl
@@ -62,7 +64,21 @@ services:
     depends_on:
       crm-db: { condition: service_healthy }
       brief-db: { condition: service_healthy }
-    networks: [crm, brief, edge]
+      mock-provider: { condition: service_started }
+    networks: [crm, brief, edge, provider]
+    restart: unless-stopped
+
+  # The mock SMS/email provider: errors, delays and 429s on purpose (D27). Nobody is messaged.
+  mock-provider:
+    build: ./scc-mock-provider
+    environment:
+      FAIL_RATE: "0.05"
+      THROTTLE_RATE: "0.03"
+      TIMEOUT_RATE: "0.01"
+      RATE_LIMIT: "100"
+    volumes:
+      - ./scc-mock-provider:/src # `make test` runs its tests from the checkout
+    networks: [provider]
     restart: unless-stopped
 
   client:
@@ -82,6 +98,7 @@ networks:
   crm:   # crm-db, brief-service
   brief: # brief-db, brief-service
   edge:  # brief-service, client
+  provider: # brief-service, mock-provider
 
 volumes:
   crm-db:

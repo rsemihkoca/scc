@@ -16,6 +16,9 @@ type Config struct {
 	Model            string        `env:"LLM_MODEL" envDefault:"claude-haiku-5-5"`
 	TimeZone         string        `env:"USER_TIME_ZONE" envDefault:"Europe/Istanbul"` // the user's zone (Ayşe)
 	RecordingsDir    string        `env:"AI_RECORDINGS_DIR"`                           // every AI answer is appended here (D18); empty: not recorded
+	BriefOwnerURL    string        `env:"BRIEF_OWNER_DATABASE_URL,required"`           // the brief database's owner: River's migrations at startup
+	ProviderURL      string        `env:"PROVIDER_URL,required"`                       // the SMS/email provider (the mock)
+	SendRate         int           `env:"SEND_RATE_PER_SECOND" envDefault:"100"`       // per channel, all campaigns together
 	AIDailyLimit     int           `env:"AI_DAILY_LIMIT" envDefault:"5"`               // D25
 	AIMonthlyLimit   int           `env:"AI_MONTHLY_LIMIT" envDefault:"50"`            // D25
 	Port             string        `env:"PORT" envDefault:"8080"`

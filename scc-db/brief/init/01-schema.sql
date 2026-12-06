@@ -87,7 +87,12 @@ CREATE TABLE deliveries (
   campaign_id bigint NOT NULL REFERENCES campaigns (id),
   contact_id  bigint NOT NULL,
   channel     text NOT NULL CHECK (channel IN ('sms', 'email')),
-  status      text NOT NULL,
+  status      text NOT NULL,              -- pending | sent | failed | skipped_* | cancelled (Go: sending/delivery.go)
   created_at  timestamptz NOT NULL,
+  provider_id text NOT NULL DEFAULT '',   -- the provider's message id once sent
+  detail      text NOT NULL DEFAULT '',   -- why it failed or was skipped
+  snoozes     int NOT NULL DEFAULT 0,     -- times the provider said "retry later" (429)
+  updated_at  timestamptz NOT NULL DEFAULT now(),
   UNIQUE (campaign_id, contact_id, channel)
 );
+CREATE INDEX deliveries_campaign_status ON deliveries (campaign_id, status);

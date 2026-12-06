@@ -98,8 +98,9 @@ type Recipient struct {
 
 // Approve applies the approval in one transaction: the campaign moves (only from draft, only if its
 // latest message version is the one approved), the approval is stored and the recipients are
-// frozen (D17), each contact once per channel (D27).
-func (s *Store) Approve(ctx context.Context, id int64, a Approval, recipients []Recipient) error {
+// frozen (D17), each contact once per channel (D27). then runs last, in the same transaction
+// (sending enqueues the jobs there); nil: the campaign stays approved.
+func (s *Store) Approve(ctx context.Context, id int64, a Approval, recipients []Recipient, then func(ctx context.Context, tx pgx.Tx, id int64) error) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		m := Moves[Approve]
 		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = $2 WHERE id = $1 AND status = ANY($3) AND message_version = $4`,
@@ -122,8 +123,25 @@ func (s *Store) Approve(ctx context.Context, id int64, a Approval, recipients []
 			pgx.CopyFromSlice(len(recipients), func(i int) ([]any, error) {
 				return []any{id, recipients[i].ContactID, recipients[i].Channel, "pending", a.ApprovedAt.UTC()}, nil
 			}))
-		return err
+		if err != nil || then == nil {
+			return err
+		}
+		return then(ctx, tx, id)
 	})
+}
+
+// MoveTx applies one lifecycle event inside tx: ErrBadTransition if the campaign is not in a
+// status the event may happen in.
+func MoveTx(ctx context.Context, tx pgx.Tx, id int64, e Event) error {
+	m := Moves[e]
+	tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = $2 WHERE id = $1 AND status = ANY($3)`, id, m.To, m.From)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("%w: %s", ErrBadTransition, e)
+	}
+	return nil
 }
 
 // ApprovalOf returns a campaign's approval.

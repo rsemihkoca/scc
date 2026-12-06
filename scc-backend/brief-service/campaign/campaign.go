@@ -17,24 +17,35 @@ type Campaign struct {
 	PlanID         int64           `json:"plan_id" db:"plan_id"`
 	Rule           json.RawMessage `json:"rule" db:"rule"`
 	RuleHash       string          `json:"rule_hash" db:"rule_hash"`
-	Status         Status          `json:"status" db:"status" enum:"draft,approved"`
+	Status         Status          `json:"status" db:"status" enum:"draft,approved,sending,paused,completed,stopped"`
 	MessageVersion int             `json:"message_version" db:"message_version" doc:"the latest message version; 0: none yet"`
 	CreatedAt      time.Time       `json:"created_at" db:"created_at"`
 }
 
-// Status is where a campaign is. Sending adds its own statuses in the next stage.
+// Status is where a campaign is.
 type Status string
 
 const (
-	Draft    Status = "draft"    // messages being written and edited
-	Approved Status = "approved" // a message version and the recipients are frozen
+	Draft     Status = "draft"     // messages being written and edited
+	Approved  Status = "approved"  // a message version and the recipients are frozen
+	Sending   Status = "sending"   // the frozen recipients are being messaged
+	Paused    Status = "paused"    // no new message goes out until resumed
+	Completed Status = "completed" // every recipient has a final status
+	Stopped   Status = "stopped"   // stopped for good; what was not sent is cancelled
 )
 
 // Event and Moves: the lifecycle in one table, applied by the store as a conditional UPDATE (the
 // same pattern as brief.Moves). An edit is not an event: it does not move the campaign.
 type Event string
 
-const Approve Event = "approve"
+const (
+	Approve  Event = "approve"
+	Start    Event = "start"    // sending begins, in the approval's transaction
+	Pause    Event = "pause"    // no new sends
+	Resume   Event = "resume"   // sends continue
+	Stop     Event = "stop"     // final: the rest is cancelled
+	Complete Event = "complete" // every recipient is final
+)
 
 type Move struct {
 	From []Status
@@ -42,7 +53,12 @@ type Move struct {
 }
 
 var Moves = map[Event]Move{
-	Approve: {From: []Status{Draft}, To: Approved},
+	Approve:  {From: []Status{Draft}, To: Approved},
+	Start:    {From: []Status{Approved}, To: Sending},
+	Pause:    {From: []Status{Sending}, To: Paused},
+	Resume:   {From: []Status{Paused}, To: Sending},
+	Stop:     {From: []Status{Sending, Paused}, To: Stopped},
+	Complete: {From: []Status{Sending}, To: Completed},
 }
 
 // Revision is one version of the messages.

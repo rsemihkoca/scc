@@ -1,0 +1,496 @@
+package tests
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/sending"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/tests/testdb"
+)
+
+// Sending (D27), scenario by scenario, against real PostgreSQL (a fresh brief database with River's
+// tables, a fresh CRM database) and the mock provider (TEST_PROVIDER_URL), reset per test. The
+// provider counts what it delivered per idempotency key and per second: "never twice" and
+// "≤100/s per channel" are measured where they matter, at the provider.
+
+// ---- environment -------------------------------------------------------------------------
+
+type providerConfig struct {
+	FailRate     float64       `json:"fail_rate"`
+	ThrottleRate float64       `json:"throttle_rate"`
+	TimeoutRate  float64       `json:"timeout_rate"`
+	RateLimit    int           `json:"rate_limit"`
+	RetryAfter   time.Duration `json:"retry_after"`
+	MaxLatency   time.Duration `json:"max_latency"`
+	TimeoutDelay time.Duration `json:"timeout_delay"`
+	Seed         uint64        `json:"seed"`
+}
+
+// reliable: no faults, no provider-side rate limit (so the sender's own pacing is what is measured).
+var reliable = providerConfig{MaxLatency: 5 * time.Millisecond, TimeoutDelay: time.Second, RetryAfter: time.Second, Seed: 1}
+
+type providerStats struct {
+	DeliveredPerKey map[string]int `json:"delivered_per_key"`
+	MaxPerKey       int            `json:"max_per_key"`
+	PeakPerSecond   map[string]int `json:"peak_per_second"`
+	Totals          struct {
+		Requests, Accepted, Duplicates, Throttled, Failed, Rejected int
+		TimedOut                                                    int `json:"timed_out"`
+	} `json:"totals"`
+}
+
+type sendEnv struct {
+	t        *testing.T
+	brief    *pgxpool.Pool
+	crm      *pgxpool.Pool
+	provider string
+	cfg      sending.Config
+	senders  []*sending.Sender
+}
+
+func newSendEnv(t *testing.T, p providerConfig, tune func(*sending.Config)) *sendEnv {
+	t.Helper()
+	url := os.Getenv("TEST_PROVIDER_URL")
+	if url == "" {
+		t.Fatal("TEST_PROVIDER_URL is not set: run the tests with `make test`")
+	}
+	ctx := context.Background()
+	e := &sendEnv{t: t, brief: testdb.Fresh(t, "brief/init/01-schema.sql"), crm: testdb.Fresh(t, "crm/init/01-schema.sql"), provider: url}
+	require.NoError(t, sending.Migrate(ctx, e.brief))
+	testdb.Exec(t, e.crm, `INSERT INTO crm.tenant VALUES ('loreal', 'L''Oréal', 'cosmetics', 'TRY')`)
+	body, _ := json.Marshal(p)
+	res, err := http.Post(url+"/reset", "application/json", bytes.NewReader(body))
+	require.NoError(t, err)
+	res.Body.Close()
+	require.Equal(t, 200, res.StatusCode)
+	t.Cleanup(func() { // the provider is shared with the running stack: give it its defaults back
+		if r, err := http.Post(url+"/reset", "application/json", bytes.NewReader([]byte(`{}`))); err == nil {
+			r.Body.Close()
+		}
+	})
+
+	e.cfg = sending.Config{ProviderURL: url, RatePerSecond: 1000, RequestTimeout: 300 * time.Millisecond, MaxAttempts: 6,
+		Backoff: 50 * time.Millisecond, MaxBackoff: 200 * time.Millisecond, MaxSnoozes: 20, PausePoll: 200 * time.Millisecond,
+		WorkersPerCampaign: 20, JobTimeout: 2 * time.Second, RescueAfter: 3 * time.Second}
+	if tune != nil {
+		tune(&e.cfg)
+	}
+	return e
+}
+
+// start runs a sender (a new process, as far as the database knows).
+func (e *sendEnv) start() *sending.Sender {
+	e.t.Helper()
+	s, err := sending.New(e.brief, crm.NewContacts(e.crm), e.cfg, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	require.NoError(e.t, err)
+	require.NoError(e.t, s.Start(context.Background()))
+	e.t.Cleanup(func() { s.Kill(context.Background()) })
+	e.senders = append(e.senders, s)
+	return s
+}
+
+// contact is one CRM contact for a test.
+type contact struct {
+	phone, email string
+	sms, mail    bool // consent granted
+}
+
+func good(i int) contact {
+	return contact{phone: fmt.Sprintf("+90530%07d", i), email: fmt.Sprintf("c%d@example.com", i), sms: true, mail: true}
+}
+
+var nextContact = 1
+
+// campaign stores contacts and an approved campaign whose recipients are frozen, then starts it
+// through the sender's hook (EnqueueTx) in one transaction, like the real approval.
+func (e *sendEnv) campaign(s *sending.Sender, channels []string, people ...contact) int64 {
+	e.t.Helper()
+	id := e.approved(channels, people...)
+	ctx := context.Background()
+	require.NoError(e.t, pgx.BeginFunc(ctx, e.brief, func(tx pgx.Tx) error { return s.EnqueueTx(ctx, tx, id) }))
+	return id
+}
+
+// approved stores contacts and an approved campaign with its frozen recipients, not started.
+func (e *sendEnv) approved(channels []string, people ...contact) int64 {
+	e.t.Helper()
+	ctx := context.Background()
+	var briefID, planID, campaignID int64
+	require.NoError(e.t, e.brief.QueryRow(ctx, `INSERT INTO briefs (text, version, status, created_at) VALUES ('t', 1, 'audience_ready', now()) RETURNING id`).Scan(&briefID))
+	require.NoError(e.t, e.brief.QueryRow(ctx, `INSERT INTO plans (brief_id, brief_version, reference_at, status, model, prompt_version, raw_output, result, duration_ms, created_at)
+		VALUES ($1, 1, now(), 'ready', 'test', 'test', '', '{}', 0, now()) RETURNING id`, briefID).Scan(&planID))
+	require.NoError(e.t, e.brief.QueryRow(ctx, `INSERT INTO campaigns (brief_id, plan_id, rule, rule_hash, status, message_version, created_at)
+		VALUES ($1, $2, '{}', 'h', 'approved', 1, now()) RETURNING id`, briefID, planID).Scan(&campaignID))
+	testdb.Exec(e.t, e.brief, fmt.Sprintf(`
+		INSERT INTO message_versions (campaign_id, version, source, sms, email_subject, email_body, model, raw_output, created_at)
+		VALUES (%d, 1, 'human', 'Merhaba {{first_name}}, sepetin seni bekliyor.', '{{first_name}}, sepetin', 'Merhaba {{first_name}}', 'human', '', now());
+		INSERT INTO approvals VALUES (%d, 1, '[]', 0, 0, now());`, campaignID, campaignID))
+	for _, p := range people {
+		id := nextContact
+		nextContact++
+		_, err := e.crm.Exec(ctx, `INSERT INTO crm.contacts (id, first_name, last_name, email, phone, language, country, city, address, birth_date, gender, signup_at)
+			VALUES ($1, $2, 'L', $3, $4, 'tr', 'TR', 'İstanbul', 'x', '1990-01-01', 'female', now())`, id, fmt.Sprintf("Ayşe%d", id), p.email, p.phone)
+		require.NoError(e.t, err)
+		for _, c := range []struct {
+			channel string
+			granted bool
+		}{{"sms", p.sms}, {"email", p.mail}} {
+			status := map[bool]string{true: "granted", false: "denied"}[c.granted]
+			_, err := e.crm.Exec(ctx, `INSERT INTO crm.consents VALUES ($1, $2, $3, now())`, id, c.channel, status)
+			require.NoError(e.t, err)
+		}
+		for _, ch := range channels {
+			_, err := e.brief.Exec(ctx, `INSERT INTO deliveries (campaign_id, contact_id, channel, status, created_at) VALUES ($1, $2, $3, 'pending', now())`, campaignID, id, ch)
+			require.NoError(e.t, err)
+		}
+	}
+	return campaignID
+}
+
+func people(n int) []contact {
+	out := make([]contact, n)
+	for i := range out {
+		out[i] = good(nextContact + i + 100000) // unique phones across a test run
+	}
+	return out
+}
+
+// waitFinal waits until the campaign is completed or stopped.
+func (e *sendEnv) waitFinal(s *sending.Sender, id int64, within time.Duration) sending.Progress {
+	e.t.Helper()
+	deadline := time.Now().Add(within)
+	for {
+		p, err := s.Progress(context.Background(), id)
+		require.NoError(e.t, err)
+		if p.Status == campaign.Completed || p.Status == campaign.Stopped {
+			return p
+		}
+		if time.Now().After(deadline) {
+			e.t.Fatalf("campaign %d still %s after %s: %+v", id, p.Status, within, p)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func (e *sendEnv) stats() providerStats {
+	e.t.Helper()
+	res, err := http.Get(e.provider + "/stats")
+	require.NoError(e.t, err)
+	defer res.Body.Close()
+	var s providerStats
+	require.NoError(e.t, json.NewDecoder(res.Body).Decode(&s))
+	return s
+}
+
+// deliveryIDs of a campaign, by status.
+func (e *sendEnv) deliveryIDs(campaignID int64, status sending.Status) []int64 {
+	e.t.Helper()
+	rows, _ := e.brief.Query(context.Background(), `SELECT id FROM deliveries WHERE campaign_id = $1 AND status = $2 ORDER BY id`, campaignID, status)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	require.NoError(e.t, err)
+	return ids
+}
+
+func key(id int64) string { return strconv.FormatInt(id, 10) }
+
+// ---- scenarios ------------------------------------------------------------------------------
+
+func TestEveryRecipientGetsTheMessageOnce(t *testing.T) {
+	e := newSendEnv(t, reliable, nil)
+	s := e.start()
+	id := e.campaign(s, []string{"sms", "email"}, people(40)...)
+	p := e.waitFinal(s, id, 10*time.Second)
+	require.Equal(t, campaign.Completed, p.Status)
+	require.Equal(t, 40, p.SMS.Sent)
+	require.Equal(t, 40, p.Email.Sent)
+	st := e.stats()
+	require.Equal(t, 1, st.MaxPerKey)
+	require.Equal(t, 80, st.Totals.Accepted)
+	var withID int
+	require.NoError(t, e.brief.QueryRow(context.Background(), `SELECT COUNT(*) FROM deliveries WHERE campaign_id = $1 AND provider_id <> ''`, id).Scan(&withID))
+	require.Equal(t, 80, withID, "every sent row keeps the provider's message id")
+}
+
+// Provider errors and answers lost after the provider accepted (the caller timed out) are retried
+// with the same idempotency key: everything is delivered, nothing twice.
+func TestRetriesAndLostAnswersNeverSendTwice(t *testing.T) {
+	cfg := reliable
+	cfg.FailRate, cfg.TimeoutRate = 0.3, 0.2
+	e := newSendEnv(t, cfg, nil)
+	s := e.start()
+	id := e.campaign(s, []string{"sms", "email"}, people(40)...)
+	p := e.waitFinal(s, id, 20*time.Second)
+	require.Equal(t, 40, p.SMS.Sent)
+	require.Equal(t, 40, p.Email.Sent)
+	st := e.stats()
+	require.Equal(t, 1, st.MaxPerKey, "never twice")
+	require.Equal(t, 80, st.Totals.Accepted)
+	require.Positive(t, st.Totals.Failed, "the provider did fail")
+	require.Positive(t, st.Totals.TimedOut, "answers were lost after delivery")
+	require.Positive(t, st.Totals.Duplicates, "a retry after a lost answer reused the key and got the first result")
+}
+
+// A job for a delivery that is already final does nothing; a second job for the same delivery is
+// not even queued while the first one exists (River's unique jobs).
+func TestDuplicateJobsNeverSendTwice(t *testing.T) {
+	e := newSendEnv(t, reliable, nil)
+	s := e.start()
+	id := e.campaign(s, []string{"sms"}, people(10)...)
+	e.waitFinal(s, id, 10*time.Second)
+
+	insertOnly, err := river.NewClient(riverpgxv5.New(e.brief), &river.Config{})
+	require.NoError(t, err)
+	ctx := context.Background()
+	sent := e.deliveryIDs(id, sending.Sent)
+	again, err := insertOnly.Insert(ctx, sending.SendArgs{DeliveryID: sent[0]}, &river.InsertOpts{Queue: fmt.Sprintf("campaign_%d", id)})
+	require.NoError(t, err)
+	require.True(t, again.UniqueSkippedAsDuplicate, "the delivery's job already exists")
+
+	// Forced duplicates (uniqueness switched off) run, and do nothing.
+	forced := make([]river.InsertManyParams, len(sent))
+	for i, d := range sent {
+		forced[i] = river.InsertManyParams{Args: sending.SendArgs{DeliveryID: d},
+			InsertOpts: &river.InsertOpts{Queue: fmt.Sprintf("campaign_%d", id), UniqueOpts: river.UniqueOpts{}}}
+	}
+	_, err = insertOnly.InsertMany(ctx, forced)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		var left int
+		e.brief.QueryRow(ctx, `SELECT COUNT(*) FROM river_job WHERE state NOT IN ('completed', 'cancelled', 'discarded')`).Scan(&left)
+		return left == 0
+	}, 5*time.Second, 50*time.Millisecond)
+	st := e.stats()
+	require.Equal(t, 10, st.Totals.Requests, "the duplicate jobs never called the provider")
+	require.Equal(t, 1, st.MaxPerKey)
+}
+
+// 429: the sender waits what Retry-After says (River snooze, no attempt spent), then delivers.
+func TestThrottledSendsWaitForRetryAfter(t *testing.T) {
+	cfg := reliable
+	cfg.ThrottleRate, cfg.RetryAfter = 0.4, time.Second
+	e := newSendEnv(t, cfg, nil)
+	s := e.start()
+	began := time.Now()
+	id := e.campaign(s, []string{"sms"}, people(20)...)
+	p := e.waitFinal(s, id, 15*time.Second)
+	require.Equal(t, 20, p.SMS.Sent)
+	st := e.stats()
+	require.Positive(t, st.Totals.Throttled)
+	require.Equal(t, 1, st.MaxPerKey)
+	require.GreaterOrEqual(t, time.Since(began), time.Second, "throttled sends waited Retry-After")
+}
+
+func TestEndlessThrottlingFailsAfterTheCap(t *testing.T) {
+	cfg := reliable
+	cfg.ThrottleRate, cfg.RetryAfter = 1, time.Second
+	e := newSendEnv(t, cfg, func(c *sending.Config) { c.MaxSnoozes = 2 })
+	s := e.start()
+	id := e.campaign(s, []string{"sms"}, people(5)...)
+	p := e.waitFinal(s, id, 15*time.Second)
+	require.Equal(t, campaign.Completed, p.Status, "a failed delivery is final too")
+	require.Equal(t, 5, p.SMS.Failed)
+	require.Zero(t, e.stats().Totals.Accepted)
+}
+
+// ≤100 messages per second per channel, for all campaigns together, measured at the provider.
+func TestRateStaysWithinTheLimitAcrossCampaigns(t *testing.T) {
+	e := newSendEnv(t, reliable, func(c *sending.Config) { c.RatePerSecond = 100 })
+	s := e.start()
+	a := e.campaign(s, []string{"sms"}, people(150)...)
+	b := e.campaign(s, []string{"sms"}, people(150)...)
+	began := time.Now()
+	e.waitFinal(s, a, 15*time.Second)
+	e.waitFinal(s, b, 15*time.Second)
+	st := e.stats()
+	require.Equal(t, 300, st.Totals.Accepted)
+	require.LessOrEqual(t, st.PeakPerSecond["sms"], 100, "per-second peak at the provider")
+	require.Greater(t, st.PeakPerSecond["sms"], 50, "and it actually used the rate")
+	require.GreaterOrEqual(t, time.Since(began), 2*time.Second, "300 messages at 100/s take ~3 s")
+}
+
+// D23: consent withdrawn after approval is checked right before the send: never sent.
+func TestConsentWithdrawnAfterApprovalIsNeverSent(t *testing.T) {
+	e := newSendEnv(t, reliable, func(c *sending.Config) { c.RatePerSecond = 1000 })
+	ctx := context.Background()
+	// Approve while the sender is not running, withdraw consent, then start: the gap is the TOCTOU.
+	s, err := sending.New(e.brief, crm.NewContacts(e.crm), e.cfg, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	require.NoError(t, err)
+	id := e.campaign(s, []string{"sms", "email"}, people(20)...)
+	_, err = e.crm.Exec(ctx, `UPDATE crm.consents SET status = 'denied' WHERE channel = 'sms' AND contact_id IN
+		(SELECT contact_id FROM crm.consents WHERE channel = 'sms' ORDER BY contact_id LIMIT 5)`)
+	require.NoError(t, err)
+	require.NoError(t, s.Start(ctx))
+	t.Cleanup(func() { s.Kill(ctx) })
+	p := e.waitFinal(s, id, 10*time.Second)
+	require.Equal(t, 5, p.SMS.SkippedNoConsent)
+	require.Equal(t, 15, p.SMS.Sent)
+	require.Equal(t, 20, p.Email.Sent, "the email consent was kept")
+	st := e.stats()
+	for _, d := range e.deliveryIDs(id, sending.SkippedNoConsent) {
+		require.Zero(t, st.DeliveredPerKey[key(d)], "delivery %d reached the provider", d)
+	}
+}
+
+func TestUnusableAddressesAreSkipped(t *testing.T) {
+	e := newSendEnv(t, reliable, nil)
+	s := e.start()
+	bad := []contact{
+		{phone: "05301234567", email: "not-an-address", sms: true, mail: true},
+		{phone: "+90 530 123", email: "Ayşe <a@example.com>", sms: true, mail: true},
+	}
+	id := e.campaign(s, []string{"sms", "email"}, append(bad, people(3)...)...)
+	p := e.waitFinal(s, id, 10*time.Second)
+	require.Equal(t, 2, p.SMS.SkippedInvalidAddress)
+	require.Equal(t, 2, p.Email.SkippedInvalidAddress)
+	require.Equal(t, 3, p.SMS.Sent)
+	require.Equal(t, 6, e.stats().Totals.Accepted)
+}
+
+// A 4xx the provider returns (here: an address our check accepts, the provider does not) is final.
+func TestProviderRefusalFailsAtOnce(t *testing.T) {
+	e := newSendEnv(t, reliable, nil)
+	s := e.start()
+	id := e.campaign(s, []string{"email"}, contact{phone: "+905301111111", email: "a@localhost", sms: true, mail: true})
+	p := e.waitFinal(s, id, 10*time.Second)
+	require.Equal(t, 1, p.Email.Failed)
+	require.Equal(t, 1, e.stats().Totals.Requests, "a refusal is not retried")
+	var detail string
+	require.NoError(t, e.brief.QueryRow(context.Background(), `SELECT detail FROM deliveries WHERE campaign_id = $1`, id).Scan(&detail))
+	require.Contains(t, detail, "refused")
+}
+
+func TestProviderDownFailsAfterMaxAttempts(t *testing.T) {
+	cfg := reliable
+	cfg.FailRate = 1
+	e := newSendEnv(t, cfg, func(c *sending.Config) { c.MaxAttempts = 3 })
+	s := e.start()
+	id := e.campaign(s, []string{"sms"}, people(3)...)
+	p := e.waitFinal(s, id, 10*time.Second)
+	require.Equal(t, 3, p.SMS.Failed)
+	require.Equal(t, 9, e.stats().Totals.Requests, "three attempts each")
+}
+
+// Pause: no new send within a moment; resume: the rest goes out, each once.
+func TestPauseStopsNewSendsAndResumeContinues(t *testing.T) {
+	e := newSendEnv(t, reliable, func(c *sending.Config) { c.RatePerSecond = 100 })
+	s := e.start()
+	ctx := context.Background()
+	id := e.campaign(s, []string{"sms"}, people(300)...)
+	time.Sleep(time.Second)
+	p, err := s.Pause(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, campaign.Paused, p.Status)
+	time.Sleep(500 * time.Millisecond) // sends already past their checks finish
+	settled := e.stats().Totals.Accepted
+	time.Sleep(time.Second)
+	require.Equal(t, settled, e.stats().Totals.Accepted, "nothing goes out while paused")
+	require.Less(t, settled, 300)
+
+	_, err = s.Resume(ctx, id)
+	require.NoError(t, err)
+	p = e.waitFinal(s, id, 15*time.Second)
+	require.Equal(t, campaign.Completed, p.Status)
+	require.Equal(t, 300, p.SMS.Sent)
+	require.Equal(t, 1, e.stats().MaxPerKey)
+}
+
+// Stop: the rest is cancelled for good; nothing more goes out.
+func TestStopCancelsTheRest(t *testing.T) {
+	e := newSendEnv(t, reliable, func(c *sending.Config) { c.RatePerSecond = 100 })
+	s := e.start()
+	ctx := context.Background()
+	id := e.campaign(s, []string{"sms"}, people(300)...)
+	time.Sleep(time.Second)
+	_, err := s.StopCampaign(ctx, id)
+	require.NoError(t, err)
+	time.Sleep(700 * time.Millisecond)
+	p, err := s.Progress(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, campaign.Stopped, p.Status)
+	require.Positive(t, p.SMS.Cancelled)
+	require.Zero(t, p.SMS.Pending)
+	require.Equal(t, 300, p.SMS.Sent+p.SMS.Cancelled)
+	accepted := e.stats().Totals.Accepted
+	require.Equal(t, p.SMS.Sent, accepted, "the provider delivered exactly what is marked sent")
+	time.Sleep(500 * time.Millisecond)
+	require.Equal(t, accepted, e.stats().Totals.Accepted, "nothing after the stop")
+	_, err = s.Resume(ctx, id)
+	require.ErrorIs(t, err, campaign.ErrBadTransition, "a stopped campaign stays stopped")
+}
+
+// The sender dies mid-batch; a new one continues where it left off, nobody gets it twice.
+func TestARestartedSenderContinuesWhereItLeftOff(t *testing.T) {
+	e := newSendEnv(t, reliable, func(c *sending.Config) { c.RatePerSecond = 100 })
+	first := e.start()
+	ctx := context.Background()
+	id := e.campaign(first, []string{"sms"}, people(200)...)
+	time.Sleep(700 * time.Millisecond)
+	require.NoError(t, first.Kill(ctx))
+	before := e.stats().Totals.Accepted
+	require.Less(t, before, 200)
+
+	second := e.start()
+	p := e.waitFinal(second, id, 20*time.Second)
+	require.Equal(t, 200, p.SMS.Sent)
+	st := e.stats()
+	require.Equal(t, 200, st.Totals.Accepted)
+	require.Equal(t, 1, st.MaxPerKey)
+}
+
+// The approval's transaction: a rollback leaves no job and no started campaign.
+func TestARolledBackApprovalQueuesNothing(t *testing.T) {
+	e := newSendEnv(t, reliable, nil)
+	s := e.start()
+	ctx := context.Background()
+	id := e.campaign(s, []string{"sms"}) // nobody: completed at once
+	p, err := s.Progress(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, campaign.Completed, p.Status, "a campaign without recipients is done at once")
+
+	other := e.approved([]string{"sms"}, people(5)...)
+	tx, err := e.brief.Begin(ctx)
+	require.NoError(t, err)
+	require.NoError(t, s.EnqueueTx(ctx, tx, other))
+	require.NoError(t, tx.Rollback(ctx))
+	var jobs int
+	require.NoError(t, e.brief.QueryRow(ctx, `SELECT COUNT(*) FROM river_job WHERE queue = $1`, fmt.Sprintf("campaign_%d", other)).Scan(&jobs))
+	require.Zero(t, jobs)
+	p, err = s.Progress(ctx, other)
+	require.NoError(t, err)
+	require.Equal(t, campaign.Approved, p.Status)
+	require.Equal(t, 5, p.SMS.Pending)
+	require.Zero(t, e.stats().Totals.Requests)
+}
+
+// The lifecycle table refuses moves from the wrong status.
+func TestCampaignMovesFollowTheTable(t *testing.T) {
+	e := newSendEnv(t, reliable, nil)
+	s := e.start()
+	ctx := context.Background()
+	id := e.approved([]string{"sms"}, people(1)...)
+	_, err := s.Pause(ctx, id)
+	require.ErrorIs(t, err, campaign.ErrBadTransition, "an approved campaign that has not started cannot be paused")
+	_, err = s.Resume(ctx, id)
+	require.ErrorIs(t, err, campaign.ErrBadTransition)
+	for e, m := range campaign.Moves {
+		require.NotContains(t, m.From, campaign.Completed, "%s: completed is final", e)
+		require.NotContains(t, m.From, campaign.Stopped, "%s: stopped is final", e)
+	}
+}
