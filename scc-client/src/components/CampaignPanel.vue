@@ -348,10 +348,10 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
       <Transition name="fade">
         <section v-if="asking.kind === 'shown'" class="flex flex-col gap-3 max-h-[45dvh] overflow-auto">
           <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold">Options from the AI · select one per channel, then Apply</span>
+            <span class="text-sm font-semibold">Options from the AI · select, then Apply</span>
             <UButton size="xs" icon="i-lucide-x" color="neutral" variant="ghost" aria-label="Close" @click="closeOptions" />
           </div>
-          <div class="grid gap-2 md:grid-cols-3">
+          <div v-if="asking.alt.sms.length" class="grid gap-2 md:grid-cols-3">
             <button v-for="(o, i) in asking.alt.sms" :key="`s${i}`" type="button" :disabled="o.problems.length > 0"
               class="text-start text-sm rounded-md border px-3 py-2 transition-colors disabled:opacity-50"
               :class="picked.sms === i ? 'border-primary bg-primary/10' : 'border-default hover:border-primary/60'"
@@ -361,7 +361,7 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
               <span v-for="(p, pi) in o.problems" :key="pi" class="block text-xs text-warning mt-1">{{ p }}</span>
             </button>
           </div>
-          <div class="grid gap-2 md:grid-cols-3">
+          <div v-if="asking.alt.emails.length" class="grid gap-2 md:grid-cols-3">
             <button v-for="(o, i) in asking.alt.emails" :key="`e${i}`" type="button" :disabled="o.problems.length > 0"
               class="text-start text-sm rounded-md border px-3 py-2 transition-colors disabled:opacity-50"
               :class="picked.email === i ? 'border-primary bg-primary/10' : 'border-default hover:border-primary/60'"
@@ -381,7 +381,7 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
           </div>
         </section>
       </Transition>
-      <Working v-if="asking.kind === 'asking'" label="Writing three SMS and three emails" />
+      <Working v-if="asking.kind === 'asking'" label="Writing options" />
       <Working v-else-if="writing.kind === 'writing'" :label="writing.draft.email_subject !== undefined ? 'Writing the email' : 'Writing the SMS'" />
       <div class="flex flex-wrap items-center gap-1.5">
         <UBadge v-for="(n, i) in notes" :key="`n${i}`" :label="n" variant="soft" color="neutral" icon="i-lucide-file-text" class="max-w-80 truncate" :title="`From the brief: ${n}`" />
@@ -394,7 +394,7 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
         </template>
       </div>
       <Composer v-if="latest" v-model="request" :busy="asking.kind === 'asking'"
-        placeholder="Ask the AI: shorter, more urgent, mention free delivery… (three options each)" @submit="ask" />
+        placeholder="Ask the AI: a shorter SMS, another email subject, mention free delivery…" @submit="ask" />
     </div>
   </div>
   </div>

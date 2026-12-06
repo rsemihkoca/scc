@@ -186,3 +186,17 @@ func TestCampaignFromBriefToApproval(t *testing.T) {
 	_, err = svc.Edit(ctx, c.Campaign.ID, 2, edited)
 	require.ErrorIs(t, err, campaign.ErrStaleVersion, "an approved campaign's messages are frozen")
 }
+
+// Options follow the request's scope: three for each channel it is about, none for the other.
+func TestOptionsCoverOnlyWhatTheRequestIsAbout(t *testing.T) {
+	email := `{"subject":"s","body":"b"}`
+	subjectOnly := `{"sms":[],"emails":[` + email + `,` + email + `,` + email + `]}`
+	o, err := planner.DecodeOptions([]byte(subjectOnly))
+	require.NoError(t, err)
+	require.Empty(t, o.SMS)
+	require.Len(t, o.Emails, 3)
+	for _, bad := range []string{`{"sms":[],"emails":[]}`, `{"sms":["a","b"],"emails":[]}`} {
+		_, err := planner.DecodeOptions([]byte(bad))
+		require.Error(t, err, bad)
+	}
+}

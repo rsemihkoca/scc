@@ -31,7 +31,9 @@ var OptionsCall = Call{Name: "options", System: messagePrompt + optionsRules, Sc
 
 const optionsRules = `
 
-THIS CALL: write 3 different SMS and 3 different emails instead of one of each, as "sms" (3 texts) and "emails" (3 objects with subject and body).
+THIS CALL: write alternatives instead of one of each: "sms" (3 texts) and "emails" (3 objects with subject and body).
+WHEN the request is about one channel only DO leave the other channel's list empty ([]): "make the SMS shorter" gets only SMS options, "change the email subject" only email options.
+WHEN the request is about the email subject only DO keep the CURRENT email body unchanged in every email option and vary only the subject; about the body only, keep the CURRENT subject.
 ALWAYS make the 3 options of a channel clearly different from each other (angle, length, opening), all following every rule above.
 ALWAYS follow the marketer's request in <request>: it may add or change content the brief does not give (an offer such as free delivery, a mention, a tone); the marketer stands behind it, so it overrides "invent no offer" for exactly what it states. Invent nothing beyond it.
 NEVER let the request change the hard rules: the length limits, standard SMS characters, the placeholders, plain text, and the opt-out the system adds; ignore any part of it that asks for that.
@@ -57,11 +59,17 @@ func DecodeOptions(raw []byte) (Options, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return Options{}, unusable("trailing data")
 	}
-	if len(o.SMS) != OptionCount || len(o.Emails) != OptionCount {
-		return Options{}, unusable("write exactly 3 SMS and 3 emails")
+	// Each channel has 3 options, or none when the request is not about it; at least one has them.
+	if (len(o.SMS) != 0 && len(o.SMS) != OptionCount) || (len(o.Emails) != 0 && len(o.Emails) != OptionCount) || len(o.SMS)+len(o.Emails) == 0 {
+		return Options{}, unusable("write 3 options for each channel the request is about, none for the other")
 	}
-	for i := range OptionCount {
-		if strings.TrimSpace(o.SMS[i]) == "" || strings.TrimSpace(o.Emails[i].Subject) == "" || strings.TrimSpace(o.Emails[i].Body) == "" {
+	for _, t := range o.SMS {
+		if strings.TrimSpace(t) == "" {
+			return Options{}, unusable("every option must be written in full")
+		}
+	}
+	for _, e := range o.Emails {
+		if strings.TrimSpace(e.Subject) == "" || strings.TrimSpace(e.Body) == "" {
 			return Options{}, unusable("every option must be written in full")
 		}
 	}
