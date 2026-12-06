@@ -231,7 +231,7 @@ type PlanRecord struct {
 	Result        json.RawMessage `db:"result"`
 	DurationMS    int             `db:"duration_ms"`
 	CreatedAt     time.Time       `db:"created_at"`
-	TraceID       string          `db:"trace_id"` // the attempt's trace: follow it in Jaeger
+	TraceID       string          `db:"trace_id"` // the attempt's trace: follow it in Grafana Tempo
 }
 
 // newestPlan returns the newest plan row matching where.

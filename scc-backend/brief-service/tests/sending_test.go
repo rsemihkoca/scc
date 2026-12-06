@@ -10,7 +10,6 @@ import (
 	"maps"
 	"net/http"
 	"os"
-	"strconv"
 	"testing"
 	"time"
 
@@ -225,7 +224,7 @@ func (e *sendEnv) deliveryIDs(campaignID int64, status sending.Status) []int64 {
 	return ids
 }
 
-func key(id int64) string { return strconv.FormatInt(id, 10) }
+func key(campaignID, deliveryID int64) string { return sending.IdempotencyKey(campaignID, deliveryID) }
 
 // ---- scenarios ------------------------------------------------------------------------------
 
@@ -250,7 +249,9 @@ func TestEveryRecipientGetsTheMessageOnce(t *testing.T) {
 func TestRetriesAndLostAnswersNeverSendTwice(t *testing.T) {
 	cfg := reliable
 	cfg.FailRate, cfg.TimeoutRate = 0.3, 0.2
-	e := newSendEnv(t, cfg, nil)
+	// Half the calls fail: with 6 attempts about one delivery in 64 would rightly end failed. 12
+	// attempts make "everything is delivered" the expected outcome (faults are chosen from the key).
+	e := newSendEnv(t, cfg, func(c *sending.Config) { c.MaxAttempts = 12 })
 	s := e.start()
 	id := e.campaign(s, []string{"sms", "email"}, people(40)...)
 	p := e.waitFinal(s, id, 20*time.Second)
@@ -355,7 +356,10 @@ func TestA429HoldsTheWholeChannel(t *testing.T) {
 	st := e.stats()
 	t.Logf("requests %d, throttled %d", st.Totals.Requests, st.Totals.Throttled)
 	require.Equal(t, 1, st.MaxPerKey)
-	require.LessOrEqual(t, st.Totals.Throttled, 10, "a handful of 429s, not one per send (measured: 3 for 60)")
+	// Without the hold each of the 40 sends over the provider's rate meets a 429, and again on every
+	// retry. With it, only what is already in flight when the first 429 lands can meet one: at most
+	// the campaign's workers (20). Measured: 3 to 12.
+	require.LessOrEqual(t, st.Totals.Throttled, e.cfg.WorkersPerCampaign, "429s bounded by what was in flight, not one per send")
 }
 
 // D23: consent withdrawn after approval is checked right before the send: never sent.
@@ -377,7 +381,7 @@ func TestConsentWithdrawnAfterApprovalIsNeverSent(t *testing.T) {
 	require.Equal(t, 20, p.Email.Sent, "the email consent was kept")
 	st := e.stats()
 	for _, d := range e.deliveryIDs(id, sending.SkippedNoConsent) {
-		require.Zero(t, st.DeliveredPerKey[key(d)], "delivery %d reached the provider", d)
+		require.Zero(t, st.DeliveredPerKey[key(id, d)], "delivery %d reached the provider", d)
 	}
 }
 

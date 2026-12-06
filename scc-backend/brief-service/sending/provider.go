@@ -41,7 +41,7 @@ type Providers struct {
 }
 
 // Send posts one message to the channel's provider, in that provider's shape. key is the
-// idempotency key: the delivery's id, so a retry after a lost answer is recognised by the provider
+// idempotency key (IdempotencyKey: service, campaign, delivery), so a retry after a lost answer is recognised by the provider
 // and never delivered twice (D27).
 func (p Providers) Send(ctx context.Context, channel, key string, m Outgoing) Outcome {
 	url, payload := p.SMS, any(struct {

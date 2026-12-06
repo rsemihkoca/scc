@@ -7,7 +7,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"net/mail"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -114,7 +113,7 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 			SignupAt: p.SignupAt, LastPurchaseProduct: p.LastPurchaseProduct, LastPurchaseCategory: p.LastPurchaseCategory,
 			LastPurchaseAt: p.LastPurchaseAt, LastCartProduct: p.LastCartProduct, Purchases: p.Purchases, SpentMinor: p.SpentMinor, Now: w.s.clock()}
 	}
-	o := w.s.provider.Send(ctx, d.Channel, strconv.FormatInt(d.ID, 10), render(d, person, who.Address))
+	o := w.s.provider.Send(ctx, d.Channel, IdempotencyKey(d.CampaignID, d.ID), render(d, person, who.Address))
 	w.s.rows.attempt(context.WithoutCancel(ctx), d.ID, d.Channel, job.Attempt, o, time.Since(started), w.s.clock())
 	switch o := o.(type) {
 	case Accepted:
@@ -186,4 +185,11 @@ func validAddress(channel, to string) bool {
 	a, err := mail.ParseAddress(to)
 	_, domain, _ := strings.Cut(to, "@")
 	return err == nil && a.Address == to && strings.Contains(domain, ".") // as the provider checks it: no "x@example"
+}
+
+// IdempotencyKey names one delivery for the provider: the service, the campaign and the delivery.
+// The provider's key space is shared with whoever else sends through the same account, so a bare
+// row number could collide with another sender's; this one cannot (evaluation 2).
+func IdempotencyKey(campaignID, deliveryID int64) string {
+	return fmt.Sprintf("scc:c%d:d%d", campaignID, deliveryID)
 }
