@@ -5,10 +5,13 @@ import { computed, nextTick, ref, watch } from 'vue'
 import type { Entry, Folder } from '@/api'
 import { useLibrary } from '@/library'
 import { briefParts } from '@/brief'
+import { useUnread } from '@/unread'
 import { useBriefList } from '@/queries'
 
 defineProps<{ openId: number }>() // the open brief's internal id, 0 if none
 const briefs = useBriefList()
+const { isUnread, count } = useUnread()
+watch(count, (n, before) => { if (n > before) briefs.refetch() }) // an answer arrived: statuses changed
 const { folders, naming, briefMenu, folderMenu, commitName, action, moveTo } = useLibrary()
 
 // Drag and drop: a brief row can be dropped on any folder ("No folder" included). The folder under
@@ -104,7 +107,8 @@ const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audie
                 @dragstart="dragStart($event, b)" @dragend="dragEnd"
                 :class="b.id === openId ? 'bg-elevated text-primary' : 'hover:bg-elevated/60'" :title="b.text">
                 <UIcon :name="icon[b.status]" class="size-4 shrink-0" :class="b.id === openId ? 'text-primary' : 'text-muted'" />
-                <span class="flex-1 truncate">{{ short(b.text) }}</span>
+                <span class="flex-1 truncate" :class="{ 'font-semibold text-highlighted': isUnread(b.uid) }">{{ short(b.text) }}</span>
+                <span v-if="isUnread(b.uid)" class="size-2 rounded-full bg-primary shrink-0" aria-label="new answer" />
                 <UDropdownMenu :items="briefMenu(b)">
                   <UButton icon="i-lucide-ellipsis" size="xs" variant="ghost" color="neutral" class="opacity-0 group-hover:opacity-100"
                     aria-label="Brief actions" @click.prevent.stop />

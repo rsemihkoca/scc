@@ -9,6 +9,7 @@ import BriefLibrary from '@/components/BriefLibrary.vue'
 import LibraryDialogs from '@/components/LibraryDialogs.vue'
 import { useLibrary } from '@/library'
 import { briefParts } from '@/brief'
+import { useUnread } from '@/unread'
 import NewBrief from '@/components/NewBrief.vue'
 import BriefView from '@/components/BriefView.vue'
 import MessageView from '@/components/MessageView.vue'
@@ -41,6 +42,14 @@ watch(() => !!openUid.value && !brief.data.value, (loading) => {
   clearTimeout(slowTimer)
   slow.value = false
   if (loading) slowTimer = setTimeout(() => (slow.value = true), 250)
+}, { immediate: true })
+
+// The brief on screen is read; one still planning is watched, so an answer that comes while the
+// marketer is elsewhere shows as unread in the sidebar.
+const { seen } = useUnread()
+watch(() => [openUid.value, brief.data.value?.plan.outcome.status] as const, ([uid, status]) => {
+  if (uid) seen(uid, status === 'planning')
+  else seen('', false)
 }, { immediate: true })
 
 // The sidebar's search (briefs by the start of their id or by words).
