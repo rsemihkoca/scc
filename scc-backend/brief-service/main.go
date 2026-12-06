@@ -5,11 +5,15 @@ package main
 import (
 	"context"
 	"errors"
+	pg "github.com/go-jet/jet/v2/postgres"
 	"golang.org/x/time/rate"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"scc/brief-service/briefdb"
+	t "scc/brief-service/briefdb/table"
+	"scc/brief-service/observe"
 	"syscall"
 	"time"
 	_ "time/tzdata" // the user's zone must resolve in a minimal image
@@ -86,6 +90,7 @@ func run(log *slog.Logger) error {
 		log.Warn("ANTHROPIC_API_KEY is not set: briefs are not read by the AI")
 	}
 
+	ai = planner.Measured{Inner: ai} // every model call counted and timed (/metrics)
 	briefs := brief.NewStore(briefDB)
 	crmReader := crm.NewReader(crmDB)
 	tenant, err := crmReader.Overview(ctx)
@@ -132,6 +137,14 @@ func run(log *slog.Logger) error {
 	sendCfg := sending.Default
 	sendCfg.SMSProviderURL, sendCfg.EmailProviderURL, sendCfg.RatePerSecond = cfg.SMSProviderURL, cfg.EmailProviderURL, cfg.SendRate
 	sender, err := sending.New(briefDB, crm.NewContacts(senderDB), sendCfg, time.Now, log)
+	observe.Gauge("scc_deliveries_pending", "Deliveries waiting to be sent (the sending queue's saturation).", func() float64 {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		var n int64
+		d := t.Deliveries
+		briefdb.Scan(ctx, briefDB, pg.SELECT(pg.COUNT(pg.STAR)).FROM(d).WHERE(d.Status.EQ(pg.String(string(sending.Pending)))), &n)
+		return float64(n)
+	})
 	if err != nil {
 		return err
 	}

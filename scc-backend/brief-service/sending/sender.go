@@ -101,9 +101,14 @@ func New(db *pgxpool.Pool, contacts Contacts, cfg Config, clock func() time.Time
 		MaxAttempts:          cfg.MaxAttempts,
 		JobTimeout:           cfg.JobTimeout,
 		RescueStuckJobsAfter: cfg.RescueAfter,
-		FetchCooldown:        20 * time.Millisecond,
-		FetchPollInterval:    200 * time.Millisecond,
-		Logger:               log,
+		// Finished jobs stay for inspection (River UI, debugging), then River's cleaner deletes them;
+		// every provider call is kept for good in delivery_attempts.
+		CompletedJobRetentionPeriod: 30 * 24 * time.Hour,
+		CancelledJobRetentionPeriod: 30 * 24 * time.Hour,
+		DiscardedJobRetentionPeriod: 90 * 24 * time.Hour,
+		FetchCooldown:               20 * time.Millisecond,
+		FetchPollInterval:           200 * time.Millisecond,
+		Logger:                      log,
 	})
 	if err != nil {
 		return nil, err

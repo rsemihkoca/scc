@@ -14,6 +14,7 @@ import (
 	"scc/brief-service/brief"
 	"scc/brief-service/campaign"
 	"scc/brief-service/crm"
+	"scc/brief-service/observe"
 	"scc/brief-service/planning"
 	"scc/brief-service/sending"
 )
@@ -55,9 +56,10 @@ func NewHandler(d Deps) http.Handler {
 	huma.Post(api, "/api/briefs/{id}/answers", h.answerBrief, op("answer-brief", "Answer the open questions: a new version, planned again", ai))
 	huma.Post(api, "/api/briefs/{id}/replan", h.replanBrief, op("replan-brief", "Retry a failed planning attempt", ai))
 	registerCampaign(api, h, ai)
+	mux.Handle("GET /metrics", observe.Metrics()) // Prometheus
 	registerSending(api, h)
 	huma.Post(api, "/api/briefs/{id}/undo", h.undoAnswer, op("undo-answer", "Take back an answer the AI rejected (no AI call)"))
-	return mux
+	return observe.Requests(d.Log, mux)
 }
 
 // spendLimit answers 429 beyond the limiter's rate. A nil limiter: no limit (tests).

@@ -98,3 +98,16 @@ CREATE TABLE deliveries (
   UNIQUE (campaign_id, contact_id, channel)
 );
 CREATE INDEX deliveries_campaign_status ON deliveries (campaign_id, status);
+
+-- Every call to a provider for a delivery, kept for good (River's job rows are deleted after their
+-- retention): what was tried, when, and what came back. Debugging and audit read this.
+CREATE TABLE delivery_attempts (
+  id          bigserial PRIMARY KEY,
+  delivery_id bigint NOT NULL REFERENCES deliveries (id),
+  attempt     int NOT NULL,       -- River's attempt number (snoozes do not count)
+  outcome     text NOT NULL,      -- accepted | throttled | rejected | unreachable
+  detail      text NOT NULL,      -- the provider's id, Retry-After, refusal or error
+  duration_ms int NOT NULL,
+  at          timestamptz NOT NULL
+);
+CREATE INDEX delivery_attempts_delivery ON delivery_attempts (delivery_id);

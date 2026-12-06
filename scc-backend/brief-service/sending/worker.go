@@ -15,6 +15,7 @@ import (
 
 	"scc/brief-service/campaign"
 	"scc/brief-service/crm"
+	"scc/brief-service/observe"
 )
 
 // SendArgs is one River job: one delivery row. Unique by delivery: the same delivery is never
@@ -86,7 +87,10 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) error {
 	if err := w.s.limiters[d.Channel].Wait(ctx); err != nil {
 		return err
 	}
-	switch o := w.s.provider.Send(ctx, d.Channel, strconv.FormatInt(d.ID, 10), render(d, who)).(type) {
+	sent := time.Now()
+	o := w.s.provider.Send(ctx, d.Channel, strconv.FormatInt(d.ID, 10), render(d, who))
+	w.s.rows.attempt(ctx, d.ID, d.Channel, job.Attempt, o, time.Since(sent), w.s.clock())
+	switch o := o.(type) {
 	case Accepted:
 		return w.finish(ctx, job, d, Sent, o.ID, "")
 	case Throttled:
@@ -111,13 +115,17 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) error {
 
 // finish writes the final status and completes the job in the same transaction (D27).
 func (w *worker) finish(ctx context.Context, job *river.Job[SendArgs], d delivery, s Status, providerID, detail string) error {
-	return pgx.BeginFunc(ctx, w.s.db, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, w.s.db, func(tx pgx.Tx) error {
 		if err := finishTx(ctx, tx, d, s, providerID, detail, w.s.clock()); err != nil {
 			return err
 		}
 		_, err := river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job)
 		return err
 	})
+	if err == nil {
+		observe.Deliveries.WithLabelValues(d.Channel, string(s)).Inc()
+	}
+	return err
 }
 
 // render is the message as this person receives it: the name filled in, shortened when the SMS or

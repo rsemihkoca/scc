@@ -12,6 +12,7 @@ import (
 	"scc/brief-service/briefdb"
 	t "scc/brief-service/briefdb/table"
 	"scc/brief-service/campaign"
+	"scc/brief-service/observe"
 )
 
 // Status is where one delivery (one contact on one channel) is. The only list of them.
@@ -188,4 +189,24 @@ func (d deliveries) progress(ctx context.Context, campaignID int64) (Progress, e
 		}
 	}
 	return p, rows.Err()
+}
+
+// attempt keeps one provider call for good (delivery_attempts; River's job rows are deleted after
+// their retention). A failure to write it is logged by the caller's metrics only: the send goes on.
+func (d deliveries) attempt(ctx context.Context, id int64, channel string, n int, o Outcome, took time.Duration, now time.Time) {
+	kind, detail := "unreachable", ""
+	switch o := o.(type) {
+	case Accepted:
+		kind, detail = "accepted", o.ID
+	case Throttled:
+		kind, detail = "throttled", "retry after "+o.RetryAfter.String()
+	case Rejected:
+		kind, detail = "rejected", o.Detail
+	case Unreachable:
+		detail = o.Err.Error()
+	}
+	observe.ProviderCalls.WithLabelValues(channel, kind).Observe(took.Seconds())
+	a := t.DeliveryAttempts
+	briefdb.Exec(ctx, d.db, a.INSERT(a.DeliveryID, a.Attempt, a.Outcome, a.Detail, a.DurationMs, a.At).
+		VALUES(id, n, kind, detail, took.Milliseconds(), now.UTC()))
 }

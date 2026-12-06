@@ -16,6 +16,7 @@ func UseSchema(schema string) {
 	Briefs = Briefs.FromSchema(schema)
 	Campaigns = Campaigns.FromSchema(schema)
 	Deliveries = Deliveries.FromSchema(schema)
+	DeliveryAttempts = DeliveryAttempts.FromSchema(schema)
 	MessageVersions = MessageVersions.FromSchema(schema)
 	Plans = Plans.FromSchema(schema)
 	RiverNotification = RiverNotification.FromSchema(schema)

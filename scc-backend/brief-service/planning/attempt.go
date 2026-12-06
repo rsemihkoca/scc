@@ -13,6 +13,7 @@ import (
 	"scc/brief-service/brief"
 	"scc/brief-service/budget"
 	"scc/brief-service/guard"
+	"scc/brief-service/observe"
 	"scc/brief-service/planner"
 	"scc/dsl/issue"
 	"scc/dsl/pipeline"
@@ -111,6 +112,8 @@ func (s *Service) attempt(ctx context.Context, b brief.Brief, known []knownRule,
 	} else if err != nil {
 		return View{}, err
 	}
+	observe.PlanAttempts.WithLabelValues(o.Status()).Inc()
+	observe.PlanSeconds.Observe(time.Since(start).Seconds())
 	return s.record(ctx, b, o, audit.answer(), now, start)
 }
 
