@@ -67,6 +67,7 @@ function submit(): void {
           <div class="grid gap-2" :class="q.options.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
             <button v-for="(o, oi) in q.options" :key="oi" type="button"
               class="flex flex-col gap-1.5 text-start rounded-lg border px-3 py-2.5 transition-all duration-200 hover:border-primary/60"
+              :title="(o.conditions ?? []).length ? o.conditions.join(' · ') : 'everyone, no filter'"
               :class="pick[at] === oi ? 'border-primary ring-2 ring-primary/40 bg-primary/5' : 'border-default'"
               @click="choose(oi)">
               <span class="font-medium text-highlighted">{{ o.label }}</span>
@@ -74,10 +75,6 @@ function submit(): void {
               <span class="flex items-center gap-2 text-xs text-muted">
                 <UIcon name="i-lucide-message-square" class="size-3.5" />{{ fmt(o.counts.sms) }}
                 <UIcon name="i-lucide-mail" class="size-3.5" />{{ fmt(o.counts.email) }}
-              </span>
-              <!-- what this option counts, written by code from its rule (D22) -->
-              <span class="text-xs text-muted line-clamp-2">
-                {{ (o.conditions ?? []).length ? o.conditions.join(' · ') : o.conditions ? 'everyone, no filter' : '' }}
               </span>
             </button>
           </div>

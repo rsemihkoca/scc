@@ -62,13 +62,11 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
         </li>
       </ul>
       <p class="flex items-center gap-1.5 text-xs text-muted mt-2 min-w-0">
-        <UTooltip text="Copy the brief id">
+        <UTooltip :text="`Copy the brief id · v${view.brief.version} · ${view.plan.model} · counts as of ${when(view.plan.reference_at)}`">
           <button type="button" class="flex items-center gap-1 font-mono hover:text-primary transition-colors shrink-0" @click="copyId(view.brief.uid)">
-            {{ view.brief.uid.slice(0, 8) }}<UIcon name="i-lucide-copy" class="size-3" />
+            {{ view.brief.uid }}<UIcon name="i-lucide-copy" class="size-3" />
           </button>
         </UTooltip>
-        <span class="truncate">· v{{ view.brief.version }} · {{ when(view.brief.created_at) }} · {{ view.plan.model }} · {{ (view.plan.duration_ms / 1000).toFixed(1) }}s
-          · counts as of {{ when(view.plan.reference_at) }}</span>
       </p>
       <Transition name="fade">
       <div v-if="result.status === 'ready'">
