@@ -13,7 +13,7 @@ import (
 // call in Dir/<day>.jsonl. Resetting the database never loses them; they become test cases and
 // the source of a replaying planner. Briefs only: no customer data reaches the planner.
 type Recording struct {
-	Inner Planner
+	Inner Model
 	Dir   string
 
 	mu sync.Mutex
@@ -33,18 +33,11 @@ type Recorded struct {
 	DurationMS    int64     `json:"duration_ms"`
 }
 
-func (r *Recording) Read(ctx context.Context, in Input) (Answer[Reading], error) {
+func (r *Recording) Complete(ctx context.Context, c Call, in Input) (Raw, error) {
 	start := time.Now()
-	a, err := r.Inner.Read(ctx, in)
-	r.write("read", in, a.Model, a.Raw, err, start)
-	return a, err
-}
-
-func (r *Recording) Rule(ctx context.Context, in Input) (Answer[json.RawMessage], error) {
-	start := time.Now()
-	a, err := r.Inner.Rule(ctx, in)
-	r.write("rule", in, a.Model, a.Raw, err, start)
-	return a, err
+	raw, err := r.Inner.Complete(ctx, c, in)
+	r.write(c.Name, in, raw.Model, raw.Text, err, start)
+	return raw, err
 }
 
 // write never fails the call: a recording problem is not the marketer's problem.

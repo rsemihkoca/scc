@@ -20,6 +20,7 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner/plannertest"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
 )
 
@@ -41,10 +42,10 @@ func tinyCRM(t *testing.T) *pgxpool.Pool {
 }
 
 // istanbul: a scripted AI that reads every brief as clear and writes city in [İstanbul].
-func istanbul() *planner.Scripted {
-	return &planner.Scripted{
-		Reads: []planner.Scripted1{{JSON: `{"status":"ready","questions":[],"reason":"","feedback":{"mapped":[],"assumptions":[],"unmapped":[],"content":[]}}`}},
-		Rules: []planner.Scripted1{{JSON: `{"conditions":[{"kind":"attribute","field":"city","op":"in","values":["İstanbul"]}],"channels":[]}`}},
+func istanbul() *plannertest.Scripted {
+	return &plannertest.Scripted{
+		Reads: []plannertest.Script{{JSON: `{"status":"ready","questions":[],"reason":"","feedback":{"mapped":[],"assumptions":[],"unmapped":[],"content":[]}}`}},
+		Rules: []plannertest.Script{{JSON: `{"conditions":[{"kind":"attribute","field":"city","op":"in","values":["İstanbul"]}],"channels":[]}`}},
 	}
 }
 
@@ -58,7 +59,7 @@ func newServer(t *testing.T) *httptest.Server {
 		CRM:    reader,
 		Log:    log,
 		Planning: &planning.Service{
-			Briefs: briefs, Planner: istanbul(),
+			Briefs: briefs, Planner: planner.Planner{Model: istanbul()},
 			Audience: audience.Service{Counter: reader}, Catalog: reader, TenantName: "L'Oréal",
 			Location: time.UTC, Clock: time.Now, Log: log,
 		},

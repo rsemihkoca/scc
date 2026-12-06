@@ -19,20 +19,22 @@ import (
 
 // gate holds the AI's first reading until the test lets it go.
 type gate struct {
-	planner.Planner
+	planner.Model
 	entered, release chan struct{}
 }
 
-func (g gate) Read(ctx context.Context, in planner.Input) (planner.Answer[planner.Reading], error) {
-	g.entered <- struct{}{}
-	<-g.release
-	return g.Planner.Read(ctx, in)
+func (g gate) Complete(ctx context.Context, c planner.Call, in planner.Input) (planner.Raw, error) {
+	if c.Name == planner.ReadCall.Name {
+		g.entered <- struct{}{}
+		<-g.release
+	}
+	return g.Model.Complete(ctx, c, in)
 }
 
 func TestWhileABriefIsPlannedNobodyStartsASecondAttempt(t *testing.T) {
 	svc, ai := newPlanning(t, reads(when("", readyReading)), rules(when("", caseRule)))
-	g := gate{Planner: ai, entered: make(chan struct{}), release: make(chan struct{})}
-	svc.Planner = g
+	g := gate{Model: ai, entered: make(chan struct{}), release: make(chan struct{})}
+	svc.Planner = planner.Planner{Model: g}
 	ctx := context.Background()
 
 	done := make(chan planning.View)

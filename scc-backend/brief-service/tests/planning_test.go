@@ -16,6 +16,7 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner/plannertest"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
 )
@@ -37,12 +38,12 @@ func realCRM(t *testing.T) (*crm.Reader, time.Time) {
 	return crm.NewReader(db), loaded
 }
 
-func newPlanning(t *testing.T, reads, rules []planner.Scripted1) (*planning.Service, *planner.Scripted) {
+func newPlanning(t *testing.T, reads, rules []plannertest.Script) (*planning.Service, *plannertest.Scripted) {
 	t.Helper()
 	reader, loaded := realCRM(t)
-	ai := &planner.Scripted{Reads: reads, Rules: rules}
+	ai := &plannertest.Scripted{Reads: reads, Rules: rules}
 	return &planning.Service{
-		Briefs: newStore(t), Planner: ai, Audience: audience.Service{Counter: reader}, Catalog: reader,
+		Briefs: newStore(t), Planner: planner.Planner{Model: ai}, Audience: audience.Service{Counter: reader}, Catalog: reader,
 		TenantName: "L'Oréal", Location: time.UTC, Clock: func() time.Time { return loaded },
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}, ai
@@ -53,13 +54,13 @@ const noFeedback = `"feedback":{"mapped":[],"assumptions":[],"unmapped":[],"cont
 // readyReading is the AI's reading of a clear brief.
 const readyReading = `{"status":"ready","questions":[],"reason":"",` + noFeedback + `}`
 
-func reads(xs ...planner.Scripted1) []planner.Scripted1 { return xs }
-func rules(xs ...planner.Scripted1) []planner.Scripted1 { return xs }
-func when(substring, json string) planner.Scripted1 {
-	return planner.Scripted1{WhenBriefContains: substring, JSON: json}
+func reads(xs ...plannertest.Script) []plannertest.Script { return xs }
+func rules(xs ...plannertest.Script) []plannertest.Script { return xs }
+func when(substring, json string) plannertest.Script {
+	return plannertest.Script{WhenBriefContains: substring, JSON: json}
 }
-func onRetry(substring, json string) planner.Scripted1 {
-	return planner.Scripted1{WhenBriefContains: substring, OnRetry: true, JSON: json}
+func onRetry(substring, json string) plannertest.Script {
+	return plannertest.Script{WhenBriefContains: substring, OnRetry: true, JSON: json}
 }
 
 const last30 = `{"kind":"last_days","days":30}`
@@ -261,7 +262,7 @@ func TestQuestionsStopAfterTwoRounds(t *testing.T) {
 
 func TestNoAPIKeyIsAnErrorNotARejection(t *testing.T) {
 	svc, _ := newPlanning(t, nil, nil)
-	svc.Planner = planner.Unconfigured{}
+	svc.Planner = planner.Planner{Model: planner.Unconfigured{}}
 	v, err := svc.Create(context.Background(), "İstanbul'daki müşterilere duyuru")
 	require.NoError(t, err)
 	require.IsType(t, planning.Failed{}, outcome(t, v))

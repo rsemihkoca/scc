@@ -59,6 +59,21 @@ func For(c catalog.Catalog) map[string]any {
 
 type props = map[string]any
 
+// Object is a closed object whose properties are all required and keep the order given: the model
+// writes them in this order (like an XSD sequence), so what decides the rest comes first.
+func Object(fields ...Field) map[string]any {
+	keys := make([]string, len(fields))
+	for i, f := range fields {
+		keys[i] = f.Key
+	}
+	return map[string]any{"type": "object", "properties": Ordered(fields), "required": keys, "additionalProperties": false}
+}
+
+// String, ArrayOf and EnumOf are the other building blocks other schemas (the planner's) use.
+func String() map[string]any                  { return str() }
+func ArrayOf(items any) map[string]any        { return array(items) }
+func EnumOf[T any](values []T) map[string]any { return enum(values) }
+
 func str() map[string]any     { return map[string]any{"type": "string"} }
 func integer() map[string]any { return map[string]any{"type": "integer"} }
 func date() map[string]any    { return map[string]any{"type": "string"} } // YYYY-MM-DD, checked by validate.WindowsAreReal (a format here grows the grammar too much)

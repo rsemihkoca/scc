@@ -58,7 +58,7 @@ func run(log *slog.Logger) error {
 	defer crmDB.Close()
 
 	// With a key: the model, every answer recorded (D18). Without: the recorded answers replayed.
-	var ai planner.Planner = planner.Unconfigured{}
+	var ai planner.Model = planner.Unconfigured{}
 	replaying := false // replayed answers cost nothing: no AI budget
 	switch {
 	case cfg.AnthropicAPIKey != "":
@@ -86,7 +86,7 @@ func run(log *slog.Logger) error {
 	}
 	planningService := &planning.Service{
 		Briefs:     briefs,
-		Planner:    ai,
+		Planner:    planner.Planner{Model: ai},
 		Audience:   audience.Service{Counter: crmReader},
 		Catalog:    crmReader,
 		TenantName: tenant.Tenant.Name,

@@ -73,7 +73,7 @@ func TestPromptCases(t *testing.T) {
 	}
 	reader := crm.NewReader(crmDB)
 	svc := &planning.Service{
-		Briefs: brief.NewStore(briefDB), Planner: &planner.Recording{Inner: planner.NewClaude(key, "claude-haiku-5-5"), Dir: "/ai-recordings"},
+		Briefs: brief.NewStore(briefDB), Planner: planner.Planner{Model: &planner.Recording{Inner: planner.NewClaude(key, "claude-haiku-5-5"), Dir: "/ai-recordings"}},
 		Audience: audience.Service{Counter: reader}, Catalog: reader, TenantName: "L'Oréal",
 		Location: time.UTC, Clock: func() time.Time { return loaded },
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner/plannertest"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
 )
 
@@ -15,8 +16,8 @@ import (
 // exactly the same call; anything else is "AI unavailable", never a guess.
 func TestRecordedAnswersAreReplayedForTheSameCallOnly(t *testing.T) {
 	dir := t.TempDir()
-	ai := &planner.Scripted{Reads: reads(when("", readyReading)), Rules: rules(when("", caseRule))}
-	rec := &planner.Recording{Inner: ai, Dir: dir}
+	ai := &plannertest.Scripted{Reads: reads(when("", readyReading)), Rules: rules(when("", caseRule))}
+	rec := planner.Planner{Model: &planner.Recording{Inner: ai, Dir: dir}}
 	in := planner.Input{Brief: "İstanbul'daki kadınlar", Catalog: catalog.CRM(catalog.Values{}), Now: time.Now(), Location: time.UTC}
 	ctx := context.Background()
 	_, err := rec.Read(ctx, in)
@@ -24,9 +25,10 @@ func TestRecordedAnswersAreReplayedForTheSameCallOnly(t *testing.T) {
 	_, err = rec.Rule(ctx, in)
 	require.NoError(t, err)
 
-	replay, err := planner.LoadReplay(dir)
+	loaded, err := planner.LoadReplay(dir)
 	require.NoError(t, err)
-	require.Equal(t, 2, replay.Len())
+	require.Equal(t, 2, loaded.Len())
+	replay := planner.Planner{Model: loaded}
 	r, err := replay.Read(ctx, in)
 	require.NoError(t, err)
 	require.Equal(t, planner.Ready, r.Value.Status())

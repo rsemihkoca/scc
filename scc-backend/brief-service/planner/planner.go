@@ -16,14 +16,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
+	"github.com/rsemihkoca/scc/scc-backend/dsl/llmschema"
 )
 
 // PromptVersion changes with every change to the prompts or the output schemas. Every version
 // must pass all earlier brief cases (D13).
-const PromptVersion = "plan-v5"
+const PromptVersion = "plan-v6" // v6: the reading schema writes "status" first
 
 // MaxQuestions per round, MaxRounds of clarification (D15).
 const (
@@ -32,10 +34,58 @@ const (
 	MaxRounds    = 2
 )
 
-// Planner is the port. Adapters: Claude (real), Scripted (tests, no API key).
-type Planner interface {
-	Read(ctx context.Context, in Input) (Answer[Reading], error)
-	Rule(ctx context.Context, in Input) (Answer[json.RawMessage], error)
+// Model is the port: one structured completion. Adapters: Claude (the real model), Replay (recorded
+// answers, no API key), Unconfigured, plannertest.Scripted (tests); Recording decorates any of them.
+// A new kind of question is a new Call, never a new method on every adapter (open/closed).
+type Model interface {
+	Complete(ctx context.Context, c Call, in Input) (Raw, error)
+}
+
+// Raw is a model's answer as received.
+type Raw struct {
+	Text  string
+	Model string
+}
+
+// Call is one kind of question: its name (recordings are keyed by it), system prompt and schema.
+type Call struct {
+	Name   string
+	System string
+	Schema func(in Input) map[string]any
+}
+
+var (
+	ReadCall = Call{Name: "read", System: readPrompt, Schema: func(Input) map[string]any { return ReadSchema() }}
+	RuleCall = Call{Name: "rule", System: rulePrompt, Schema: func(in Input) map[string]any { return llmschema.For(in.Catalog) }}
+)
+
+// Planner asks the model and decodes its answers: the only place answers are decoded.
+type Planner struct {
+	Model Model
+}
+
+// Read asks how the brief reads: ready, clarify or reject.
+func (p Planner) Read(ctx context.Context, in Input) (Answer[Reading], error) {
+	raw, err := p.Model.Complete(ctx, ReadCall, in)
+	a := Answer[Reading]{Model: raw.Model, Raw: raw.Text}
+	if err != nil {
+		return a, err
+	}
+	a.Value, err = DecodeReading([]byte(raw.Text))
+	return a, err
+}
+
+// Rule asks for the audience rule of one exact brief text; the DSL pipeline checks it.
+func (p Planner) Rule(ctx context.Context, in Input) (Answer[json.RawMessage], error) {
+	raw, err := p.Model.Complete(ctx, RuleCall, in)
+	return Answer[json.RawMessage]{Value: json.RawMessage(raw.Text), Model: raw.Model, Raw: raw.Text}, err
+}
+
+// Unconfigured is the model when there is neither an API key nor recordings.
+type Unconfigured struct{}
+
+func (Unconfigured) Complete(context.Context, Call, Input) (Raw, error) {
+	return Raw{}, fmt.Errorf("%w: ANTHROPIC_API_KEY is not set", ErrUnavailable)
 }
 
 // Input is everything the planner may know: the brief and the tenant's vocabulary. Never records.

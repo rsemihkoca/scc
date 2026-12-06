@@ -1,41 +1,27 @@
 package planner
 
 import (
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/llmschema"
 )
 
-func object(props map[string]any) map[string]any {
-	required := make([]string, 0, len(props))
-	for k := range props {
-		required = append(required, k)
-	}
-	return map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}
-}
-
-var (
-	str   = map[string]any{"type": "string"}
-	array = func(items any) map[string]any { return map[string]any{"type": "array", "items": items} }
-)
-
-// ReadSchema: the reading, one flat object. Decode turns it into the closed union and rejects
-// fields that do not belong to its status (a reject with questions, a ready with a reason).
+// ReadSchema: the reading, one flat object, "status" first: the model decides what it is answering
+// before it writes the rest (properties are written in schema order). Decode turns it into the
+// closed union and rejects fields that do not belong to its status.
 func ReadSchema() map[string]any {
-	feedback := object(map[string]any{
-		"mapped":      array(object(map[string]any{"phrase": str, "meaning": str})),
-		"assumptions": array(str),
-		"unmapped":    array(object(map[string]any{"phrase": str, "reason": str})),
-		"content":     array(str),
-	})
-	option := object(map[string]any{"label": str, "brief_addition": str})
-	question := object(map[string]any{"topic": str, "question": str, "options": array(option)})
-	return object(map[string]any{
-		"status":    map[string]any{"type": "string", "enum": []Status{Ready, Clarify, Reject}},
-		"questions": array(question),
-		"reason":    str,
-		"feedback":  feedback,
-	})
+	f := func(k string, v any) llmschema.Field { return llmschema.Field{Key: k, Value: v} }
+	str, array := llmschema.String(), llmschema.ArrayOf
+	feedback := llmschema.Object(
+		f("mapped", array(llmschema.Object(f("phrase", str), f("meaning", str)))),
+		f("assumptions", array(str)),
+		f("unmapped", array(llmschema.Object(f("phrase", str), f("reason", str)))),
+		f("content", array(str)),
+	)
+	option := llmschema.Object(f("label", str), f("brief_addition", str))
+	question := llmschema.Object(f("topic", str), f("question", str), f("options", array(option)))
+	return llmschema.Object(
+		f("status", llmschema.EnumOf([]Status{Ready, Clarify, Reject})),
+		f("reason", str),
+		f("questions", array(question)),
+		f("feedback", feedback),
+	)
 }
-
-// RuleSchema: one rule, from the DSL (one definition of the language).
-func RuleSchema(c catalog.Catalog) map[string]any { return llmschema.For(c) }

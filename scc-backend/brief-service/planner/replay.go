@@ -59,28 +59,11 @@ func replayKey(call, brief string, final bool, problems []string) string {
 	return fmt.Sprintf("%s\x00%s\x00%t\x00%s", call, brief, final, strings.Join(problems, "\x00"))
 }
 
-func (r *Replay) find(call string, in Input) (string, error) {
-	raw, ok := r.answers[replayKey(call, in.Brief, in.FinalRound, in.Problems)]
+// Complete answers with the recorded answer to exactly this call, or ErrNotRecorded.
+func (r *Replay) Complete(_ context.Context, c Call, in Input) (Raw, error) {
+	raw, ok := r.answers[replayKey(c.Name, in.Brief, in.FinalRound, in.Problems)]
 	if !ok {
-		return "", ErrNotRecorded
+		return Raw{}, ErrNotRecorded
 	}
-	return raw, nil
-}
-
-func (r *Replay) Read(_ context.Context, in Input) (Answer[Reading], error) {
-	raw, err := r.find("read", in)
-	if err != nil {
-		return Answer[Reading]{}, err
-	}
-	a := Answer[Reading]{Model: "replay", Raw: raw}
-	a.Value, err = DecodeReading([]byte(raw))
-	return a, err
-}
-
-func (r *Replay) Rule(_ context.Context, in Input) (Answer[json.RawMessage], error) {
-	raw, err := r.find("rule", in)
-	if err != nil {
-		return Answer[json.RawMessage]{}, err
-	}
-	return Answer[json.RawMessage]{Value: json.RawMessage(raw), Model: "replay", Raw: raw}, nil
+	return Raw{Text: raw, Model: "replay"}, nil
 }
