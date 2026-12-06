@@ -258,3 +258,5 @@ Hedef: seed DB'de olsun; arayüzde "L'Oréal: N müşteri, SMS izinli X, email i
 1. Mesaj üretimi: stream, SMS/email önizleme, düzenleyici (· ¶), 160/80, `{{first_name}}`, onay.
 2. Ayrı parça: kuyruk + gönderim + mock provider. 3. Ayrı parça: canlı dashboard + metrics. Sonra ikisi birleştirilir.
 - Restate gönderim (ve belki planlama) için ayrıntılı değerlendiriliyor; artısı belirgin fark atıyorsa geçilir.
+
+- ⏳ **Timeout'lar görünür olsun (sen, 6 Aralık; ilk öncelik değil):** her dış çağrının (AI, CRM, provider, HTTP sunucusu) zaman aşımı tek bir yerde listelensin; bağlantıların açık kalmasını önler.
