@@ -106,11 +106,11 @@ function removeVariable(f: keyof Message, ph: string): void {
 }
 const variables = (f: keyof Message) => (spec(f)?.placeholders ?? []).map((ph) => ({ id: ph, label: placeholderLabel[ph] ?? ph }))
 const insertItems = (f: keyof Message) => variables(f).map((v) => ({ label: v.label, icon: 'i-lucide-braces', onSelect: () => insertInto(f, `{{${v.id}}}`) }))
-// The bar's "Insert variable": one group per text, each with the variables that text may use.
-const variableGroups = computed(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => [
+// A channel's "Insert variable": one group per text of it, each with the variables that text may use.
+const variableGroups = (fields: readonly (keyof Message)[]) => fields.map((f) => [
   { type: 'label' as const, label: ({ sms: 'SMS', email_subject: 'Email subject', email_body: 'Email body' })[f] },
   ...insertItems(f),
-]))
+])
 
 // Inserting into a text not being edited opens it first (at its end), then inserts.
 async function insertInto(f: keyof Message, text: string): Promise<void> {
@@ -268,7 +268,13 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
       <div v-if="latest || writing.kind === 'writing'" class="flex flex-col gap-4">
         <template v-for="ch in channels" :key="ch.id">
           <section class="flex flex-col gap-2 min-w-0">
-            <USeparator :icon="ch.icon" :label="ch.label" />
+            <!-- The channel's divider, with its "Insert variable" at the right end. -->
+            <div class="flex items-center gap-3">
+              <USeparator :icon="ch.icon" :label="ch.label" class="flex-1" />
+              <UDropdownMenu v-if="latest && !approved" :items="variableGroups(ch.fields)">
+                <UButton size="xs" variant="ghost" icon="i-lucide-braces" label="Insert variable" />
+              </UDropdownMenu>
+            </div>
             <!-- Per text: insert a variable, and how much of the limit it uses. -->
             <div v-if="latest && writing.kind !== 'writing'" class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs w-full"
               :class="{ 'mx-auto max-w-sm': ch.id === 'sms' }">
@@ -354,9 +360,6 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
           <UButton v-if="!latest" size="xs" color="primary" variant="solid" icon="i-lucide-sparkles" label="Write the messages" @click="write" />
           <template v-else>
             <UButton v-for="q in quick" :key="q.label" size="xs" variant="soft" :icon="q.icon" :label="q.label" @click="askWith(q.request)" />
-            <UDropdownMenu :items="variableGroups">
-              <UButton size="xs" variant="soft" icon="i-lucide-braces" label="Insert variable" />
-            </UDropdownMenu>
           </template>
         </template>
       </div>

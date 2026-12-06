@@ -62,6 +62,8 @@ onMounted(() => {
       extensions: [
         markers.of(markExtensions()),
         chips,
+        // a {{variable}} is one piece: the cursor jumps over it and Backspace or Delete removes it whole
+        EditorView.atomicRanges.of((v) => v.plugin(chips)?.decorations ?? Decoration.none),
         EditorView.lineWrapping,
         EditorView.editable.of(!props.disabled),
         props.singleLine ? EditorState.transactionFilter.of((tr) => (tr.newDoc.lines > 1 ? [] : tr)) : [],
