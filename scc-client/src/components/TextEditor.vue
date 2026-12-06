@@ -11,6 +11,9 @@ import {
 // marks: show spaces (·) and line ends (¶); on unless turned off.
 const props = withDefaults(defineProps<{ singleLine?: boolean; disabled?: boolean; marks?: boolean }>(), { marks: true })
 const model = defineModel<string>({ required: true })
+// chip: a click on a {{variable}} in the text, with where it is, so the parent can offer to change
+// or remove it (the click opens the same menu a right-click does).
+const emit = defineEmits<{ chip: [range: { from: number; to: number } | undefined] }>()
 const host = ref<HTMLElement>()
 let view: EditorView | undefined
 
@@ -61,6 +64,23 @@ onMounted(() => {
         EditorView.editable.of(!props.disabled),
         props.singleLine ? EditorState.transactionFilter.of((tr) => (tr.newDoc.lines > 1 ? [] : tr)) : [],
         EditorView.updateListener.of((u) => { if (u.docChanged) model.value = u.state.doc.toString() }),
+        EditorView.domEventHandlers({
+          mousedown(e, v) {
+            const pos = v.posAtCoords({ x: e.clientX, y: e.clientY })
+            const hit = pos === null ? undefined : chipAt(v.state.doc.toString(), pos)
+            emit('chip', hit)
+            if (hit && e.button === 0) {
+              e.preventDefault()
+              e.target?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: e.clientX, clientY: e.clientY }))
+            }
+            return false
+          },
+          contextmenu(e, v) {
+            const pos = v.posAtCoords({ x: e.clientX, y: e.clientY })
+            emit('chip', pos === null ? undefined : chipAt(v.state.doc.toString(), pos))
+            return false
+          },
+        }),
       ],
     }),
   })
@@ -72,8 +92,21 @@ watch(model, (v) => {
 })
 onBeforeUnmount(() => view?.destroy())
 
+// The {{variable}} that covers position pos, if any.
+function chipAt(text: string, pos: number): { from: number; to: number } | undefined {
+  for (const m of text.matchAll(/\{\{\s*[^{}]*?\s*\}\}/g)) {
+    if (m.index! <= pos && pos <= m.index! + m[0].length) return { from: m.index!, to: m.index! + m[0].length }
+  }
+  return undefined
+}
+
 // insert puts text where the cursor is (or at the end) and keeps the focus in the editor.
 defineExpose({
+  // replace puts text in place of the range (changing one variable for another).
+  replace(range: { from: number; to: number }, text: string): void {
+    view?.dispatch({ changes: { from: range.from, to: range.to, insert: text }, selection: { anchor: range.from + text.length } })
+    view?.focus()
+  },
   insert(text: string): void {
     if (!view) return
     const at = view.state.selection.main

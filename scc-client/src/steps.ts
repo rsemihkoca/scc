@@ -7,10 +7,10 @@ import { useCampaign } from '@/queries'
 export type Step = { id: string; title: string; icon: string; note: string }
 
 // The flow's pages, in order (a page further on slides in from the right) and the page of each step.
-export const pages = ['brief', 'message', 'approve', 'sending'] as const
+export const pages = ['edit', 'brief', 'message', 'approve', 'sending'] as const
 export type Page = (typeof pages)[number]
 export const pageOf: Record<string, Page> = {
-  brief: 'brief', clarify: 'brief', audience: 'brief', message: 'message', approve: 'approve', send: 'sending',
+  brief: 'edit', clarify: 'edit', audience: 'brief', message: 'message', approve: 'approve', send: 'sending',
 }
 
 // The steps before any brief exists (the new-brief screen, or while one loads).

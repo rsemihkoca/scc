@@ -12,7 +12,7 @@ import PlanningProgress from '@/components/PlanningProgress.vue'
 const props = defineProps<{ view: BriefView }>()
 const result = computed(() => props.view.plan.outcome)
 const action = useBriefAction() // answer, retry, undo
-const { copyId, startOver } = useLibrary()
+const { copyId } = useLibrary()
 const parts = computed(() => briefParts(props.view.brief.text))
 // Which channels the counted people must consent to.
 const consent = computed(() => {
@@ -46,9 +46,6 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
         <div class="flex items-center justify-between gap-3">
           <span class="font-semibold">Brief</span>
           <span class="flex items-center gap-2">
-          <UTooltip text="A new brief with these words, to change and send again">
-            <UButton icon="i-lucide-rotate-ccw" label="Start over" size="sm" variant="ghost" color="neutral" @click="startOver(view.brief.text)" />
-          </UTooltip>
           <UButton v-if="result.status === 'ready'" :to="{ name: 'message', params: { uid: view.brief.uid } }" label="Next"
             trailing-icon="i-lucide-arrow-right" size="sm" />
           </span>

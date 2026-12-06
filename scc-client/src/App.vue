@@ -12,6 +12,7 @@ import { briefParts } from '@/brief'
 import NewBrief from '@/components/NewBrief.vue'
 import BriefView from '@/components/BriefView.vue'
 import MessageView from '@/components/MessageView.vue'
+import EditView from '@/components/EditView.vue'
 import ApproveView from '@/components/ApproveView.vue'
 import SendingView from '@/components/SendingView.vue'
 import { pages, useFlowSteps, type Page } from '@/steps'
@@ -23,7 +24,7 @@ const route = useRoute()
 const page = computed<Page | undefined>(() => pages.find((p) => p === route.name))
 // The open brief: its public id from the URL ("" on the new-brief screen), its internal id once read.
 const openUid = computed<string>(() => (page.value ? String(route.params['uid']) : ''))
-const views = { brief: BriefView, message: MessageView, approve: ApproveView, sending: SendingView } as const
+const views = { edit: EditView, brief: BriefView, message: MessageView, approve: ApproveView, sending: SendingView } as const
 
 // A page further along the flow slides in from the right; going back, from the left.
 const slide = ref<'slide-left' | 'slide-right'>('slide-left')
@@ -42,6 +43,7 @@ const { steps, step } = useFlowSteps(computed(() => (openUid.value ? brief.data.
 const viewing = computed<number>(() => {
   const status = brief.data.value?.plan.outcome.status
   switch (page.value) {
+    case 'edit': return 0
     case 'message': return 3
     case 'approve': return 4
     case 'sending': return 5

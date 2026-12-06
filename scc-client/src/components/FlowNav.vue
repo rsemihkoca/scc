@@ -13,7 +13,9 @@ const open = (i: number) => i <= props.current + 1
 function go(i: number): void {
   const s = props.steps[i]
   if (!s || !open(i)) return
-  const page = pageOf[s.id] ?? 'brief'
+  // Clarify while questions are open shows them (the brief page); once answered, it goes back to the
+  // brief's first step like Brief does.
+  const page = s.id === 'clarify' && props.current === 1 ? 'brief' : (pageOf[s.id] ?? 'brief')
   router.push({ name: page, params: { uid: props.briefUid }, hash: page === 'brief' ? `#step-${s.id}` : '' })
 }
 </script>

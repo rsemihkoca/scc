@@ -19,6 +19,7 @@ export const router = createRouter({
   routes: [
     { path: '/', name: 'new', component: empty },
     { path: '/briefs/:uid([0-9a-f-]{36})', name: 'brief', component: empty },
+    { path: '/briefs/:uid([0-9a-f-]{36})/edit', name: 'edit', component: empty },
     { path: '/briefs/:uid([0-9a-f-]{36})/message', name: 'message', component: empty },
     { path: '/briefs/:uid([0-9a-f-]{36})/approve', name: 'approve', component: empty },
     { path: '/briefs/:uid([0-9a-f-]{36})/sending', name: 'sending', component: empty },

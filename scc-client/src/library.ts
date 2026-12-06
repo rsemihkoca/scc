@@ -6,7 +6,6 @@ import { useRouter } from 'vue-router'
 import type { ContextMenuItem } from '@nuxt/ui'
 import { api, type Entry, type Folder } from '@/api'
 import { useFolders, useLibraryAction } from '@/queries'
-import { briefParts } from '@/brief'
 
 export type Deleting = { kind: 'none' } | { kind: 'brief'; entry: Pick<Entry, 'id' | 'text'> } | { kind: 'folder'; folder: Folder }
 const deleting = ref<Deleting>({ kind: 'none' })
@@ -31,12 +30,6 @@ export function useLibrary() {
     toast.add({ title: 'Link to the brief copied', description: url, icon: 'i-lucide-link', color: 'success' })
   }
 
-  // Start over: a new brief, its box filled with this brief's own words (not what clarification
-  // added), to change and send again. The old brief stays as it is.
-  function startOver(text: string): void {
-    router.push({ name: 'new', query: { text: briefParts(text).said } })
-  }
-
   // Copy id: the brief's public id, to find it anywhere (Grafana, logs, the dossier).
   async function copyId(uid: string): Promise<void> {
     await navigator.clipboard.writeText(uid)
@@ -44,7 +37,6 @@ export function useLibrary() {
   }
 
   const briefMenu = (b: Pick<Entry, 'id' | 'uid' | 'text' | 'folder_id'>): ContextMenuItem[][] => [
-    [{ label: 'Start over from this brief', icon: 'i-lucide-rotate-ccw', onSelect: () => startOver(b.text) }],
     [{ label: 'Share', icon: 'i-lucide-share', onSelect: () => share(b) },
       { label: 'Copy id', icon: 'i-lucide-copy', onSelect: () => copyId(b.uid) }],
     [{
@@ -84,5 +76,5 @@ export function useLibrary() {
     }
   }
 
-  return { folders, action, deleting, naming, briefMenu, folderMenu, commitName, confirmDelete, share, copyId, startOver }
+  return { folders, action, deleting, naming, briefMenu, folderMenu, commitName, confirmDelete, share, copyId }
 }

@@ -92,7 +92,10 @@ const saveState = computed(() => action.isPending.value ? 'Saving…' : changed.
 
 // Placeholders the text may use, inserted where the cursor is (the spec lists them; today only
 // first_name, filled per person and shortened if the SMS would not fit).
-const editors = reactive<Partial<Record<keyof Message, { insert: (t: string) => void }>>>({})
+type Editor = { insert: (t: string) => void; replace: (r: { from: number; to: number }, t: string) => void }
+const editors = reactive<Partial<Record<keyof Message, Editor>>>({})
+// The variable last clicked (or right-clicked) in each text: the menu changes or removes that one.
+const chip = reactive<Partial<Record<keyof Message, { from: number; to: number }>>>({})
 const placeholderLabel: Record<string, string> = { first_name: 'First name' }
 
 // Right-click in a text: insert a variable where the cursor is, or remove one the text uses.
@@ -100,9 +103,20 @@ const count = (f: keyof Message, ph: string) => [...edit[f].matchAll(new RegExp(
 function removeVariable(f: keyof Message, ph: string): void {
   edit[f] = edit[f].replace(new RegExp(`\\s?\\{\\{\\s*${ph}\\s*\\}\\}`, 'g'), '')
 }
-const variableMenu = (f: keyof Message) => [
-  [{ label: 'Insert variable', icon: 'i-lucide-braces', children: (spec(f)?.placeholders ?? []).map((ph) => ({
-    label: placeholderLabel[ph] ?? ph, onSelect: () => editors[f]?.insert(`{{${ph}}}`) })) }],
+const variables = (f: keyof Message) => (spec(f)?.placeholders ?? []).map((ph) => ({ id: ph, label: placeholderLabel[ph] ?? ph }))
+const insertItems = (f: keyof Message) => variables(f).map((v) => ({ label: v.label, icon: 'i-lucide-braces', onSelect: () => editors[f]?.insert(`{{${v.id}}}`) }))
+const variableMenu = (f: keyof Message) => {
+  const at = chip[f]
+  if (at) {
+    return [
+      variables(f).map((v) => ({ label: v.label, icon: 'i-lucide-braces', onSelect: () => editors[f]?.replace(at, `{{${v.id}}}`) })),
+      [{ label: 'Remove this variable', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => editors[f]?.replace(at, '') }],
+    ]
+  }
+  return variableMenuAll(f)
+}
+const variableMenuAll = (f: keyof Message) => [
+  [{ label: 'Insert variable', icon: 'i-lucide-braces', children: insertItems(f) }],
   (spec(f)?.placeholders ?? []).filter((ph) => count(f, ph) > 0).map((ph) => ({
     label: `Remove ${placeholderLabel[ph] ?? ph} (${count(f, ph)})`, icon: 'i-lucide-trash-2', color: 'error' as const,
     onSelect: () => removeVariable(f, ph) })),
@@ -185,21 +199,21 @@ const problems = computed(() => details.value?.problems ?? [])
       <UAlert v-if="writing.kind === 'writing' && writing.notes.length" color="info" variant="subtle" icon="i-lucide-rotate-ccw"
         title="The first draft went back to the AI" :description="writing.notes.join(' · ')" />
 
-      <template v-if="latest || writing.kind === 'writing'">
-        <section v-for="ch in channels" :key="ch.id" class="flex flex-col gap-3">
-          <USeparator :icon="ch.icon" :label="ch.label" />
-          <UAlert v-for="(n, i) in sectionNotes(ch.fields)" :key="i" color="info" variant="subtle" icon="i-lucide-info" :title="n" :ui="{ root: 'py-2' }" />
-          <div class="grid gap-5 lg:grid-cols-[22rem_auto_1fr] items-stretch">
-            <SmsPreview v-if="ch.id === 'sms'" class="h-72" :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'" />
-            <EmailPreview v-else class="h-72" :subject="shown.email_subject" :body="shown.email_body"
+      <!-- Two columns, SMS and email; in each the message as people get it on top, its text below. -->
+      <div v-if="latest || writing.kind === 'writing'" class="grid gap-5 lg:grid-cols-[1fr_auto_1fr]">
+        <template v-for="(ch, ci) in channels" :key="ch.id">
+          <div v-if="ci === 1" class="hidden lg:block w-px self-stretch bg-accented" aria-hidden="true" />
+          <section class="flex flex-col gap-2 min-w-0">
+            <span class="flex items-center gap-2 text-sm font-semibold text-highlighted"><UIcon :name="ch.icon" class="size-4" />{{ ch.label }}</span>
+            <UAlert v-for="(n, i) in sectionNotes(ch.fields)" :key="i" color="info" variant="subtle" icon="i-lucide-info" :title="n" :ui="{ root: 'py-1.5' }" />
+            <SmsPreview v-if="ch.id === 'sms'" class="h-44" :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'" />
+            <EmailPreview v-else class="h-44" :subject="shown.email_subject" :body="shown.email_body"
               :footer="spec('email_body')?.footer ?? ''" :writing="writing.kind === 'writing'" />
-            <div class="hidden lg:block w-px self-stretch bg-accented" aria-hidden="true" />
 
-            <div v-if="latest && writing.kind !== 'writing'" class="flex flex-col gap-3">
+            <template v-if="latest && writing.kind !== 'writing'">
               <div v-for="f in ch.fields" :key="f" class="flex flex-col gap-1">
-                <UAlert v-if="unsupported(f).length && !approved" color="info" variant="subtle" icon="i-lucide-info" class="mb-1"
-                  :title="`${unsupported(f).join(' ')} cannot be sent in one SMS`"
-                  :description="fixable(f) ? 'Fix writes them as standard letters (ş→s, ı→i, ç→c), as every SMS goes out.' : 'Remove them: they have no standard SMS form.'">
+                <UAlert v-if="unsupported(f).length && !approved" color="info" variant="subtle" icon="i-lucide-info" :ui="{ root: 'py-1.5' }"
+                  :title="`${unsupported(f).join(' ')} cannot be sent in one SMS`">
                   <template v-if="fixable(f)" #actions>
                     <UButton size="xs" label="Fix" icon="i-lucide-wand-sparkles" @click="fix(f)" />
                   </template>
@@ -207,11 +221,9 @@ const problems = computed(() => details.value?.problems ?? [])
                 <div class="flex items-center justify-between gap-2 text-xs">
                   <span class="font-medium text-highlighted">{{ labels[f] }}</span>
                   <span class="flex items-center gap-2">
-                    <UTooltip v-for="ph in spec(f)?.placeholders ?? []" :key="ph"
-                      :text="`Insert {{${ph}}}: filled per person${f === 'sms' ? ', shortened if the SMS would not fit' : ''} (or right-click the text)`">
-                      <UButton size="xs" icon="i-lucide-plus" :label="placeholderLabel[ph] ?? ph" :disabled="approved"
-                        @click="editors[f]?.insert(`{{${ph}}}`)" />
-                    </UTooltip>
+                    <UDropdownMenu :items="insertItems(f)" :disabled="approved">
+                      <UButton size="xs" icon="i-lucide-braces" label="Insert variable" :disabled="approved" />
+                    </UDropdownMenu>
                     <span :class="counter(f).over ? 'text-warning font-medium' : 'text-muted'" class="tabular-nums">
                       {{ counter(f).n }}<template v-if="counter(f).max">/{{ counter(f).max }}</template>
                     </span>
@@ -219,24 +231,18 @@ const problems = computed(() => details.value?.problems ?? [])
                 </div>
                 <UContextMenu :items="variableMenu(f)" :disabled="approved">
                   <TextEditor :ref="(e) => { if (e) editors[f] = e as never }" v-model="edit[f]" :single-line="f === 'email_subject'" :marks="marks"
-                    :disabled="approved" :class="{ 'max-h-40 overflow-auto': f === 'email_body' }" />
+                    :disabled="approved" :class="f === 'email_body' ? 'max-h-32 overflow-auto' : f === 'sms' ? 'min-h-16' : ''"
+                    @chip="(r) => (chip[f] = r)" />
                 </UContextMenu>
               </div>
               <!-- What the law adds after the text: shown here, written by the system. -->
-              <div class="flex flex-col gap-1">
-                <span class="flex items-center gap-1 text-xs font-medium text-highlighted">
-                  {{ ch.id === 'sms' ? 'Opt-out line' : 'Unsubscribe line' }}
-                  <UTooltip text="Required by law on every commercial message; added by the system and counted in the SMS limit.">
-                    <UIcon name="i-lucide-info" class="size-3.5 text-muted" />
-                  </UTooltip>
-                </span>
-                <UInput :model-value="(spec(ch.id === 'sms' ? 'sms' : 'email_body')?.footer ?? '').trim().replace('{{unsubscribe_link}}', 'personal link')"
-                  readonly icon="i-lucide-lock" size="sm" variant="soft" class="w-full" />
-              </div>
-            </div>
-          </div>
-        </section>
-      </template>
+              <UInput :model-value="(spec(ch.id === 'sms' ? 'sms' : 'email_body')?.footer ?? '').trim().replace('{{unsubscribe_link}}', 'personal link')"
+                readonly icon="i-lucide-lock" size="xs" variant="soft" class="w-full"
+                :title="ch.id === 'sms' ? 'Opt-out line, required by law: added by the system, counted in the 160' : 'Unsubscribe line, required by law: added by the system'" />
+            </template>
+          </section>
+        </template>
+      </div>
 
       <!-- Last row: what the brief said about the message, and the AI's writing. -->
       <div class="flex items-center justify-between gap-4 pt-1">
