@@ -28,6 +28,8 @@ type Recorded struct {
 	Brief         string    `json:"brief"`
 	FinalRound    bool      `json:"final_round"`
 	Problems      []string  `json:"problems"`
+	Request       string    `json:"request,omitempty"` // options: what the marketer asked for
+	Current       Message   `json:"current"`           // options: the messages as they were
 	Raw           string    `json:"raw"`
 	Error         string    `json:"error"`
 	DurationMS    int64     `json:"duration_ms"`
@@ -58,7 +60,7 @@ func (r *Recording) Stream(ctx context.Context, c Call, in Input, onText func(st
 // write never fails the call: a recording problem is not the marketer's problem.
 func (r *Recording) write(call string, in Input, model, raw string, err error, start time.Time) {
 	rec := Recorded{At: start.UTC(), Call: call, PromptVersion: PromptVersion, Model: model, Brief: in.Brief,
-		FinalRound: in.FinalRound, Problems: in.Problems, Raw: raw, DurationMS: time.Since(start).Milliseconds()}
+		FinalRound: in.FinalRound, Problems: in.Problems, Request: in.Request, Current: in.Current, Raw: raw, DurationMS: time.Since(start).Milliseconds()}
 	if rec.Problems == nil {
 		rec.Problems = []string{}
 	}

@@ -43,7 +43,7 @@ func LoadReplay(dir string) (*Replay, error) {
 			if json.Unmarshal(sc.Bytes(), &rec) != nil || rec.Call == "" || rec.Error != "" || rec.Raw == "" {
 				continue // other files (plan exports) or failed calls
 			}
-			r.answers[replayKey(rec.Call, rec.Brief, rec.FinalRound, rec.Problems)] = rec.Raw
+			r.answers[replayKey(rec.Call, Input{Brief: rec.Brief, FinalRound: rec.FinalRound, Problems: rec.Problems, Request: rec.Request, Current: rec.Current})] = rec.Raw
 		}
 		f.Close()
 		if err := sc.Err(); err != nil {
@@ -56,13 +56,16 @@ func LoadReplay(dir string) (*Replay, error) {
 // Len is how many answers can be replayed.
 func (r *Replay) Len() int { return len(r.answers) }
 
-func replayKey(call, brief string, final bool, problems []string) string {
-	return fmt.Sprintf("%s\x00%s\x00%t\x00%s", call, brief, final, strings.Join(problems, "\x00"))
+// replayKey is everything a call's answer depends on besides the clock and the catalog: the brief,
+// the round, the problems, and for options what was asked and the messages it was asked about.
+func replayKey(call string, in Input) string {
+	return fmt.Sprintf("%s\x00%s\x00%t\x00%s\x00%s\x00%s\x00%s\x00%s", call, in.Brief, in.FinalRound, strings.Join(in.Problems, "\x01"),
+		in.Request, in.Current.SMS, in.Current.EmailSubject, in.Current.EmailBody)
 }
 
 // Complete answers with the recorded answer to exactly this call, or ErrNotRecorded.
 func (r *Replay) Complete(_ context.Context, c Call, in Input) (Raw, error) {
-	raw, ok := r.answers[replayKey(c.Name, in.Brief, in.FinalRound, in.Problems)]
+	raw, ok := r.answers[replayKey(c.Name, in)]
 	if !ok {
 		return Raw{}, ErrNotRecorded
 	}
