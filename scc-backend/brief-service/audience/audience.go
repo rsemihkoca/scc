@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"go.opentelemetry.io/otel/attribute"
 	"scc/brief-service/observe"
 	"slices"
@@ -72,7 +73,7 @@ type Service struct {
 // *issue.InvalidError.
 func (s Service) Evaluate(ctx context.Context, rawRule []byte, env pipeline.Env, detail Detail) (a Audience, err error) {
 	ctx, span := observe.Start(ctx, observe.OpEvaluate, attribute.Bool("detail", detail == WithFunnels))
-	defer func() { span.SetAttributes(attribute.Int64("total", a.Counts.Total)); observe.End(span, err) }()
+	defer func() { span.SetAttributes(a.traced()...); observe.End(span, err) }()
 	cat, now, loc := env.Catalog, env.Now, env.Location
 	res, err := pipeline.Run(rawRule, env)
 	if err != nil {
@@ -124,6 +125,23 @@ func (s Service) evaluate(ctx context.Context, count CountFunc, res pipeline.Res
 		}
 	}
 	return a, nil
+}
+
+// traced is the evaluation as a trace shows it: the counts, each condition, and every funnel step
+// with how many are still in ("everyone: 10000", "gave email consent: 7972", "city is Ankara: 1511").
+func (a Audience) traced() []attribute.KeyValue {
+	out := []attribute.KeyValue{
+		attribute.Int64("total", a.Counts.Total), attribute.Int64("sms", a.Counts.SMS), attribute.Int64("email", a.Counts.Email),
+		attribute.Int64("minors", a.Minors), attribute.StringSlice("conditions", a.Conditions), attribute.String("rule_hash", a.Hash),
+	}
+	for _, f := range a.Funnels {
+		steps := []string{fmt.Sprintf("everyone: %d", f.Everyone)}
+		for _, st := range f.Steps {
+			steps = append(steps, fmt.Sprintf("%s: %d", st.Label, st.Count))
+		}
+		out = append(out, attribute.StringSlice("funnel."+string(f.Channel), steps))
+	}
+	return out
 }
 
 // funnels: one per channel the rule targets. Everyone, then who gave consent on that channel, then

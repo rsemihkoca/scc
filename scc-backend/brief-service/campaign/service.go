@@ -368,6 +368,9 @@ func (s *Service) Approve(ctx context.Context, id int64, version int, acknowledg
 	for i, w := range r.Warnings {
 		texts[i] = w.Text
 	}
+	// The approval funnel on its trace: matching now → recipients per channel.
+	span.SetAttributes(attribute.Int64("matching", r.Matching), attribute.Int("sms_recipients", r.SMSRecipients),
+		attribute.Int("email_recipients", r.EmailRecipients), attribute.StringSlice("acknowledged", texts))
 	a := Approval{MessageVersion: version, Acknowledged: texts, SMSRecipients: r.SMSRecipients,
 		EmailRecipients: r.EmailRecipients, ApprovedAt: s.Clock(), TraceID: observe.TraceID(ctx)}
 	if err := s.Store.Approve(ctx, id, a, r.recipients, s.OnApproved); err != nil {

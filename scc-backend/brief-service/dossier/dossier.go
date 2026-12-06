@@ -9,13 +9,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"scc/brief-service/brief"
 	"scc/brief-service/campaign"
 	"scc/brief-service/sending"
 )
 
-// TraceURL is where a trace is shown (Jaeger's UI); "" when unknown.
 type PlanStep struct {
 	ID            int64           `json:"id"`
 	BriefVersion  int             `json:"brief_version"`
@@ -55,14 +55,14 @@ type Builder struct {
 	Briefs    *brief.Store
 	Campaigns *campaign.Service
 	Sending   *sending.Sender
-	TraceBase string // e.g. http://localhost:16686/trace/
+	TraceBase string // a URL with TRACE_ID where the id goes (config TRACE_UI: Grafana's trace view)
 }
 
 func (b Builder) link(id string) string {
 	if id == "" || b.TraceBase == "" {
 		return ""
 	}
-	return b.TraceBase + id
+	return strings.ReplaceAll(b.TraceBase, "TRACE_ID", id)
 }
 
 // For builds the dossier of one brief.

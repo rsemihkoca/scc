@@ -1,7 +1,15 @@
 package observe
 
 import (
+	"errors"
+
 	"context"
+	"go.opentelemetry.io/contrib/bridges/otelslog"
+	otelprom "go.opentelemetry.io/contrib/bridges/prometheus"
+	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
+	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"log/slog"
 	"time"
 
@@ -16,7 +24,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// Tracing, end to end (OpenTelemetry; the traces go to Jaeger in docker compose). One trace follows
+// Tracing, end to end (OpenTelemetry; traces, logs and metrics go to Grafana LGTM in docker compose). One trace follows
 // a request through every step it causes: the HTTP request, the planning attempt and each AI call,
 // the counting; approval; and, across the queue, each delivery and its provider calls (the trace
 // context travels inside the job). Operations are a closed list, each with the context it must
@@ -116,26 +124,61 @@ func Continue(ctx context.Context, c Carrier) context.Context {
 	return otel.GetTextMapPropagator().Extract(ctx, propagation.MapCarrier(c))
 }
 
-// SetupTracing exports spans over OTLP/HTTP to endpoint (e.g. "jaeger:4318"); "" keeps tracing
-// local (ids still exist and are logged; nothing is exported: tests). Returns the flush on exit.
-func SetupTracing(ctx context.Context, endpoint, service string, log *slog.Logger) (func(context.Context) error, error) {
-	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
-	opts := []sdktrace.TracerProviderOption{
-		sdktrace.WithResource(resource.NewSchemaless(semconv.ServiceName(service))),
-	}
-	if endpoint != "" {
-		exp, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpoint(endpoint), otlptracehttp.WithInsecure())
-		if err != nil {
-			return nil, err
-		}
-		opts = append(opts, sdktrace.WithBatcher(exp, sdktrace.WithBatchTimeout(time.Second)))
-		log.Info("tracing to", "endpoint", endpoint)
-	}
-	tp := sdktrace.NewTracerProvider(opts...)
-	otel.SetTracerProvider(tp)
-	tracer = tp.Tracer("scc/brief-service")
-	return tp.Shutdown, nil
+// Telemetry is what the service sends to the observability stack (Grafana LGTM in docker compose:
+// Tempo for traces, Loki for logs, Prometheus for metrics, one UI): Logs is where log records go
+// besides stdout, Shutdown flushes everything on exit.
+type Telemetry struct {
+	Logs     slog.Handler
+	Shutdown func(context.Context) error
 }
+
+// Setup sends traces, logs and metrics over OTLP/HTTP to endpoint (e.g. "lgtm:4318"). An empty
+// endpoint keeps everything local (trace ids still exist and are logged; nothing is sent: tests).
+// Metrics are the Prometheus ones (/metrics), pushed every 10 s through the Prometheus bridge.
+func Setup(ctx context.Context, endpoint, service string) (Telemetry, error) {
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
+	res := resource.NewSchemaless(semconv.ServiceName(service))
+	if endpoint == "" {
+		tp := sdktrace.NewTracerProvider(sdktrace.WithResource(res))
+		otel.SetTracerProvider(tp)
+		tracer = tp.Tracer("scc/" + service)
+		return Telemetry{Logs: slog.DiscardHandler, Shutdown: tp.Shutdown}, nil
+	}
+	spans, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpoint(endpoint), otlptracehttp.WithInsecure())
+	if err != nil {
+		return Telemetry{}, err
+	}
+	logs, err := otlploghttp.New(ctx, otlploghttp.WithEndpoint(endpoint), otlploghttp.WithInsecure())
+	if err != nil {
+		return Telemetry{}, err
+	}
+	metrics, err := otlpmetrichttp.New(ctx, otlpmetrichttp.WithEndpoint(endpoint), otlpmetrichttp.WithInsecure())
+	if err != nil {
+		return Telemetry{}, err
+	}
+	tp := sdktrace.NewTracerProvider(sdktrace.WithResource(res), sdktrace.WithBatcher(spans, sdktrace.WithBatchTimeout(time.Second)))
+	lp := sdklog.NewLoggerProvider(sdklog.WithResource(res), sdklog.WithProcessor(sdklog.NewBatchProcessor(logs)))
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithResource(res), sdkmetric.WithReader(
+		sdkmetric.NewPeriodicReader(metrics, sdkmetric.WithInterval(10*time.Second), sdkmetric.WithProducer(otelprom.NewMetricProducer()))))
+	otel.SetTracerProvider(tp)
+	tracer = tp.Tracer("scc/" + service)
+	return Telemetry{
+		Logs: infoAndUp{otelslog.NewHandler("scc/"+service, otelslog.WithLoggerProvider(lp))},
+		Shutdown: func(ctx context.Context) error {
+			return errors.Join(tp.Shutdown(ctx), lp.Shutdown(ctx), mp.Shutdown(ctx))
+		},
+	}, nil
+}
+
+// infoAndUp keeps debug lines (River's heartbeat) out of the log store, as stdout does.
+type infoAndUp struct{ slog.Handler }
+
+func (h infoAndUp) Enabled(ctx context.Context, l slog.Level) bool {
+	return l >= slog.LevelInfo && h.Handler.Enabled(ctx, l)
+}
+
+func (h infoAndUp) WithAttrs(a []slog.Attr) slog.Handler { return infoAndUp{h.Handler.WithAttrs(a)} }
+func (h infoAndUp) WithGroup(n string) slog.Handler      { return infoAndUp{h.Handler.WithGroup(n)} }
 
 // ---- who: the user behind a request (X-User until there is a login) -----------------------
 

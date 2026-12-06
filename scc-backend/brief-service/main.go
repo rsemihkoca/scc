@@ -34,14 +34,13 @@ import (
 )
 
 func main() {
-	log := slog.New(observe.LogHandler{Handler: slog.NewJSONHandler(os.Stdout, nil)}) // lines carry trace_id, span_id, user
-	if err := run(log); err != nil {
-		log.Error("fatal", "err", err)
+	if err := run(); err != nil {
+		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(log *slog.Logger) error {
+func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -49,11 +48,14 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	flush, err := observe.SetupTracing(ctx, cfg.TraceEndpoint, "brief-service", log)
+	tel, err := observe.Setup(ctx, cfg.TraceEndpoint, "brief-service")
 	if err != nil {
 		return err
 	}
-	defer flush(context.WithoutCancel(ctx))
+	defer tel.Shutdown(context.WithoutCancel(ctx))
+	// Every line to stdout (JSON) and to the log store, each with trace_id, span_id and user.
+	log := slog.New(observe.LogHandler{Handler: slog.NewMultiHandler(slog.NewJSONHandler(os.Stdout, nil), tel.Logs)})
+	slog.SetDefault(log)
 	loc, err := time.LoadLocation(cfg.TimeZone)
 	if err != nil {
 		return err

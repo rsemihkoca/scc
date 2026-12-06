@@ -237,12 +237,13 @@ Kullanıcının isteği (6 Aralık: "docker boyutları").
 ## D37 · Uçtan uca izlenebilirlik
 Kullanıcının isteği (6 Aralık), H28'deki gözlemlenebilirlik sözleşmesi örnek alınarak.
 - Amaç: bir sorunu inceleyen kişi ya da AI bütün bağlamı tek yerden alabilsin (know-how); veri ve izler birbirini göstersin.
-- **Trace (OpenTelemetry → Jaeger, compose'da `jaeger`, UI 127.0.0.1:16686):** HTTP isteği → planlama denemesi → her AI çağrısı → sayım; mesaj üretimi; onay → kuyruk → her gönderim → provider çağrısı → provider'ın kendisi (mock servisler de trace'i sürdürür). Kuyruk sınırında trace bağlamı işin içinde taşınır (`SendArgs.Trace`), gönderim onayın trace'ini sürdürür.
+- **Tek arayüz (Grafana LGTM, compose'da `lgtm`, UI 127.0.0.1:3000, "SCC" dashboard'u):** trace (Tempo), log (Loki) ve metrik (Prometheus) aynı yerde, OTLP ile gelir. Log satırından trace'e, trace'ten ilgili loglara tıklanarak gidilir. Jaeger'in yerini aldı (kullanıcının isteği: "Sentry gibi bir şey").
+- **Trace:** HTTP isteği → planlama denemesi → her AI çağrısı → sayım (funnel adımları ve sayılarıyla); mesaj üretimi; onay (eşleşen → kanal başına alıcı) → kuyruk. Her gönderim kendi trace'idir ve onayın trace'ine bağlıdır (link); bir kampanyanın binlerce gönderimi tek dev trace olmaz. Gönderim → provider çağrısı → provider'ın kendisi (mock servisler de trace'i sürdürür).
 - **Tipli işlemler:** izlenen işlemler kapalı bir liste (`observe.Op`), her birinin zorunlu bağlamı var (brief_id, campaign_id, delivery_id, channel…); eksikse span'a `context_missing` olayı düşer (H28'deki gibi).
 - **Veride trace id:** planlar, onaylar ve provider çağrıları kendi trace id'sini saklar.
 - **Log:** her satır `trace_id`, `span_id` ve `user` taşır (login gelene kadar `X-User` başlığı, yoksa `anonymous`); her istek `X-Request-ID` ile tek satır.
 - **Vaka dosyası:** `GET /api/briefs/{id}/dossier` bir brief'in her şeyini tek belgede verir: versiyonlar, AI'ın ham cevaplarıyla her plan denemesi, kampanya, mesaj versiyonları, onay, gönderim durumu, sorunlu gönderimler ve her provider çağrısı; her adımın trace linkiyle.
-- **Metrik:** Prometheus `/metrics` (D-golden signals: trafik, hata, gecikme, doygunluk = bekleyen gönderimler; domain sayaçları).
+- **Metrik:** Prometheus `/metrics` (golden signals: trafik, hata, gecikme, doygunluk = bekleyen gönderimler; domain sayaçları), Grafana'ya 10 sn'de bir itilir. Dashboard: `scc-observe/dashboards/scc.json`.
 
 ## D38 · Tema: tek kaynak
 - `scc-client/src/assets/theme.css` (Tailwind v4 `@theme`) boyutları ve hareketi tutar. Boşluk birimi ve yazı ölçeği akışkandır (`clamp`), telefon ile geniş ekran arasında ekranla büyür. Bütün `gap-*`, `p-*` ve `text-*` sınıfları buna göre kendiliğinden ölçeklenir; React Native'deki `s()`/`vs()` fikrinin CSS'teki karşılığıdır. `prefers-reduced-motion` açıkken animasyonlar kapanır.
