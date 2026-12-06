@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/budget"
@@ -34,13 +36,16 @@ type Names interface {
 
 // Service is the campaign use cases. All dependencies are explicit (main wires them).
 type Service struct {
-	Store      *Store
-	Briefs     *brief.Store
-	Audience   audience.Service
-	CRM        CRM
-	Names      Names
-	Planner    planner.Planner
-	Budget     func(ctx context.Context) error // nil: no budget (tests, replay)
+	Store    *Store
+	Briefs   *brief.Store
+	Audience audience.Service
+	CRM      CRM
+	Names    Names
+	Planner  planner.Planner
+	Budget   func(ctx context.Context) error // nil: no budget (tests, replay)
+	// OnApproved runs in the approval's transaction after the recipients are frozen: sending
+	// enqueues every delivery there and starts (D27). nil: the campaign stays approved.
+	OnApproved func(ctx context.Context, tx pgx.Tx, campaignID int64) error
 	TenantName string
 	Location   *time.Location
 	Clock      func() time.Time
@@ -378,7 +383,7 @@ func (s *Service) Approve(ctx context.Context, id int64, version int, acknowledg
 	}
 	a := Approval{MessageVersion: version, Acknowledged: texts, SMSRecipients: r.SMSRecipients,
 		EmailRecipients: r.EmailRecipients, ApprovedAt: s.Clock()}
-	if err := s.Store.Approve(ctx, id, a, r.recipients); err != nil {
+	if err := s.Store.Approve(ctx, id, a, r.recipients, s.OnApproved); err != nil {
 		return Details{}, err
 	}
 	s.Log.Info("approved", "campaign", id, "version", version, "sms", r.SMSRecipients, "email", r.EmailRecipients)

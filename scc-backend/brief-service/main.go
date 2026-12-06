@@ -25,6 +25,7 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/sending"
 )
 
 func main() {
@@ -123,7 +124,23 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, Campaigns: campaigns, CRM: crmReader,
+	// Sending (D27): River's tables are migrated by the owner role; the sender works as the app role.
+	if err := migrateRiver(ctx, cfg.BriefOwnerURL); err != nil {
+		return err
+	}
+	sendCfg := sending.Default
+	sendCfg.ProviderURL, sendCfg.RatePerSecond = cfg.ProviderURL, cfg.SendRate
+	sender, err := sending.New(briefDB, crm.NewContacts(senderDB), sendCfg, time.Now, log)
+	if err != nil {
+		return err
+	}
+	if err := sender.Start(ctx); err != nil {
+		return err
+	}
+	defer sender.Stop(context.WithoutCancel(ctx))
+	campaigns.OnApproved = sender.EnqueueTx
+
+	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, Campaigns: campaigns, Sending: sender, CRM: crmReader,
 		Ready: ready(briefDB, crmDB, senderDB), Log: log,
 		Spend: rate.NewLimiter(rate.Every(3*time.Second), 10)}) // ~20 AI requests a minute, bursts of 10
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
@@ -138,6 +155,16 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	return nil
+}
+
+// migrateRiver creates or updates River's queue tables, as the database owner.
+func migrateRiver(ctx context.Context, ownerURL string) error {
+	owner, err := pgxpool.New(ctx, ownerURL)
+	if err != nil {
+		return err
+	}
+	defer owner.Close()
+	return sending.Migrate(ctx, owner)
 }
 
 // ready reports whether both databases answer (the /readyz probe).
