@@ -61,7 +61,7 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
       </template>
       <!-- The brief as it stands now: the marketer's words, and what clarification added in purple
            (the question it answered on hover). -->
-      <p class="whitespace-pre-wrap"><template v-for="(p, i) in changes(view.versions.length - 1)" :key="i"><span
+      <p class="whitespace-pre-wrap"><template v-for="(p, i) in changes(view.versions.length - 1).filter((x) => !x.removed)" :key="i"><span
         :class="{ 'text-primary font-semibold': p.added }" :title="p.added ? answeredBy : undefined">{{ p.text }}</span></template></p>
       <p class="flex items-center gap-1.5 text-xs text-muted mt-2 min-w-0">
         <UTooltip :text="`Copy the brief id · v${view.brief.version} · ${view.plan.model} · counts as of ${when(view.plan.reference_at)}`">
@@ -91,8 +91,9 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
           :class="v.version === view.brief.version ? 'border-primary' : 'border-default'">
           <div class="text-xs text-muted">v{{ v.version }} · {{ v.source === 'user' ? 'written' : v.source === 'clarification' ? 'clarified' : v.source }}
             <template v-if="v.version === view.brief.version"> · current</template></div>
+          <!-- what this version took out of the one before, struck; what it put in, purple -->
           <p class="whitespace-pre-wrap"><template v-for="(p, pi) in changes(vi)" :key="pi"><span
-            :class="{ 'text-primary font-semibold': p.added }">{{ p.text }}</span></template></p>
+            :class="p.removed ? 'line-through text-dimmed' : p.added ? 'text-primary font-semibold' : ''">{{ p.text }}</span></template></p>
         </div>
       </details>
     </UCard>
@@ -113,8 +114,12 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
       </div>
 
       <div v-else-if="result.status === 'ready'" :key="`ready${view.plan.id}`" class="flex flex-col gap-3">
-        <UAlert v-if="unmapped.length" color="warning" variant="subtle" icon="i-lucide-circle-slash"
-          :title="`Not applied: ${unmapped.map((u) => `“${u.phrase}”`).join(', ')}`" :description="unmapped.map((u) => u.reason).join(' · ')" />
+        <!-- Not applied: a quiet line, and none once clarification settled it (the struck words in the
+             versions already say it). -->
+        <p v-if="unmapped.length && !parts.clarified.length" class="flex items-center gap-1.5 text-xs text-muted"
+          :title="unmapped.map((u) => u.reason).join(' · ')">
+          <UIcon name="i-lucide-circle-slash" class="size-3.5" />Not applied: {{ unmapped.map((u) => `“${u.phrase}”`).join(', ') }}
+        </p>
         <AudiencePanel id="step-audience" :audience="result.audience" />
       </div>
 

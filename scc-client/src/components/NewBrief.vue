@@ -55,7 +55,7 @@ const examples = [
       <p v-for="(a, i) in answered ?? []" :key="i" class="text-muted truncate">
         <UIcon name="i-lucide-circle-check" class="size-3.5 text-primary align-[-2px] me-1" />{{ a.question }} → <span class="text-default">{{ a.answer }}</span>
       </p>
-      <p class="text-xs text-dimmed">Sending plans it again as a new brief, asking again what is unclear; this one stays as it is.</p>
+      <p class="text-xs text-dimmed text-center">Sending plans it again as a new brief, asking again what is unclear; this one stays as it is.</p>
     </div>
 
     <div class="min-h-6">

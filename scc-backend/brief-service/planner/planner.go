@@ -25,7 +25,7 @@ import (
 
 // PromptVersion changes with every change to the prompts or the output schemas. Every version
 // must pass all earlier brief cases (D13).
-const PromptVersion = "plan-v6" // v6: the reading schema writes "status" first
+const PromptVersion = "plan-v7" // v7: ask about every assumption that changes the count, all in one round (owner, 6 Dec)
 
 // MaxQuestions per round, MaxRounds of clarification (D15).
 const (
