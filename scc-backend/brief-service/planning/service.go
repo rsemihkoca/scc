@@ -444,6 +444,9 @@ func (s *Service) countOptions(ctx context.Context, in planner.Input, text strin
 
 func (s *Service) unavailable(err error) Outcome {
 	s.Log.Error("planner", "err", err)
+	if errors.Is(err, planner.ErrNotRecorded) {
+		return Failed{Error: "Demo mode (no ANTHROPIC_API_KEY): only recorded briefs, such as the examples on the start screen, can be planned. Add a key to .env to plan any brief."}
+	}
 	if errors.Is(err, planner.ErrUnavailable) {
 		return Failed{Error: "The AI service is not available right now. Try again."}
 	}

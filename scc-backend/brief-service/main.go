@@ -57,14 +57,23 @@ func run(log *slog.Logger) error {
 	}
 	defer crmDB.Close()
 
+	// With a key: the model, every answer recorded (D18). Without: the recorded answers replayed.
 	var ai planner.Planner = planner.Unconfigured{}
-	if cfg.AnthropicAPIKey != "" {
+	switch {
+	case cfg.AnthropicAPIKey != "":
 		ai = planner.NewClaude(cfg.AnthropicAPIKey, cfg.Model)
-	} else {
+		if cfg.RecordingsDir != "" {
+			ai = &planner.Recording{Inner: ai, Dir: cfg.RecordingsDir}
+		}
+	case cfg.RecordingsDir != "":
+		replay, err := planner.LoadReplay(cfg.RecordingsDir)
+		if err != nil {
+			return err
+		}
+		ai = replay
+		log.Warn("ANTHROPIC_API_KEY is not set: replaying recorded AI answers", "answers", replay.Len())
+	default:
 		log.Warn("ANTHROPIC_API_KEY is not set: briefs are not read by the AI")
-	}
-	if cfg.RecordingsDir != "" {
-		ai = &planner.Recording{Inner: ai, Dir: cfg.RecordingsDir}
 	}
 
 	briefs := brief.NewStore(briefDB)
