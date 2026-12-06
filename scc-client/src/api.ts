@@ -77,6 +77,9 @@ export const api = {
   briefCampaign: (briefId: number) => unwrap(client.GET('/api/briefs/{id}/campaign', { params: { path: { id: briefId } } })),
   options: (id: number, request: string) =>
     unwrap(client.POST('/api/campaigns/{id}/options', { params: { path: { id } }, body: { request } })),
+  start: (id: number) => unwrap(client.POST('/api/campaigns/{id}/start', { params: { path: { id } } })),
+  retry: (id: number, deliveryIds: number[]) =>
+    unwrap(client.POST('/api/campaigns/{id}/retry', { params: { path: { id } }, body: { delivery_ids: deliveryIds } })),
   editMessages: (id: number, expected: number, message: Message) =>
     unwrap(client.POST('/api/campaigns/{id}/messages', { params: { path: { id } }, body: { expected_version: expected, message } })),
   review: (id: number) => unwrap(client.GET('/api/campaigns/{id}/review', { params: { path: { id } } })),

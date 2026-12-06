@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { campaignTone, deliveryLabel, deliveryTone, toneBg } from '@/theme'
 // Live sending: per channel, how many are sent, failed, skipped and still pending, polled every
-// second while the campaign sends; pause, resume and stop (each once at a time).
+// second while the campaign sends; start (after approval), pause, resume and stop (each once at a time).
 import { computed, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { api, errorText, fmt, type ChannelCounts, type Progress } from '@/api'
@@ -35,7 +35,10 @@ watch(p, (v) => {
 
 const control = useMutation({
   mutationFn: (f: () => Promise<Progress>) => f(),
-  onSuccess: (v) => qc.setQueryData(['progress', props.campaignId], v),
+  onSuccess: (v) => {
+    qc.setQueryData(['progress', props.campaignId], v)
+    qc.invalidateQueries({ queryKey: ['deliveries', props.campaignId] }) // the rows changed (start, retry, stop)
+  },
 })
 const confirmStop = ref(false)
 function act(f: () => Promise<Progress>): void {
@@ -88,7 +91,13 @@ const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.v
       </div>
 
       <UAlert v-if="control.isError.value" color="error" variant="subtle" :title="errorText(control.error.value)" />
-      <div v-if="live(p.status)" class="flex gap-2">
+      <!-- Approved: frozen and waiting for the marketer to start it. -->
+      <div v-if="p.status === 'approved'" class="flex items-center gap-3">
+        <UButton label="Start sending" icon="i-lucide-send" color="primary" variant="solid" :loading="control.isPending.value"
+          :disabled="control.isPending.value" @click="act(() => api.start(campaignId))" />
+        <span class="text-xs text-muted">The message and the recipients are frozen; nothing has gone out yet.</span>
+      </div>
+      <div v-else-if="live(p.status)" class="flex gap-2">
         <UButton v-if="p.status === 'paused'" label="Resume" icon="i-lucide-play" :loading="control.isPending.value"
           :disabled="control.isPending.value" @click="act(() => api.resume(campaignId))" />
         <UButton v-else label="Pause" icon="i-lucide-pause" :loading="control.isPending.value"
@@ -100,6 +109,7 @@ const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.v
   </UCard>
   <UCard v-if="p" :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
     <template #header><span class="font-semibold">Deliveries</span></template>
-    <DeliveryList :campaign-id="campaignId" :live="live(p.status)" />
+    <DeliveryList :campaign-id="campaignId" :live="live(p.status)" :failed="p.sms.failed + p.email.failed"
+      :retrying="control.isPending.value" @retry="(ids) => act(() => api.retry(campaignId, ids))" />
   </UCard>
 </template>

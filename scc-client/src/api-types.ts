@@ -313,6 +313,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send failed deliveries again: the given ones, or every failed one */
+        post: operations["retry-deliveries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{id}/review": {
         parameters: {
             query?: never;
@@ -324,6 +341,23 @@ export interface paths {
         get: operations["review-campaign"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start sending an approved campaign */
+        post: operations["start-campaign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -904,6 +938,10 @@ export interface components {
             /** @description why the draft goes back to the model; the text restarts */
             problems: string[];
         };
+        RetryInputBody: {
+            /** @description the failed deliveries to retry; empty: every failed one */
+            delivery_ids: number[];
+        };
         Review: {
             /** Format: int64 */
             email_recipients: number;
@@ -1028,6 +1066,8 @@ export interface components {
         Version: {
             /** Format: date-time */
             created_at: string;
+            /** @description a clarified version as one brief, rewritten by the AI for reading; empty until written (the text is what is planned) */
+            restated: string;
             /** @enum {string} */
             source: "user" | "clarification" | "undo";
             text: string;
@@ -1778,6 +1818,41 @@ export interface operations {
             };
         };
     };
+    "retry-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "review-campaign": {
         parameters: {
             query?: never;
@@ -1796,6 +1871,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "start-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
                 };
             };
             /** @description Error */

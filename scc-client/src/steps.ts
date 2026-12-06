@@ -56,7 +56,7 @@ export function useFlowSteps(maybe: Ref<BriefView | undefined>) {
     if (r.status === 'clarify') return 1
     if (r.status !== 'ready') return v.brief.version > 1 ? 1 : 0
     if (!c || c.message_version === 0) return 2
-    return c.status === 'draft' ? 3 : 5
+    return c.status === 'draft' ? 3 : c.status === 'approved' ? 4 : 5 // approved: frozen, not started
   })
   return { steps, step, campaign: current }
 }
