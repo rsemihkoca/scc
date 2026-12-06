@@ -3,8 +3,8 @@ package validate
 import (
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/issue"
+	"scc/dsl/rule"
 )
 
 // Earliest is the earliest date a window may start: older than any data we hold.

@@ -9,9 +9,9 @@ package validate
 import (
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/catalog"
+	"scc/dsl/issue"
+	"scc/dsl/rule"
 )
 
 // Context is what a validator may know besides the rule.

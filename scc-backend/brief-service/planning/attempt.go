@@ -9,13 +9,13 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/budget"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/guard"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
+	"scc/brief-service/audience"
+	"scc/brief-service/brief"
+	"scc/brief-service/budget"
+	"scc/brief-service/guard"
+	"scc/brief-service/planner"
+	"scc/dsl/issue"
+	"scc/dsl/pipeline"
 )
 
 // One planning attempt: read the brief, write and check the rule(s), count, record. Every way it

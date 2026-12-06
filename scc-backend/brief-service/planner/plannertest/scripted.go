@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
+	"scc/brief-service/planner"
 )
 
 // Scripted answers from scripts of (brief substring -> raw JSON), per call, and remembers every

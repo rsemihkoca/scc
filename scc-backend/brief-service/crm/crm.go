@@ -6,14 +6,14 @@ import (
 	"context"
 	"fmt"
 	pg "github.com/go-jet/jet/v2/postgres"
-	ct "github.com/rsemihkoca/scc/scc-backend/dsl/crm/table"
+	ct "scc/dsl/crm/table"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
+	"scc/brief-service/audience"
+	"scc/dsl/catalog"
+	"scc/dsl/compile"
 )
 
 // Tenant is the company using the platform.

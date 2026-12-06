@@ -20,10 +20,10 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/sending"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/tests/testdb"
+	"scc/brief-service/campaign"
+	"scc/brief-service/crm"
+	"scc/brief-service/sending"
+	"scc/brief-service/tests/testdb"
 )
 
 // Sending (D27), scenario by scenario, against real PostgreSQL (a fresh brief database with River's

@@ -6,11 +6,11 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
+	"scc/brief-service/brief"
+	"scc/brief-service/campaign"
+	"scc/brief-service/crm"
+	"scc/brief-service/planner"
+	"scc/brief-service/planning"
 )
 
 type handlers struct{ d Deps }

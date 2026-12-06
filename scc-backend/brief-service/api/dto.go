@@ -9,8 +9,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
+	"scc/brief-service/brief"
+	"scc/brief-service/planning"
 )
 
 // DTOs: the HTTP contract. They are what OpenAPI (and so the client's TypeScript types) is built

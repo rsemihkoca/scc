@@ -10,14 +10,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner/plannertest"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/tests/testdb"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/brief-service/audience"
+	"scc/brief-service/brief"
+	"scc/brief-service/crm"
+	"scc/brief-service/planner"
+	"scc/brief-service/planner/plannertest"
+	"scc/brief-service/planning"
+	"scc/brief-service/tests/testdb"
+	"scc/dsl/rule"
 )
 
 // Planning scenarios against the real CRM (read-only role) with a scripted AI: the flow

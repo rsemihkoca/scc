@@ -13,8 +13,8 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
+	"scc/brief-service/campaign"
+	"scc/brief-service/crm"
 )
 
 // SendArgs is one River job: one delivery row. Unique by delivery: the same delivery is never

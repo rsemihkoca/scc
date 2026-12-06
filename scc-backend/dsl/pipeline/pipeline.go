@@ -12,9 +12,9 @@ import (
 
 	pg "github.com/go-jet/jet/v2/postgres"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/catalog"
+	"scc/dsl/issue"
+	"scc/dsl/rule"
 )
 
 // Stage is one step of the pipeline.

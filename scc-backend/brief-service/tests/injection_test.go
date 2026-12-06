@@ -7,10 +7,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/guard"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
+	"scc/brief-service/brief"
+	"scc/brief-service/guard"
+	"scc/brief-service/planner"
+	"scc/dsl/catalog"
 )
 
 // Prompt-injection defences, layer by layer. The AI is never the only defence (D14).

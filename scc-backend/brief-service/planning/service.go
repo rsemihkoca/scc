@@ -10,11 +10,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/guard"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
+	"scc/brief-service/audience"
+	"scc/brief-service/brief"
+	"scc/brief-service/guard"
+	"scc/brief-service/planner"
+	"scc/dsl/catalog"
 )
 
 // CatalogSource gives the tenant's catalog (port; the crm package implements it).

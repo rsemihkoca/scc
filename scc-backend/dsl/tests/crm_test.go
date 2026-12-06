@@ -9,9 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
+	"scc/dsl/catalog"
+	"scc/dsl/compile"
+	"scc/dsl/pipeline"
 )
 
 // The DSL is tested against the real CRM database (scc-db/crm, loaded by docker compose) through

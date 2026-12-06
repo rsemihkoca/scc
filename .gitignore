@@ -5,3 +5,4 @@ dist/
 !.env.example
 *.local
 .claude/worktrees/
+scc-db/crm/seed/seed

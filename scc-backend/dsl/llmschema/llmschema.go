@@ -11,8 +11,8 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/catalog"
+	"scc/dsl/rule"
 )
 
 // Defs returns the rule schema and the unions it uses, as $defs entries. The rule is "#/$defs/rule".

@@ -29,7 +29,6 @@ const (
 	KindSpend     Kind = "spend"
 )
 
-
 // Attribute: a contact field is (or is not) one of the values.
 type Attribute struct {
 	Field  Field    `json:"field"`

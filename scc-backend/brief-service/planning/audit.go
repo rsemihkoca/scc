@@ -4,7 +4,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
+	"scc/brief-service/planner"
 )
 
 // auditLog collects every raw AI answer of one attempt (calls may run in parallel); it is stored

@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
+	"scc/brief-service/brief"
+	"scc/brief-service/planner"
+	"scc/brief-service/planning"
 )
 
 // Two marketers (or two tabs) on one brief. Found by exploratory testing (scc-docs/reviews/

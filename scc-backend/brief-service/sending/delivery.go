@@ -9,9 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb"
-	t "github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb/table"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
+	"scc/brief-service/briefdb"
+	t "scc/brief-service/briefdb/table"
+	"scc/brief-service/campaign"
 )
 
 // Status is where one delivery (one contact on one channel) is. The only list of them.

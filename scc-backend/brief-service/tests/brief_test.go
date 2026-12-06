@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/budget"
+	"scc/brief-service/brief"
+	"scc/brief-service/budget"
 )
 
 func newStore(t *testing.T) *brief.Store {

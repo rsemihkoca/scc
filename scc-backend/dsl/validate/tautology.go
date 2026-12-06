@@ -1,8 +1,8 @@
 package validate
 
 import (
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/issue"
+	"scc/dsl/rule"
 )
 
 // NoTautology: a condition that every contact meets filters nothing. It is never what a brief

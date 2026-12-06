@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/issue"
+	"scc/dsl/rule"
 )
 
 // Schema-stage validators: every value that must come from a closed set does.

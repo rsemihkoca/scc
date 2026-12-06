@@ -11,11 +11,11 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"golang.org/x/time/rate"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/sending"
+	"scc/brief-service/brief"
+	"scc/brief-service/campaign"
+	"scc/brief-service/crm"
+	"scc/brief-service/planning"
+	"scc/brief-service/sending"
 )
 
 // Deps is everything the handlers use. main builds it; tests build it with test doubles.

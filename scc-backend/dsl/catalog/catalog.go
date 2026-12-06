@@ -7,7 +7,7 @@ package catalog
 import (
 	"slices"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/rule"
 )
 
 // Catalog describes one tenant.

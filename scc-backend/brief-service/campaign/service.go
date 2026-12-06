@@ -11,16 +11,16 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/budget"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/brief-service/audience"
+	"scc/brief-service/brief"
+	"scc/brief-service/budget"
+	"scc/brief-service/crm"
+	"scc/brief-service/planner"
+	"scc/brief-service/planning"
+	"scc/dsl/catalog"
+	"scc/dsl/compile"
+	"scc/dsl/pipeline"
+	"scc/dsl/rule"
 )
 
 // CRM is what the campaign reads from the customer's data: the catalog and who matches a rule

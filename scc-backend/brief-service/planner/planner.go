@@ -19,8 +19,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/llmschema"
+	"scc/dsl/catalog"
+	"scc/dsl/llmschema"
 )
 
 // PromptVersion changes with every change to the prompts or the output schemas. Every version

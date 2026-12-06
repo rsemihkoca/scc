@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
+	"scc/dsl/pipeline"
 )
 
 // A rule can only ever read. Three independent layers make sure of it; each is tested.

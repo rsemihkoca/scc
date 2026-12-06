@@ -9,10 +9,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/catalog"
+	"scc/dsl/compile"
+	"scc/dsl/pipeline"
+	"scc/dsl/rule"
 )
 
 // Query is a compiled SELECT (jet statements implement it).

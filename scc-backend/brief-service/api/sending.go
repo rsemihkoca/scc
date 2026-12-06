@@ -5,7 +5,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/sending"
+	"scc/brief-service/sending"
 )
 
 // The sending endpoints: a campaign's progress, and pause / resume / stop.

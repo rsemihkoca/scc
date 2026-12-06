@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	pg "github.com/go-jet/jet/v2/postgres"
-	ct "github.com/rsemihkoca/scc/scc-backend/dsl/crm/table"
+	ct "scc/dsl/crm/table"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"

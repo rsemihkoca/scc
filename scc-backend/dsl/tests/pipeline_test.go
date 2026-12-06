@@ -7,10 +7,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/validate"
+	"scc/dsl/catalog"
+	"scc/dsl/issue"
+	"scc/dsl/pipeline"
+	"scc/dsl/validate"
 )
 
 // Every input here must be rejected, at the stage and with the code given. When a new bad output

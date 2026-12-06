@@ -3,8 +3,8 @@ package validate
 import (
 	"slices"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/issue"
+	"scc/dsl/rule"
 )
 
 // ValuesExistInData: an open field's values must exist in the tenant's data, so a misspelled or

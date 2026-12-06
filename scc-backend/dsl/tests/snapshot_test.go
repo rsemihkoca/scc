@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/llmschema"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/catalog"
+	"scc/dsl/llmschema"
+	"scc/dsl/pipeline"
+	"scc/dsl/rule"
 )
 
 // Snapshots of what other systems depend on byte for byte: the schema the model writes against

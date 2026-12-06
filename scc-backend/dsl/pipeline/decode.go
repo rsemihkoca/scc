@@ -9,8 +9,8 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/issue"
+	"scc/dsl/rule"
 )
 
 // MaxInputBytes bounds what the decoder reads. A real rule is a few hundred bytes.

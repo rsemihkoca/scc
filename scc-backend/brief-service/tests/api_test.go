@@ -15,14 +15,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/api"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner/plannertest"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/tests/testdb"
+	"scc/brief-service/api"
+	"scc/brief-service/audience"
+	"scc/brief-service/brief"
+	"scc/brief-service/crm"
+	"scc/brief-service/planner"
+	"scc/brief-service/planner/plannertest"
+	"scc/brief-service/planning"
+	"scc/brief-service/tests/testdb"
 )
 
 // tinyCRM is a CRM with the real schema: 3 contacts; sms granted by 2, email by 1; 4 events.

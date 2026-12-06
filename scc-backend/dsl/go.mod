@@ -1,4 +1,4 @@
-module github.com/rsemihkoca/scc/scc-backend/dsl
+module scc/dsl
 
 go 1.27.4
 

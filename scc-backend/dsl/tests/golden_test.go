@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/pipeline"
+	"scc/dsl/catalog"
+	"scc/dsl/compile"
+	"scc/dsl/pipeline"
 )
 
 // Golden briefs: a marketer's brief, the rule it should become, and the audience that rule must

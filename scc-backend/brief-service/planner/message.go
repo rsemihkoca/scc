@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/llmschema"
+	"scc/dsl/llmschema"
 )
 
 // Message is the AI's draft of a campaign's messages. Placeholders like {{first_name}} stay as

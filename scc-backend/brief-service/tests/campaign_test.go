@@ -10,12 +10,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner/plannertest"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/tests/testdb"
+	"scc/brief-service/audience"
+	"scc/brief-service/campaign"
+	"scc/brief-service/crm"
+	"scc/brief-service/planner"
+	"scc/brief-service/planner/plannertest"
+	"scc/brief-service/tests/testdb"
 )
 
 // D28: limits apply to the text a person receives; names shorten deterministically to fit.

@@ -6,11 +6,11 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/guard"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/brief-service/audience"
+	"scc/brief-service/guard"
+	"scc/brief-service/planner"
+	"scc/dsl/compile"
+	"scc/dsl/rule"
 )
 
 // Outcome is what the marketer sees for a brief version: exactly one of Planning, Ready, Clarify,

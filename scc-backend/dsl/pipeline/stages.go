@@ -1,10 +1,10 @@
 package pipeline
 
 import (
-	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/validate"
+	"scc/dsl/compile"
+	"scc/dsl/issue"
+	"scc/dsl/rule"
+	"scc/dsl/validate"
 )
 
 // Decode: well-formed JSON, within size, only known top-level fields.

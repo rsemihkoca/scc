@@ -9,9 +9,9 @@ import (
 
 	pg "github.com/go-jet/jet/v2/postgres"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/crm/table"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/catalog"
+	"scc/dsl/crm/table"
+	"scc/dsl/rule"
 )
 
 // minorPerMajor: amounts are stored in minor units (kuruş); rules speak in major units (TL).

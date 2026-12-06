@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/rule"
 )
 
 // describer writes each condition in plain words, with the absolute dates each window covers in

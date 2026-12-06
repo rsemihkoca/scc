@@ -3,8 +3,8 @@ package validate
 import (
 	"slices"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/issue"
+	"scc/dsl/rule"
 )
 
 // AttributeContradiction: no value of a field can satisfy every attribute condition on it.

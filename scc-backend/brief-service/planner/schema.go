@@ -1,7 +1,7 @@
 package planner
 
 import (
-	"github.com/rsemihkoca/scc/scc-backend/dsl/llmschema"
+	"scc/dsl/llmschema"
 )
 
 // ReadSchema: the reading, one flat object, "status" first: the model decides what it is answering

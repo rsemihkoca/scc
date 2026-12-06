@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend/mock-providers/provider"
+	"scc/mock-providers/provider"
 )
 
 // The mock must behave like a provider the sender cannot trust, but never deliver twice.

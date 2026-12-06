@@ -1,4 +1,4 @@
-module github.com/rsemihkoca/scc/scc-backend/brief-service
+module scc/brief-service
 
 // The dsl module comes from the Go workspace (scc-backend/go.work), not from a require/replace.
 

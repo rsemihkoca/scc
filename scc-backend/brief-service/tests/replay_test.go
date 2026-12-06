@@ -7,9 +7,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner/plannertest"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
+	"scc/brief-service/planner"
+	"scc/brief-service/planner/plannertest"
+	"scc/dsl/catalog"
 )
 
 // D18: every model answer is recorded, and without an API key the recorded answers are replayed for

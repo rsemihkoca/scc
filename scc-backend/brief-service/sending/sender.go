@@ -18,10 +18,10 @@ import (
 	"errors"
 	"fmt"
 	pg "github.com/go-jet/jet/v2/postgres"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb"
-	t "github.com/rsemihkoca/scc/scc-backend/brief-service/briefdb/table"
 	"log/slog"
 	"net/http"
+	"scc/brief-service/briefdb"
+	t "scc/brief-service/briefdb/table"
 	"sync"
 	"time"
 
@@ -32,8 +32,8 @@ import (
 	"github.com/riverqueue/river/rivermigrate"
 	"golang.org/x/time/rate"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
+	"scc/brief-service/campaign"
+	"scc/brief-service/crm"
 )
 
 // Config is how the sender behaves; Default is what the service uses.

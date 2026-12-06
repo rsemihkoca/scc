@@ -3,8 +3,8 @@ package validate
 import (
 	"strings"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/issue"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/issue"
+	"scc/dsl/rule"
 )
 
 // Bounds the JSON schema cannot express (structured outputs have no numeric or size limits).

@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
-	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
+	"scc/dsl/compile"
+	"scc/dsl/rule"
 )
 
 // Calendar words are resolved by code in the user's zone (D14). Reference: Saturday 5 Dec 2026,

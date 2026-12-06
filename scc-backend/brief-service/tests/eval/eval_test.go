@@ -13,20 +13,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/tests/testdb"
 	"golang.org/x/sync/errgroup"
 	"io"
 	"log/slog"
 	"os"
+	"scc/brief-service/tests/testdb"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
-	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
+	"scc/brief-service/audience"
+	"scc/brief-service/brief"
+	"scc/brief-service/crm"
+	"scc/brief-service/planner"
+	"scc/brief-service/planning"
 )
 
 type evalCase struct {
