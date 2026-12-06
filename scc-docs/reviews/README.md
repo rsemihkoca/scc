@@ -8,6 +8,7 @@ written by the reviewer; the round's README holds the status of each finding.
 | 0 | 5 Dec | DSL scenarios (25 briefs) | Opus 5.5, gpt-6.2-sol | `2026-12-05-dsl-scenarios/` → validators and golden tests |
 | 0b | 5–6 Dec | Rounds 1–5 code review + campaign advisory | Fable 5.2, gpt-6.2-sol | fixed in round 7 (`journal/rounds.md`) |
 | 1 | 6 Dec | Audience stage, end to end: UI, API, security, two marketers at once | Opus 5.5 (Chrome), gpt-6.2-sol (Playwright), Fable 5.2 (code) | `2026-12-06-audience-qa/` — 25 findings, 19 fixed, 6 open |
+| 2 | 6 Dec | Code simplicity against D26: fewer lines, libraries, patterns, next stages | Fable 5.2 (proposer) | `2026-12-06-code-simplicity/` — 10 proposals, deletions, readability list |
 
 ## Case evaluations (milestones)
 A reviewer playing an Insider One interviewer scores the repository against the case
