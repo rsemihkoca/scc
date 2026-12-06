@@ -75,8 +75,7 @@ onMounted(() => {
         EditorView.updateListener.of((u) => { if (u.docChanged) model.value = u.state.doc.toString() }),
         EditorView.domEventHandlers({
           mousedown(e, v) {
-            const pos = v.posAtCoords({ x: e.clientX, y: e.clientY })
-            const hit = pos === null ? undefined : chipAt(v.state.doc.toString(), pos)
+            const hit = chipUnder(e, v)
             emit('chip', hit)
             if (hit && e.button === 0) {
               e.preventDefault()
@@ -89,8 +88,7 @@ onMounted(() => {
             return false
           },
           contextmenu(e, v) {
-            const pos = v.posAtCoords({ x: e.clientX, y: e.clientY })
-            emit('chip', pos === null ? undefined : chipAt(v.state.doc.toString(), pos))
+            emit('chip', chipUnder(e, v))
             return false
           },
         }),
@@ -105,6 +103,14 @@ watch(model, (v) => {
   if (view && v !== view.state.doc.toString()) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: v } })
 })
 onBeforeUnmount(() => view?.destroy())
+
+// The {{variable}} the pointer is really on: the event's target must be a chip (a click in the empty
+// space after one, at the end of a line, maps to the chip's end position but is not on it).
+function chipUnder(e: MouseEvent, v: EditorView): { from: number; to: number } | undefined {
+  if (!(e.target instanceof Element) || !e.target.closest('.cm-placeholder')) return undefined
+  const pos = v.posAtCoords({ x: e.clientX, y: e.clientY })
+  return pos === null ? undefined : chipAt(v.state.doc.toString(), pos)
+}
 
 // The {{variable}} that covers position pos, if any.
 function chipAt(text: string, pos: number): { from: number; to: number } | undefined {
