@@ -63,6 +63,9 @@ func run(log *slog.Logger) error {
 	} else {
 		log.Warn("ANTHROPIC_API_KEY is not set: briefs are not read by the AI")
 	}
+	if cfg.RecordingsDir != "" {
+		ai = &planner.Recording{Inner: ai, Dir: cfg.RecordingsDir}
+	}
 
 	briefs := brief.NewStore(briefDB)
 	crmReader := crm.NewReader(crmDB)

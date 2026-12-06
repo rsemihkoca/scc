@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { api, errorText, fmt, type BriefView, type Load, type Overview } from '../api'
+import Steps from './Steps.vue'
 
 defineProps<{ overview: Load<Overview> }>()
 const emit = defineEmits<{ created: [view: BriefView] }>()
@@ -23,10 +24,18 @@ async function submit(): Promise<void> {
   }
 }
 
+// Starting points; each shows a different kind of filter the data supports.
+const examples = [
+  "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun.",
+  "Ankara ve İzmir'deki 35 yaş ve üzeri kadınlara yeni serumu e-postayla duyur.",
+  'Geçen ay parfüm satın alanlara yeni koleksiyonu tanıt.',
+  'Send an SMS to customers in Germany who spent more than 3000 TL in the last 6 months.',
+]
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 my-auto">
+  <div class="flex flex-col gap-6">
+    <Steps :current="0" />
     <div>
       <h1 class="text-2xl font-bold text-highlighted">What would you like to send?</h1>
       <p v-if="overview.kind === 'ready'" class="text-sm text-muted mt-1">
@@ -40,7 +49,19 @@ async function submit(): Promise<void> {
       <UChatPromptSubmit :status="saving ? 'submitted' : 'ready'" />
     </UChatPrompt>
 
-    <p v-if="saving" class="text-sm text-muted">Reading your brief and counting the audience…</p>
+    <div v-if="!saving && !text" class="flex flex-col gap-2">
+      <span class="text-xs text-muted">Try one of these</span>
+      <button v-for="(e, i) in examples" :key="i" type="button"
+        class="text-start text-sm rounded-md px-3 py-2 ring ring-default hover:bg-elevated" @click="text = e">
+        {{ e }}
+      </button>
+      <p class="text-xs text-muted">
+        Available data: city, country, gender, language, age, sign-up date, page views, cart adds and purchases by
+        category, spend. Not available: VIP tiers, devices, income, email opens.
+      </p>
+    </div>
+
+    <p v-if="saving" class="text-sm text-muted">Reading your brief and counting the audience… (about 10 seconds)</p>
     <UAlert v-for="(e, i) in error" :key="i" color="error" variant="subtle" :title="e" />
   </div>
 </template>

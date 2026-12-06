@@ -156,3 +156,30 @@ default and as "permission denied" even inside an explicit read-write transactio
 **Decisions taken without asking**: 422 for all request-shape errors (Huma default); dropped options instead of failing; option rule reuse only when exactly one option is answered (free text or several answers → AI writes a new rule).
 
 **Not done (logged)**: kind-string table shared by factory/schema/marshal (simplification, bigger refactor); field labels into the catalog.
+
+## Round 8 — audience QA by three agents, fixes
+
+Opus 5.5 (Chrome), gpt-6.2-sol (Playwright, elitebook) and Fable 5.2 (concurrency + security) reviewed
+the audience stage; findings and their status: `scc-docs/reviews/2026-12-06-audience-qa/README.md`.
+
+**Owner decisions (6 Dec):** D16 minors = warning only; D17 audience frozen at approval; D18 AI answers
+are never lost (recorded to `scc-docs/ai-recordings/<day>.jsonl` by a planner decorator, eval included).
+Mistake logged: the round-7 `TRUNCATE` (to clean the dev DB for the eval) deleted the AI answers
+recorded until then; only 5 plans of 6 Dec survived (`plans-2026-12-06.jsonl`). The recorder exists so
+this cannot happen again.
+
+**Fixed:** see the table (1–19). Eval plan-v5: 28/28 on the kept cases (Q-NODATA now clarifies,
+Q-LESS requires a purchase).
+
+**Decisions taken without asking:**
+- One planning attempt per brief, in process (`sync.Map`): one service instance per brand (D03).
+- Replan only after a failed (or orphaned "planning") attempt: a shown audience never changes behind the
+  marketer's back. Fable's recommendation.
+- A brief typed with a fake "(Clarified: …)" line is the marketer's own contradiction, not an attack:
+  the marker is neutralised so it cannot pose as a system clarification, but the model may still follow
+  the user's words. Eval case Q-FORGED dropped; the unit test covers the neutralising.
+- AI spend limit 20 requests/min, burst 10, for the whole service (no users yet).
+- Sankey replaced by a funnel list (owner asked whether sankey was the wrong choice: each step keeps one
+  group and drops the rest, so ribbons carry no information; a list reads on a phone and as text).
+- The seed has no one under 18 (youngest is exactly 18), so the D16 warning never shows with this data;
+  the count is computed for every audience. Changing the seed would move every golden count.

@@ -54,7 +54,7 @@ function submit(): void {
         <label class="flex items-center gap-2 rounded-md border border-dashed border-default px-3 py-2"
           :class="{ 'ring-2 ring-primary': pick[qi] === 'text' }">
           <input v-model="pick[qi]" type="radio" value="text" :name="'q' + qi" />
-          <UInput v-model="other[qi]" placeholder="Other: in your own words" variant="none" class="flex-1" @focus="pick[qi] = 'text'" />
+          <UInput v-model="other[qi]" :maxlength="300" placeholder="Other: in your own words" variant="none" class="flex-1" @focus="pick[qi] = 'text'" />
         </label>
       </fieldset>
     </div>

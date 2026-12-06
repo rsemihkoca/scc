@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { api, errorText, type AnswerInput, type BriefView } from '../api'
 import Questions from './Questions.vue'
 import AudiencePanel from './AudiencePanel.vue'
 import FeedbackPanel from './FeedbackPanel.vue'
+import Steps from './Steps.vue'
 
 const props = defineProps<{ view: BriefView }>()
 const emit = defineEmits<{ updated: [view: BriefView] }>()
@@ -11,6 +12,34 @@ const emit = defineEmits<{ updated: [view: BriefView] }>()
 const busy = ref(false)
 const error = ref<string[]>([]) // the last action's error, if any
 const result = computed(() => props.view.plan.outcome)
+
+// The step of the whole flow this brief is at.
+const step = computed<number>(() => {
+  switch (result.value.status) {
+    case 'ready': return 2
+    case 'clarify': return 1
+    default: return props.view.brief.version > 1 ? 1 : 0
+  }
+})
+
+// A version being planned (by this tab, another tab or another marketer): poll until it is done.
+let timer: ReturnType<typeof setTimeout> | undefined
+watch(() => [props.view.plan.id, result.value.status] as const, ([, status]) => {
+  clearTimeout(timer)
+  error.value = []
+  if (status !== 'planning') return
+  timer = setTimeout(async () => {
+    try {
+      emit('updated', await api.brief(props.view.brief.id))
+    } catch (e) {
+      error.value = [errorText(e)]
+    }
+  }, 2000)
+}, { immediate: true })
+onUnmounted(() => clearTimeout(timer))
+
+// Unmapped audience filters are shown at the top: the count below does not include them.
+const unmapped = computed(() => (result.value.status === 'ready' ? result.value.feedback.unmapped : []))
 
 const statusColor = { draft: 'neutral', clarifying: 'warning', audience_ready: 'success', rejected: 'error' } as const
 const when = (iso: string): string =>
@@ -22,10 +51,11 @@ async function run(f: () => Promise<BriefView>): Promise<void> {
   try {
     emit('updated', await f())
   } catch (e) {
-    error.value = [errorText(e)]
-    if (errorText(e).includes('no longer current')) {
-      emit('updated', await api.brief(props.view.brief.id)) // someone answered first: show the current state
+    const msg = errorText(e)
+    if (/no longer current|being planned|has changed/.test(msg)) {
+      emit('updated', await api.brief(props.view.brief.id)) // someone else acted first: show the current state
     }
+    error.value = [msg]
   } finally {
     busy.value = false
   }
@@ -37,6 +67,7 @@ const replan = () => run(() => api.replan(props.view.brief.id))
 
 <template>
   <div class="flex flex-col gap-4">
+    <Steps :current="step" />
     <div class="flex items-center justify-between">
       <h1 class="text-xl font-bold text-highlighted">Brief #{{ view.brief.id }}</h1>
       <UBadge :label="view.brief.status.replace('_', ' ')" variant="subtle" :color="statusColor[view.brief.status]" />
@@ -59,7 +90,13 @@ const replan = () => run(() => api.replan(props.view.brief.id))
     </UCard>
 
     <UAlert v-for="(e, i) in error" :key="i" color="error" variant="subtle" :title="e" />
-    <div v-if="busy" class="text-sm text-muted">Reading the brief and counting the audience…</div>
+    <UAlert v-if="busy || result.status === 'planning'" color="neutral" variant="subtle" icon="i-lucide-loader-circle"
+      :ui="{ icon: 'animate-spin' }" title="Reading the brief and counting the audience…"
+      description="This takes about 10 seconds. You can leave this page; the result is kept." />
+
+    <UAlert v-if="unmapped.length" color="warning" variant="subtle" icon="i-lucide-circle-slash"
+      :title="`${unmapped.length} requested filter${unmapped.length > 1 ? 's were' : ' was'} not applied: the audience below is wider than the brief`"
+      :description="unmapped.map((u) => `“${u.phrase}”: ${u.reason}`).join(' · ')" />
 
     <Questions v-if="result.status === 'clarify'" :key="view.plan.id" :questions="result.questions" :busy="busy" @answer="answer" />
 
@@ -78,6 +115,7 @@ const replan = () => run(() => api.replan(props.view.brief.id))
       <template #actions><UButton :loading="busy" size="sm" label="Try again" @click="replan" /></template>
     </UAlert>
 
-    <FeedbackPanel v-if="result.status !== 'error'" :feedback="result.feedback" />
+    <FeedbackPanel v-if="result.status === 'ready' || result.status === 'clarify' || result.status === 'reject'"
+      :feedback="result.feedback" :hide-unmapped="result.status === 'ready'" />
   </div>
 </template>

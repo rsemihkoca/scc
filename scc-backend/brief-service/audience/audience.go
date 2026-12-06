@@ -41,6 +41,7 @@ type Audience struct {
 	Counts     compile.Counts  `json:"counts"`
 	Stages     []Stage         `json:"stages"`
 	Warnings   []string        `json:"warnings"`
+	Minors     int64           `json:"minors" doc:"people in the audience under 18: shown as a warning, never blocked (D16)"`
 }
 
 // Stage is the population entering one filter, split into segments; Kept segments go on.
@@ -97,6 +98,15 @@ func (s Service) Evaluate(ctx context.Context, rawRule []byte, cat catalog.Catal
 	}
 	for i, c := range conds {
 		a.Conditions[i] = rule.Visit[string](c, d)
+	}
+	if counts.Total > 0 {
+		minors := res.Rule
+		minors.Conditions = append(slices.Clone(minors.Conditions), rule.Age{Range: rule.AgeAtMost{Years: 17}})
+		m, err := s.Counter.Count(ctx, compile.Audience(minors, now, loc))
+		if err != nil {
+			return Audience{}, err
+		}
+		a.Minors = m.Total
 	}
 	if detail == WithStages {
 		if a.Stages, err = s.stages(ctx, conds, counts, a.Channels, now, loc); err != nil {

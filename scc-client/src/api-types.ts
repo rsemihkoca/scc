@@ -108,6 +108,11 @@ export interface components {
             conditions: string[];
             counts: components["schemas"]["Counts"];
             hash: string;
+            /**
+             * Format: int64
+             * @description people in the audience under 18: shown as a warning, never blocked (D16)
+             */
+            minors: number;
             /** @description the canonical rule (DSL wire form) */
             rule: unknown;
             stages: components["schemas"]["Stage"][];
@@ -260,13 +265,22 @@ export interface components {
             /** Format: int64 */
             id: number;
             model: string;
-            outcome: components["schemas"]["ClarifyOutcome"] | components["schemas"]["RejectedOutcome"] | components["schemas"]["FailedOutcome"] | components["schemas"]["ReadyOutcome"];
+            outcome: components["schemas"]["PlanningOutcome"] | components["schemas"]["ReadyOutcome"] | components["schemas"]["ClarifyOutcome"] | components["schemas"]["RejectedOutcome"] | components["schemas"]["FailedOutcome"];
             prompt_version: string;
             /**
              * Format: date-time
              * @description the moment every relative window was resolved against
              */
             reference_at: string;
+        };
+        PlanningOutcome: {
+            /** Format: date-time */
+            since: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "planning";
         };
         QuestionView: {
             options: components["schemas"]["OptionView"][];

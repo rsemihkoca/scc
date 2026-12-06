@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Feedback } from '../api'
 
-defineProps<{ feedback: Feedback }>()
+defineProps<{ feedback: Feedback; hideUnmapped?: boolean }>() // hidden when the page shows it on top
 </script>
 
 <template>
@@ -19,7 +19,7 @@ defineProps<{ feedback: Feedback }>()
         <li v-for="(a, i) in feedback.assumptions" :key="i">{{ a }}</li>
       </ul>
     </UCard>
-    <UAlert v-for="(u, i) in feedback.unmapped" :key="i" color="warning" variant="subtle" icon="i-lucide-circle-slash"
+    <UAlert v-for="(u, i) in hideUnmapped ? [] : feedback.unmapped" :key="i" color="warning" variant="subtle" icon="i-lucide-circle-slash"
       :title="`Not applied: “${u.phrase}”`" :description="u.reason" />
     <UCard v-if="feedback.content.length">
       <template #header><span class="font-semibold">For the message</span></template>

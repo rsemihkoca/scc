@@ -99,13 +99,19 @@ const history = computed<NavigationMenuItem[]>(() => [
       </UDashboardSidebar>
 
       <div class="flex-1 flex m-0 lg:m-4 lg:ml-0 rounded-lg lg:ring ring-default bg-default min-w-0 overflow-y-auto">
-        <UContainer class="max-w-4xl py-10 flex flex-col gap-6">
+        <UContainer class="max-w-4xl py-6 lg:py-10 flex flex-col gap-6">
+          <div class="flex items-center gap-2 lg:hidden"><!-- phones: the sidebar opens from here -->
+            <UDashboardSidebarToggle />
+            <span class="font-semibold text-highlighted">Smart Campaign Composer</span>
+          </div>
           <UAlert v-if="overview.kind === 'failed'" color="error" variant="subtle" :title="overview.error" />
 
           <NewBrief v-if="openId === 0" :overview="overview" @created="show" />
           <template v-else>
             <p v-if="current.kind === 'loading'" class="text-sm text-muted">Loading…</p>
-            <UAlert v-else-if="current.kind === 'failed'" color="error" variant="subtle" :title="current.error" />
+            <UAlert v-else-if="current.kind === 'failed'" color="error" variant="subtle" :title="current.error">
+              <template #actions><UButton size="sm" variant="outline" label="New brief" to="/" /></template>
+            </UAlert>
             <BriefView v-else :key="current.value.brief.id" :view="current.value" @updated="show" />
           </template>
         </UContainer>

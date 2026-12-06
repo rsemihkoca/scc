@@ -14,6 +14,7 @@ type Config struct {
 	AnthropicAPIKey  string        `env:"ANTHROPIC_API_KEY"`           // empty: the AI is unavailable and says so
 	Model            string        `env:"LLM_MODEL" envDefault:"claude-haiku-5-5"`
 	TimeZone         string        `env:"USER_TIME_ZONE" envDefault:"Europe/Istanbul"` // the user's zone (Ayşe)
+	RecordingsDir    string        `env:"AI_RECORDINGS_DIR"`                           // every AI answer is appended here (D18); empty: not recorded
 	Port             string        `env:"PORT" envDefault:"8080"`
 	ShutdownTimeout  time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"10s"`
 }

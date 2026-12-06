@@ -1,41 +1,46 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { fmt, type Audience } from '../api'
-import Sankey from './Sankey.vue'
+import Funnel from './Funnel.vue'
 
-defineProps<{ audience: Audience }>()
-const wants = (a: Audience, ch: 'sms' | 'email'): boolean => a.channels.length === 0 || a.channels.includes(ch)
+const props = defineProps<{ audience: Audience }>()
+
+// The headline is who can actually be reached on the channels the brief asked for.
+const channels = computed(() => (props.audience.channels.length ? props.audience.channels : (['sms', 'email'] as const)))
+const reachable = computed(() => {
+  const c = props.audience.counts
+  if (channels.value.length === 2) return c.sms + c.email - c.both
+  return channels.value[0] === 'sms' ? c.sms : c.email
+})
+const channelText = computed(() => (channels.value.length === 2 ? 'by SMS or email' : `by ${channels.value[0] === 'sms' ? 'SMS' : 'email'} only`))
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <div class="grid grid-cols-3 gap-3">
-      <UCard>
-        <div class="text-xs text-muted">Matching people</div>
-        <div class="text-2xl font-bold text-highlighted">{{ fmt(audience.counts.total) }}</div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <UCard class="col-span-2">
+        <div class="text-xs text-muted">Reachable {{ channelText }}</div>
+        <div class="text-3xl font-bold text-highlighted tabular-nums">{{ fmt(reachable) }}</div>
+        <div class="text-xs text-muted">of {{ fmt(audience.counts.total) }} matching people; the rest have not given consent</div>
       </UCard>
-      <UCard :class="{ 'opacity-40': !wants(audience, 'sms') }">
-        <div class="text-xs text-muted">SMS (consent granted)</div>
-        <div class="text-2xl font-bold text-highlighted">{{ fmt(audience.counts.sms) }}</div>
+      <UCard :class="{ 'opacity-40': !channels.includes('sms') }">
+        <div class="text-xs text-muted">SMS consent</div>
+        <div class="text-xl font-bold text-highlighted tabular-nums">{{ fmt(audience.counts.sms) }}</div>
       </UCard>
-      <UCard :class="{ 'opacity-40': !wants(audience, 'email') }">
-        <div class="text-xs text-muted">Email (consent granted)</div>
-        <div class="text-2xl font-bold text-highlighted">{{ fmt(audience.counts.email) }}</div>
+      <UCard :class="{ 'opacity-40': !channels.includes('email') }">
+        <div class="text-xs text-muted">Email consent</div>
+        <div class="text-xl font-bold text-highlighted tabular-nums">{{ fmt(audience.counts.email) }}</div>
       </UCard>
     </div>
 
-    <UCard>
-      <template #header><span class="font-semibold">How the audience narrows</span></template>
-      <Sankey :stages="audience.stages" />
-    </UCard>
+    <UAlert v-if="audience.minors > 0" color="warning" variant="subtle" icon="i-lucide-baby"
+      :title="`${fmt(audience.minors)} people in this audience are under 18`"
+      description="They are not removed. Check that the campaign and its message are suitable for minors before you send it." />
 
     <UCard>
-      <template #header><span class="font-semibold">Rule</span></template>
-      <p v-if="!audience.conditions.length" class="text-sm text-muted">No filter: every contact.</p>
-      <ul class="list-disc ps-5 text-sm">
-        <li v-for="(c, i) in audience.conditions" :key="i">{{ c }}</li>
-      </ul>
-      <p v-if="audience.channels.length" class="text-sm text-muted mt-2">Channels: {{ audience.channels.join(', ') }}</p>
-      <UAlert v-for="(w, i) in audience.warnings" :key="i" class="mt-3" color="warning" variant="subtle" :title="w" />
+      <template #header><span class="font-semibold">How the audience narrows</span></template>
+      <Funnel :stages="audience.stages" :conditions="audience.conditions" />
+      <UAlert v-for="(w, i) in audience.warnings" :key="i" class="mt-4" color="warning" variant="subtle" :title="w" />
     </UCard>
   </div>
 </template>

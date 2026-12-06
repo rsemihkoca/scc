@@ -62,7 +62,7 @@ func (d describer) Age(a rule.Age) string {
 func (d describer) SignedUp(s rule.SignedUp) string { return "signed up " + d.window(s.Window) }
 
 func (d describer) Event(e rule.Event) string {
-	what := map[rule.EventType]string{"page_view": "viewed", "cart_add": "added to cart", "purchase": "purchased"}[e.Event]
+	what := map[rule.EventType]string{"page_view": "visited the site", "cart_add": "added to cart", "purchase": "purchased"}[e.Event]
 	if what == "" {
 		what = string(e.Event)
 	}
@@ -71,7 +71,7 @@ func (d describer) Event(e rule.Event) string {
 	case rule.Never:
 		return fmt.Sprintf("never %s %s", what, d.window(e.Window))
 	case rule.FewerThan:
-		return fmt.Sprintf("%s fewer than %d times %s (zero included)", what, t.Count, d.window(e.Window))
+		return fmt.Sprintf("%s fewer than %d times %s (including never)", what, t.Count, d.window(e.Window))
 	case rule.AtLeast:
 		if t.Count == 1 {
 			return fmt.Sprintf("%s %s", what, d.window(e.Window))
@@ -93,9 +93,9 @@ func (d describer) Spend(s rule.Spend) string {
 	case rule.NotLess:
 		cmp = fmt.Sprintf("%d or more", a.Value)
 	case rule.LessThan:
-		cmp = fmt.Sprintf("less than %d (nothing included)", a.Value)
+		cmp = fmt.Sprintf("less than %d (including people who spent nothing)", a.Value)
 	case rule.NotMore:
-		cmp = fmt.Sprintf("%d or less (nothing included)", a.Value)
+		cmp = fmt.Sprintf("%d or less (including people who spent nothing)", a.Value)
 	}
 	return fmt.Sprintf("spent %s %s%s %s", cmp, d.currency, on, d.window(s.Window))
 }
@@ -121,7 +121,7 @@ func short(c rule.Condition) string {
 	case rule.SignedUp:
 		return "signed up · " + window(c.Window)
 	case rule.Event:
-		what := map[rule.EventType]string{"page_view": "viewed", "cart_add": "added to cart", "purchase": "purchased"}[c.Event] + category(c.Category)
+		what := map[rule.EventType]string{"page_view": "visited the site", "cart_add": "added to cart", "purchase": "purchased"}[c.Event] + category(c.Category)
 		switch t := c.Times.(type) {
 		case rule.Never:
 			what = "never " + what
