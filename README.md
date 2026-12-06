@@ -20,8 +20,9 @@ open http://localhost:3000  # Grafana: logs, traces and metrics in one place (da
 
 - **Without a key** the service replays recorded Claude answers (`scc-docs/ai-recordings/`): the example
   briefs on the start screen work as they did with the model; anything new says it needs a key.
-- **With a key** the AI is `claude-haiku-5-5`, limited to 5 planning requests a day and 50 a month
-  (`AI_DAILY_LIMIT`, `AI_MONTHLY_LIMIT`, D25).
+- **With a key** the AI is `claude-haiku-5-5`. Locally the budget is generous (200 AI requests a day:
+  planning attempts, message writing and options; `AI_DAILY_LIMIT`, `AI_MONTHLY_LIMIT`); the hosted demo
+  keeps 5 a day (D25).
 - Only the UI (`127.0.0.1:5173`, API behind it at `/api`, OpenAPI `/openapi.json`, reference `/docs`) and
   Grafana (`127.0.0.1:3000`) are published; databases and providers are on internal networks.
 

@@ -171,7 +171,7 @@ Kullanıcının kararı (6 Aralık).
 
 ## D25 · AI çağrı bütçesi
 Kullanıcının kararı (6 Aralık).
-- Karar: Değerlendirme süresince AI'a giden istekler günde 5, ayda 50 ile sınırlıdır (ortam değişkeniyle değiştirilebilir). Sayım veritabanında tutulur, servis yeniden başlasa da sıfırlanmaz. Sınır dolunca kayıtlı briefler (D18, kayıttan oynatma) çalışmaya devam eder.
+- Karar: Yayındaki demo (sahibinin anahtarı, `docker-compose.prod.yml`) AI'a giden istekleri günde 5, ayda 50 ile sınırlar. Kendi anahtarıyla yerelde çalıştıran (`docker compose up`) için varsayılan günde 200, ayda 2000'dir; değerlendirici iki brief'ten sonra durmaz (değerlendirme 2'nin bulgusu). İkisi de ortam değişkeniyle değiştirilebilir (`AI_DAILY_LIMIT`, `AI_MONTHLY_LIMIT`). Sayılan, bir planlama denemesi, bir mesaj yazımı ya da bir seçenek isteğidir (her birinin içindeki model çağrıları ayrıca sayılmaz). Sayım veritabanında tutulur, servis yeniden başlasa da sıfırlanmaz. Sınır dolunca kayıtlı briefler (D18, kayıttan oynatma) çalışmaya devam eder.
 
 ## D26 · Kod ilkeleri
 Kullanıcının kararı (6 Aralık). Her review bu listeye göre yapılır.

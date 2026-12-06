@@ -8,6 +8,9 @@ services:
     build: { context: ./scc-backend, dockerfile: brief-service/Dockerfile, target: prod }
     volumes: !override
       - ./scc-docs/ai-recordings:/ai-recordings # recorded AI answers are still kept and replayed (D18)
+    environment: # D25: the hosted demo runs on the owner's key: 5 AI requests a day, 50 a month
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-5}
+      AI_MONTHLY_LIMIT: ${AI_MONTHLY_LIMIT:-50}
   client:
     image: scc-client:prod # own tag: never replaces the dev image
     build: { context: ./scc-client, target: prod }

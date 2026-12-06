@@ -66,8 +66,9 @@ services:
       CRM_DATABASE_URL: postgres://crm_reader:crm-reader-local-dev@crm-db:5432/crm?sslmode=disable
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_RECORDINGS_DIR: /ai-recordings
-      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-5} # D25: the reviewers' budget
-      AI_MONTHLY_LIMIT: ${AI_MONTHLY_LIMIT:-50}
+      # D25: running locally, with your own key, the limit is generous; the hosted demo (prod file) keeps 5 a day.
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-200}
+      AI_MONTHLY_LIMIT: ${AI_MONTHLY_LIMIT:-2000}
       BRIEF_OWNER_DATABASE_URL: postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable # River's migrations only
       TRACE_ENDPOINT: lgtm:4318 # traces, logs and metrics to Grafana (D37)
       SMS_PROVIDER_URL: http://mock-sms-provider:8080
