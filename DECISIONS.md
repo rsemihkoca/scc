@@ -160,3 +160,12 @@ Kullanıcının kararı (6 Aralık).
 ## D25 · AI çağrı bütçesi
 Kullanıcının kararı (6 Aralık).
 - Karar: Değerlendirme süresince AI'a giden istekler günde 5, ayda 50 ile sınırlıdır (ortam değişkeniyle değiştirilebilir). Sayım veritabanında tutulur, servis yeniden başlasa da sıfırlanmaz. Sınır dolunca kayıtlı briefler (D18, kayıttan oynatma) çalışmaya devam eder.
+
+## D26 · Kod ilkeleri
+Kullanıcının kararı (6 Aralık). Her review bu listeye göre yapılır.
+- İnsan okuması önce gelir: kod kendini açıklar ve kendinden hesap verir; iyi uygulanmış, okunurluğu artıran design pattern'ler (OOP temelli düşünce) tercih edilir.
+- High cohesion, loose coupling; single responsibility (doğru ayrıştırma) ve single source of truth.
+- Open/closed: yeni bir tür/kural/kanal eklemek var olan kodu değiştirmeden genişletmeyle olur.
+- Sıfır kırılganlık; strictly typed (null yok, eksik alan yeni bir tiptir).
+- Deterministik, stokastik değil: async, timeout ve hata durumlarında ne olacağı kodda açıkça yazılıdır.
+- Basit ve okunur; aynı işi yapan güvenilir, yaygın bir üçüncü parti kütüphane/pattern/entegrasyon varsa onu kullan (D10).
