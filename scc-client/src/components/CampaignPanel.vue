@@ -262,7 +262,8 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
           <section class="flex flex-col gap-2 min-w-0">
             <USeparator :icon="ch.icon" :label="ch.label" />
             <!-- Per text: insert a variable, and how much of the limit it uses. -->
-            <div v-if="latest && writing.kind !== 'writing'" class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs">
+            <div v-if="latest && writing.kind !== 'writing'" class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs w-full"
+              :class="{ 'mx-auto max-w-sm': ch.id === 'sms' }">
               <span v-for="f in ch.fields" :key="`t${f}`" class="flex items-center gap-2">
                 <span class="text-muted">{{ labels[f] }}</span>
                 <UDropdownMenu :items="insertItems(f)" :disabled="approved">
@@ -275,7 +276,7 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
             </div>
 
             <!-- The message as people get it; a double-click on a text edits it right there. -->
-            <SmsPreview v-if="ch.id === 'sms'" wide :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'"
+            <SmsPreview v-if="ch.id === 'sms'" class="mx-auto max-w-sm" :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'"
               @edit="startEdit('sms')">
               <template v-if="editing === 'sms'" #text>
                 <UContextMenu :items="variableMenu('sms')">
