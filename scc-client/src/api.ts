@@ -24,7 +24,7 @@ export type Progress = S['Progress']
 export type ChannelCounts = S['ChannelCounts']
 export type DeliveryRow = S['Row']
 export type Attempt = S['Attempt']
-export type DeliveryFilter = { status: DeliveryRow['status'] | ''; channel: DeliveryRow['channel'] | '' }
+export type DeliveryFilter = { status: DeliveryRow['status'] | ''; channel: DeliveryRow['channel'] | ''; person: string }
 
 const client = createClient<paths>({ baseUrl: '' })
 

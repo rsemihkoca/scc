@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { api, errorText, fmt, type AnswerInput, type BriefView } from '@/api'
-import { useBriefAction, useCampaign } from '@/queries'
+import { api, errorText, type AnswerInput, type BriefView } from '@/api'
+import { useBriefAction } from '@/queries'
 import Questions from '@/components/Questions.vue'
 import AudiencePanel from '@/components/AudiencePanel.vue'
 import FeedbackPanel from '@/components/FeedbackPanel.vue'
-import Steps, { type Step } from '@/components/Steps.vue'
+import Steps from '@/components/Steps.vue'
+import { useFlowSteps } from '@/steps'
 import CampaignPanel from '@/components/CampaignPanel.vue'
 import PlanningProgress from '@/components/PlanningProgress.vue'
 
@@ -14,32 +15,7 @@ const result = computed(() => props.view.plan.outcome)
 const action = useBriefAction() // answer, retry, undo
 const busy = computed(() => action.isPending.value)
 
-// The whole flow, with each step's state in a word: the brief's plan, then its campaign.
-const campaign = useCampaign(computed(() => props.view.brief.id))
-const answered = computed(() => props.view.versions.filter((v) => v.source === 'clarification').length)
-const steps = computed<Step[]>(() => {
-  const r = result.value
-  const c = campaign.data.value?.kind === 'some' ? campaign.data.value.value.campaign : undefined
-  return [
-    { id: 'brief', title: 'Brief', icon: 'i-lucide-pencil-line', note: `v${props.view.brief.version}` },
-    { id: 'clarify', title: 'Clarify', icon: 'i-lucide-circle-help',
-      note: r.status === 'clarify' ? `${r.questions.length} to answer` : answered.value ? `${answered.value} answered` : 'not needed' },
-    { id: 'audience', title: 'Audience', icon: 'i-lucide-users',
-      note: r.status === 'ready' ? fmt(r.audience.counts.total) : r.status === 'planning' ? 'planning…' : '—' },
-    { id: 'message', title: 'Message', icon: 'i-lucide-message-square-text',
-      note: c && c.message_version > 0 ? `v${c.message_version}` : '—' },
-    { id: 'approve', title: 'Approve', icon: 'i-lucide-badge-check', note: c && c.status !== 'draft' ? 'done' : '—' },
-    { id: 'send', title: 'Send', icon: 'i-lucide-send', note: c && c.status !== 'draft' && c.status !== 'approved' ? c.status : '—' },
-  ]
-})
-const step = computed<number>(() => {
-  const r = result.value
-  const c = campaign.data.value?.kind === 'some' ? campaign.data.value.value.campaign : undefined
-  if (r.status === 'clarify') return 1
-  if (r.status !== 'ready') return props.view.brief.version > 1 ? 1 : 0
-  if (!c || c.message_version === 0) return 3
-  return c.status === 'draft' ? 4 : 5
-})
+const { steps, step } = useFlowSteps(computed(() => props.view))
 
 // Unmapped audience filters are shown at the top: the count below does not include them.
 const unmapped = computed(() => (result.value.status === 'ready' ? result.value.feedback.unmapped : []))
@@ -58,7 +34,7 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
 
 <template>
   <div class="flex flex-col gap-4">
-    <Steps :steps="steps" :current="step" />
+    <Steps :steps="steps" :current="step" :brief-id="view.brief.id" />
     <div id="step-brief" class="flex items-center justify-between scroll-mt-24">
       <h1 class="text-xl font-bold text-highlighted">Brief #{{ view.brief.id }}</h1>
       <UBadge :label="view.brief.status.replace('_', ' ')" variant="subtle" :color="statusColor[view.brief.status]" />

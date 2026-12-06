@@ -92,9 +92,6 @@ const color = { approved: 'neutral', sending: 'primary', paused: 'warning', comp
         </div>
       </div>
 
-      <USeparator label="Deliveries" />
-      <DeliveryList :campaign-id="campaignId" :live="live(p.status)" />
-
       <UAlert v-if="control.isError.value" color="error" variant="subtle" :title="errorText(control.error.value)" />
       <div v-if="live(p.status)" class="flex gap-2">
         <UButton v-if="p.status === 'paused'" label="Resume" icon="i-lucide-play" :loading="control.isPending.value"
@@ -105,5 +102,9 @@ const color = { approved: 'neutral', sending: 'primary', paused: 'warning', comp
           @click="stop" />
       </div>
     </div>
+  </UCard>
+  <UCard v-if="p">
+    <template #header><span class="font-semibold">Deliveries</span></template>
+    <DeliveryList :campaign-id="campaignId" :live="live(p.status)" />
   </UCard>
 </template>

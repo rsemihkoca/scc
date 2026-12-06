@@ -8,3 +8,12 @@
 
 /* Sections a step scrolls to stop below the sticky steps. */
 [id^="step-"] { scroll-margin-top: 6rem; }
+
+/* Brief ⇄ sending: pages slide sideways. */
+.slide-left-enter-active, .slide-left-leave-active, .slide-right-enter-active, .slide-right-leave-active {
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+.slide-left-enter-from { opacity: 0; transform: translateX(40px); }
+.slide-left-leave-to { opacity: 0; transform: translateX(-40px); }
+.slide-right-enter-from { opacity: 0; transform: translateX(-40px); }
+.slide-right-leave-to { opacity: 0; transform: translateX(40px); }

@@ -1,15 +1,19 @@
 <script setup lang="ts">
 // A campaign's deliveries, filtered by status and channel, newest first; open one to see every
 // provider call it took. Refreshes while the campaign sends.
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
 import { api, fmt, type DeliveryFilter, type DeliveryRow } from '@/api'
 
 const props = defineProps<{ campaignId: number; live: boolean }>()
-const filter = reactive<DeliveryFilter>({ status: '', channel: '' })
+const filter = reactive<DeliveryFilter>({ status: '', channel: '', person: '' })
+// The person search waits for a pause in typing.
+const person = ref('')
+let typing: ReturnType<typeof setTimeout> | undefined
+watch(person, (v) => { clearTimeout(typing); typing = setTimeout(() => (filter.person = v.trim()), 300) })
 
 const list = useInfiniteQuery({
-  queryKey: computed(() => ['deliveries', props.campaignId, filter.status, filter.channel]),
+  queryKey: computed(() => ['deliveries', props.campaignId, filter.status, filter.channel, filter.person]),
   queryFn: ({ pageParam }) => api.deliveries(props.campaignId, filter, pageParam),
   initialPageParam: 0,
   getNextPageParam: (last) => (last.next > 0 ? last.next : undefined),
@@ -44,15 +48,18 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB')
     <div class="flex flex-wrap gap-2">
       <USelect v-model="filter.status" :items="statuses" value-key="value" size="sm" class="w-40" />
       <USelect v-model="filter.channel" :items="channels" value-key="value" size="sm" class="w-36" />
+      <UInput v-model="person" icon="i-lucide-search" placeholder="Name or #id" size="sm" class="w-48" />
     </div>
     <div class="rounded-md ring ring-default overflow-hidden text-sm">
-      <div class="grid grid-cols-[5rem_4rem_8rem_1fr_3rem_5rem] gap-2 px-3 py-1.5 bg-elevated text-xs text-muted">
-        <span>Contact</span><span>Channel</span><span>Status</span><span>Detail</span><span>Calls</span><span>At</span>
+      <div class="grid grid-cols-[minmax(8rem,1.4fr)_3.5rem_7rem_minmax(5rem,1fr)_2.5rem_4.5rem] gap-2 px-3 py-1.5 bg-elevated text-xs text-muted">
+        <span>Person</span><span>Channel</span><span>Status</span><span>Detail</span><span>Calls</span><span>At</span>
       </div>
       <template v-for="r in rows" :key="r.id">
-        <button type="button" class="w-full grid grid-cols-[5rem_4rem_8rem_1fr_3rem_5rem] gap-2 px-3 py-1.5 text-start border-t border-default hover:bg-elevated/60"
+        <button type="button" class="w-full grid grid-cols-[minmax(8rem,1.4fr)_3.5rem_7rem_minmax(5rem,1fr)_2.5rem_4.5rem] gap-2 px-3 py-1.5 text-start border-t border-default hover:bg-elevated/60"
           @click="open = open === r.id ? 0 : r.id">
-          <span class="tabular-nums">#{{ r.contact_id }}</span>
+          <span class="truncate" :title="`#${r.contact_id} · ${r.person.city} · ${r.channel === 'sms' ? r.person.phone : r.person.email}`">
+            {{ r.person.name || `#${r.contact_id}` }} <span class="text-xs text-muted">{{ r.channel === 'sms' ? r.person.phone : r.person.email }}</span>
+          </span>
           <span class="uppercase text-xs">{{ r.channel }}</span>
           <span :class="tone[r.status]" class="truncate">{{ r.status.replaceAll('_', ' ') }}</span>
           <span class="truncate text-muted" :title="r.detail || r.provider_id">{{ r.detail || r.provider_id }}</span>

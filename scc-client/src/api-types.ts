@@ -74,6 +74,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/briefs/{id}/dossier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything about a brief, end to end, with trace links (for people and for AI debugging) */
+        get: operations["brief-dossier"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/briefs/{id}/replan": {
         parameters: {
             query?: never;
@@ -358,6 +375,20 @@ export interface components {
              */
             plan_id: number;
         };
+        Approval: {
+            /** @description the warnings the marketer accepted, as shown */
+            acknowledged: string[];
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: int64 */
+            email_recipients: number;
+            /** Format: int64 */
+            message_version: number;
+            /** Format: int64 */
+            sms_recipients: number;
+            /** @description the approval's trace; its deliveries continue it */
+            trace_id: string;
+        };
         ApproveInputBody: {
             /** @description the ids of every warning of the review */
             acknowledged: string[];
@@ -430,6 +461,17 @@ export interface components {
             /** @enum {string} */
             status: "draft" | "approved" | "sending" | "paused" | "completed" | "stopped";
         };
+        CampaignStep: {
+            /** @description one item once approved */
+            approval: components["schemas"]["Approval"][];
+            campaign: components["schemas"]["Campaign"];
+            messages: components["schemas"]["Revision"][];
+            /** @description failed and skipped deliveries (at most 100), with every provider call */
+            problems: components["schemas"]["ProblemDelivery"][];
+            progress: components["schemas"]["Progress"];
+            /** @description the approval's trace (its deliveries continue it) */
+            trace: string;
+        };
         ChannelCounts: {
             /** Format: int64 */
             cancelled: number;
@@ -472,6 +514,13 @@ export interface components {
             problems: components["schemas"]["Problem"][];
             specs: components["schemas"]["Spec"][];
             versions: components["schemas"]["Revision"][];
+        };
+        Dossier: {
+            brief: components["schemas"]["Brief"];
+            /** @description one item once the brief has a campaign */
+            campaign: components["schemas"]["CampaignStep"][];
+            plans: components["schemas"]["PlanStep"][];
+            versions: components["schemas"]["Version"][];
         };
         EditInputBody: {
             /**
@@ -611,6 +660,14 @@ export interface components {
             next: number;
             rows: components["schemas"]["Row"][];
         };
+        Person: {
+            city: string;
+            /** @description masked: a***@example.com */
+            email: string;
+            name: string;
+            /** @description masked: +90 *** *** 45 67 */
+            phone: string;
+        };
         Plan: {
             /** Format: int64 */
             brief_version: number;
@@ -629,6 +686,23 @@ export interface components {
              */
             reference_at: string;
         };
+        PlanStep: {
+            /** Format: int64 */
+            brief_version: number;
+            /** Format: int64 */
+            duration_ms: number;
+            /** Format: int64 */
+            id: number;
+            model: string;
+            prompt_version: string;
+            /** @description the model's answers as received */
+            raw_output: string;
+            /** @description what the marketer saw */
+            result: unknown;
+            status: string;
+            /** @description link to the attempt's trace; empty when untraced */
+            trace: string;
+        };
         Planning: {
             /** @description where the attempt is now (not stored) */
             progress: components["schemas"]["AttemptProgress"];
@@ -646,6 +720,10 @@ export interface components {
             /** @enum {string} */
             kind: "empty" | "unknown_placeholder" | "not_gsm" | "too_long";
             message: string;
+        };
+        ProblemDelivery: {
+            attempts: components["schemas"]["Attempt"][];
+            delivery: components["schemas"]["Row"];
         };
         Progress: {
             /** Format: int64 */
@@ -730,6 +808,8 @@ export interface components {
             detail: string;
             /** Format: int64 */
             id: number;
+            /** @description who it is for (address masked) */
+            person: components["schemas"]["Person"];
             provider_id: string;
             /** @enum {string} */
             status: "pending" | "sent" | "failed" | "skipped_no_consent" | "skipped_invalid_address" | "cancelled";
@@ -1004,6 +1084,37 @@ export interface operations {
             };
         };
     };
+    "brief-dossier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dossier"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "replan-brief": {
         parameters: {
             query?: never;
@@ -1143,6 +1254,8 @@ export interface operations {
                 status?: "pending" | "sent" | "failed" | "skipped_no_consent" | "skipped_invalid_address" | "cancelled" | "";
                 /** @description empty: all */
                 channel?: "sms" | "email" | "";
+                /** @description a name (or part of one) or a contact id; empty: everyone */
+                person?: string;
                 /** @description the last id of the previous page; 0: the first page */
                 before?: number;
                 limit?: number;

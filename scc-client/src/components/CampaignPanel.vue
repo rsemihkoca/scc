@@ -11,7 +11,6 @@ import TextEditor from '@/components/TextEditor.vue'
 import SmsPreview from '@/components/SmsPreview.vue'
 import EmailPreview from '@/components/EmailPreview.vue'
 import ReviewPanel from '@/components/ReviewPanel.vue'
-import SendPanel from '@/components/SendPanel.vue'
 
 const props = defineProps<{ briefId: number }>()
 const briefId = toRef(props, 'briefId')
@@ -127,5 +126,10 @@ const problems = computed(() => details.value?.problems ?? [])
 
   <ReviewPanel v-if="details && latest && writing.kind !== 'writing' && !changed && !approved" id="step-approve"
     :details="details" :brief-id="briefId" />
-  <SendPanel v-if="details && approved" id="step-send" :campaign-id="details.campaign.id" :brief-id="briefId" />
+  <UCard v-if="details && approved" id="step-send">
+    <div class="flex items-center justify-between gap-3">
+      <span class="text-sm">Sending: <b>{{ details.campaign.status }}</b></span>
+      <UButton :to="{ name: 'sending', params: { id: briefId } }" label="Follow live" trailing-icon="i-lucide-arrow-right" size="sm" />
+    </div>
+  </UCard>
 </template>

@@ -3,16 +3,24 @@
 // or a number, and a click scrolls to it.
 import type { StepperItem } from '@nuxt/ui'
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 
 export type Step = { id: string; title: string; icon: string; note: string }
-const props = defineProps<{ steps: Step[]; current: number }>()
+// briefId: steps link across the brief's two pages (sending has its own); 0 on the new-brief screen.
+const props = defineProps<{ steps: Step[]; current: number; briefId?: number }>()
+const router = useRouter()
 
 const items = computed<StepperItem[]>(() =>
   props.steps.map((s) => ({ title: s.title, description: s.note, icon: s.icon, value: s.id })))
 
 function go(i: string | number | undefined): void {
   const s = props.steps.find((x) => x.id === i) ?? props.steps[Number(i)]
-  if (s) document.getElementById(`step-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  if (!s || !props.briefId) return
+  if (s.id === 'send') {
+    router.push({ name: 'sending', params: { id: props.briefId } })
+  } else {
+    router.push({ name: 'brief', params: { id: props.briefId }, hash: `#step-${s.id}` })
+  }
 }
 </script>
 

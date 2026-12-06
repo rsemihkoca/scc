@@ -6,11 +6,13 @@ import { errorText } from '@/api'
 import { useBrief, useBriefList, useOverview } from '@/queries'
 import NewBrief from '@/components/NewBrief.vue'
 import BriefView from '@/components/BriefView.vue'
+import SendingView from '@/components/SendingView.vue'
 
 const route = useRoute()
 
 // The open brief comes from the URL; 0 means the "new brief" screen.
-const openId = computed<number>(() => (route.name === 'brief' ? Number(route.params['id']) : 0))
+const openId = computed<number>(() => (route.name === 'brief' || route.name === 'sending' ? Number(route.params['id']) : 0))
+const sending = computed(() => route.name === 'sending')
 
 const overview = useOverview()
 const briefs = useBriefList()
@@ -66,7 +68,11 @@ const history = computed<NavigationMenuItem[]>(() => [
             <UAlert v-if="brief.isError.value" color="error" variant="subtle" :title="errorText(brief.error.value)">
               <template #actions><UButton size="sm" variant="outline" label="New brief" to="/" /></template>
             </UAlert>
-            <BriefView v-else-if="brief.data.value" :key="openId" :view="brief.data.value" />
+            <!-- The sending page slides in from the right; going back slides it out. -->
+            <Transition v-else-if="brief.data.value" :name="sending ? 'slide-left' : 'slide-right'" mode="out-in">
+              <SendingView v-if="sending" :key="`s${openId}`" :view="brief.data.value" />
+              <BriefView v-else :key="`b${openId}`" :view="brief.data.value" />
+            </Transition>
             <p v-else class="text-sm text-muted">Loading…</p>
           </template>
         </UContainer>
