@@ -5,7 +5,6 @@ package brief
 import (
 	"errors"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -51,17 +50,32 @@ const (
 	Rejected      Status = "rejected"       // cannot or must not be done (reason in the plan)
 )
 
-// transitions lists, for each status, the statuses it may move to. Rejected is final: a brief that
-// must not be run is not edited into one that may; the marketer writes a new brief.
-var transitions = map[Status][]Status{
-	Draft:         {Clarifying, AudienceReady, Rejected},
-	Clarifying:    {Clarifying, AudienceReady, Rejected},
-	AudienceReady: {AudienceReady, Clarifying}, // re-planning the same version may ask again
-	Rejected:      {},
+// Event is what happened to a brief. Moves is the lifecycle, in one table: for each event, the
+// statuses it may happen in and the status it leads to. The store applies it as one conditional
+// UPDATE, so the table is also the database's guard. A failed attempt is not an event: the brief
+// stays where it was. Rejected is final: a brief that must not be run is not edited into one that
+// may; only an answer the AI rejected leaves the brief open (the answer can be undone).
+type Event string
+
+const (
+	AudienceFound  Event = "audience_found"
+	QuestionsAsked Event = "questions_asked"
+	BriefRejected  Event = "brief_rejected"
+	AnswerRejected Event = "answer_rejected"
+)
+
+// Move is one row of the lifecycle.
+type Move struct {
+	From []Status
+	To   Status
 }
 
-// CanMoveTo reports whether a brief in status s may move to next.
-func (s Status) CanMoveTo(next Status) bool { return slices.Contains(transitions[s], next) }
+var Moves = map[Event]Move{
+	AudienceFound:  {From: []Status{Draft, Clarifying}, To: AudienceReady},
+	QuestionsAsked: {From: []Status{Draft, Clarifying}, To: Clarifying},
+	BriefRejected:  {From: []Status{Draft}, To: Rejected},
+	AnswerRejected: {From: []Status{Clarifying}, To: Clarifying},
+}
 
 var ErrBadTransition = errors.New("brief: status change not allowed")
 

@@ -80,10 +80,10 @@ func (s *Store) AddVersion(ctx context.Context, id int64, expected int, text str
 	return s.Get(ctx, id)
 }
 
-// Record stores a plan attempt and, if move is set, moves the brief to next, in one transaction,
-// and only if the brief is still at the attempt's version (ErrStaleVersion) and the lifecycle
-// allows the move (ErrBadTransition). Nothing is stored otherwise.
-func (s *Store) Record(ctx context.Context, briefID int64, p PlanRecord, next Status, move bool) (Brief, error) {
+// Record stores a plan attempt and applies what happened (events: none for a failed attempt), in
+// one transaction, only if the brief is still at the attempt's version (ErrStaleVersion) and the
+// lifecycle allows the event in its status (ErrBadTransition). Nothing is stored otherwise.
+func (s *Store) Record(ctx context.Context, briefID int64, p PlanRecord, events ...Event) (Brief, error) {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var current int
 		if err := tx.QueryRow(ctx, `SELECT version FROM briefs WHERE id = $1 FOR UPDATE`, briefID).Scan(&current); err != nil {
@@ -92,13 +92,14 @@ func (s *Store) Record(ctx context.Context, briefID int64, p PlanRecord, next St
 		if current != p.BriefVersion {
 			return ErrStaleVersion
 		}
-		if move {
-			tag, err := tx.Exec(ctx, `UPDATE briefs SET status = $2 WHERE id = $1 AND status = ANY($3)`, briefID, next, allowedFrom(next))
+		for _, e := range events {
+			m := Moves[e]
+			tag, err := tx.Exec(ctx, `UPDATE briefs SET status = $2 WHERE id = $1 AND status = ANY($3)`, briefID, m.To, m.From)
 			if err != nil {
 				return err
 			}
 			if tag.RowsAffected() == 0 {
-				return fmt.Errorf("%w: to %s", ErrBadTransition, next)
+				return fmt.Errorf("%w: %s", ErrBadTransition, e)
 			}
 		}
 		_, err := insertPlan(ctx, tx, briefID, p)
@@ -108,17 +109,6 @@ func (s *Store) Record(ctx context.Context, briefID int64, p PlanRecord, next St
 		return Brief{}, err
 	}
 	return s.Get(ctx, briefID)
-}
-
-// allowedFrom lists the statuses that may move to next.
-func allowedFrom(next Status) []string {
-	var out []string
-	for from := range transitions {
-		if from.CanMoveTo(next) {
-			out = append(out, string(from))
-		}
-	}
-	return out
 }
 
 func insertPlan(ctx context.Context, tx pgx.Tx, briefID int64, p PlanRecord) (int64, error) {

@@ -87,7 +87,7 @@ func TestAPlanForAnOldVersionIsNotStored(t *testing.T) {
 	old := placeholder()
 	old.BriefVersion = 1
 	old.Result = json.RawMessage(`{"status":"error","error":"late"}`)
-	_, err = s.Record(ctx, b.ID, old, brief.Clarifying, true)
+	_, err = s.Record(ctx, b.ID, old, brief.QuestionsAsked)
 	require.ErrorIs(t, err, brief.ErrStaleVersion)
 	p, err := s.LatestPlan(ctx, b.ID)
 	require.NoError(t, err)

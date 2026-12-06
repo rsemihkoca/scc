@@ -42,23 +42,16 @@ func TestBriefText(t *testing.T) {
 	}
 }
 
+// The lifecycle table: every status can be reached, Rejected is final, and nothing leads back to Draft.
 func TestLifecycle(t *testing.T) {
-	cases := []struct {
-		from, to brief.Status
-		ok       bool
-	}{
-		{brief.Draft, brief.Clarifying, true},
-		{brief.Draft, brief.AudienceReady, true},
-		{brief.Draft, brief.Rejected, true},
-		{brief.Clarifying, brief.AudienceReady, true},
-		{brief.AudienceReady, brief.Draft, false}, // a planned brief never goes back to draft
-		{brief.Rejected, brief.Draft, false},
-		{brief.Draft, "sent", false},
+	reached := map[brief.Status]bool{brief.Draft: true}
+	for e, m := range brief.Moves {
+		reached[m.To] = true
+		require.NotEqual(t, brief.Draft, m.To, e)
+		require.NotContains(t, m.From, brief.Rejected, "%s: a rejected brief is final", e)
 	}
-	for _, c := range cases {
-		if got := c.from.CanMoveTo(c.to); got != c.ok {
-			t.Errorf("%s -> %s: got %v, want %v", c.from, c.to, got, c.ok)
-		}
+	for _, st := range []brief.Status{brief.Draft, brief.Clarifying, brief.AudienceReady, brief.Rejected} {
+		require.True(t, reached[st], st)
 	}
 }
 

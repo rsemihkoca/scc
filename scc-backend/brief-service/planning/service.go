@@ -320,12 +320,7 @@ func (s *Service) record(ctx context.Context, b brief.Brief, o Outcome, ans plan
 	rec := brief.PlanRecord{BriefVersion: b.Version, ReferenceAt: now, Status: o.Status(), Model: model,
 		PromptVersion: planner.PromptVersion, RawOutput: ans.Raw, Result: raw,
 		DurationMS: int(time.Since(start).Milliseconds()), CreatedAt: time.Now().UTC()}
-	next, move := nextStatus(o)
-	if _, rejected := o.(Rejected); rejected && b.Version > 1 {
-		// An answer was rejected, not the brief: the brief stays open and the answer can be undone.
-		next = brief.Clarifying
-	}
-	b, err = s.Briefs.Record(ctx, b.ID, rec, next, move)
+	b, err = s.Briefs.Record(ctx, b.ID, rec, events(o, b.Version)...)
 	if err != nil {
 		return View{}, err
 	}
@@ -333,17 +328,21 @@ func (s *Service) record(ctx context.Context, b brief.Brief, o Outcome, ans plan
 	return s.view(ctx, b)
 }
 
-// nextStatus: a failed attempt leaves the brief where it was.
-func nextStatus(o Outcome) (next brief.Status, move bool) {
+// events: what an outcome means for the brief's lifecycle. A rejection of a later version is a
+// rejected answer, not a rejected brief. A failed attempt is no event.
+func events(o Outcome, version int) []brief.Event {
 	switch o.(type) {
 	case Ready:
-		return brief.AudienceReady, true
+		return []brief.Event{brief.AudienceFound}
 	case Clarify:
-		return brief.Clarifying, true
+		return []brief.Event{brief.QuestionsAsked}
 	case Rejected:
-		return brief.Rejected, true
+		if version > 1 {
+			return []brief.Event{brief.AnswerRejected}
+		}
+		return []brief.Event{brief.BriefRejected}
 	}
-	return brief.Draft, false
+	return nil
 }
 
 // decide: read the brief, then write and check the rule(s). Our own failures (database) become
