@@ -52,13 +52,10 @@ const examples = [
         class="text-start text-sm rounded-md px-3 py-2 ring ring-default hover:bg-elevated" @click="text = e">
         {{ e }}
       </button>
-      <p class="text-xs text-muted">
-        Available data: city, country, gender, language, age, sign-up date, page views, cart adds and purchases by
-        category, spend. Not available: VIP tiers, devices, income, email opens.
-      </p>
+      <p class="text-xs text-muted truncate">Data: city, country, gender, language, age, sign-up, views, cart adds, purchases, spend.</p>
     </div>
 
-    <p v-if="create.isPending.value" class="text-sm text-muted">Reading your brief and counting the audience… (about 10 seconds)</p>
+
     <UAlert v-if="create.isError.value" color="error" variant="subtle" :title="errorText(create.error.value)" />
   </div>
 </template>

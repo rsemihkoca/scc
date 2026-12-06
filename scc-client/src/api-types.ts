@@ -176,6 +176,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** No new message goes out until resumed */
+        post: operations["pause-campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deliveries per channel and status, counted now */
+        get: operations["campaign-progress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sending continues where it stopped */
+        post: operations["resume-campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{id}/review": {
         parameters: {
             query?: never;
@@ -187,6 +238,23 @@ export interface paths {
         get: operations["review-campaign"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop for good: what was not sent is cancelled */
+        post: operations["stop-campaign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -262,6 +330,14 @@ export interface components {
             /** Format: int64 */
             message_version: number;
         };
+        AttemptProgress: {
+            /** Format: int64 */
+            done: number;
+            /** @enum {string} */
+            step: "reading" | "writing_rule" | "counting" | "counting_options";
+            /** Format: int64 */
+            total: number;
+        };
         Audience: {
             /** @description empty means both */
             channels: ("sms" | "email")[];
@@ -307,7 +383,21 @@ export interface components {
             rule: unknown;
             rule_hash: string;
             /** @enum {string} */
-            status: "draft" | "approved";
+            status: "draft" | "approved" | "sending" | "paused" | "completed" | "stopped";
+        };
+        ChannelCounts: {
+            /** Format: int64 */
+            cancelled: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            sent: number;
+            /** Format: int64 */
+            skipped_invalid_address: number;
+            /** Format: int64 */
+            skipped_no_consent: number;
         };
         Clarify: {
             feedback: components["schemas"]["Feedback"];
@@ -487,6 +577,8 @@ export interface components {
             reference_at: string;
         };
         Planning: {
+            /** @description where the attempt is now (not stored) */
+            progress: components["schemas"]["AttemptProgress"];
             /** Format: date-time */
             since: string;
             /**
@@ -501,6 +593,14 @@ export interface components {
             /** @enum {string} */
             kind: "empty" | "unknown_placeholder" | "too_long";
             message: string;
+        };
+        Progress: {
+            /** Format: int64 */
+            campaign_id: number;
+            email: components["schemas"]["ChannelCounts"];
+            sms: components["schemas"]["ChannelCounts"];
+            /** @enum {string} */
+            status: "draft" | "approved" | "sending" | "paused" | "completed" | "stopped";
         };
         QuestionView: {
             options: components["schemas"]["OptionView"][];
@@ -1079,6 +1179,99 @@ export interface operations {
             };
         };
     };
+    "pause-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "campaign-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "resume-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "review-campaign": {
         parameters: {
             query?: never;
@@ -1097,6 +1290,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "stop-campaign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
                 };
             };
             /** @description Error */

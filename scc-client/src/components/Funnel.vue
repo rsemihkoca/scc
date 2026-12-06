@@ -30,7 +30,7 @@ const pct = (n: number, of: number): string => (of === 0 ? '0%' : `${Math.round(
 
     <div v-for="(s, i) in rows" :key="i" class="flex flex-col gap-1">
       <div class="flex justify-between gap-3">
-        <span class="min-w-0 text-highlighted">{{ s.label }}</span>
+        <span class="min-w-0 truncate text-highlighted" :title="s.label">{{ s.label }}</span>
         <span class="shrink-0 font-semibold tabular-nums">{{ fmt(s.count) }}</span>
       </div>
       <div class="relative h-3" role="img"

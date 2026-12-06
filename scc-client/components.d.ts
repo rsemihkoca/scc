@@ -18,6 +18,7 @@ declare module 'vue' {
     FeedbackPanel: typeof import('./src/components/FeedbackPanel.vue')['default']
     Funnel: typeof import('./src/components/Funnel.vue')['default']
     NewBrief: typeof import('./src/components/NewBrief.vue')['default']
+    PlanningProgress: typeof import('./src/components/PlanningProgress.vue')['default']
     Questions: typeof import('./src/components/Questions.vue')['default']
     ReviewPanel: typeof import('./src/components/ReviewPanel.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

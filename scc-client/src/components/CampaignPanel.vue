@@ -5,7 +5,7 @@ import { computed, reactive, ref, toRef, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { api, errorText, type CampaignDetails, type Message } from '@/api'
 import { generate } from '@/generate'
-import { length, sampleName } from '@/message'
+import { length } from '@/message'
 import { keys, useCampaign, useCampaignAction, type CampaignState } from '@/queries'
 import TextEditor from '@/components/TextEditor.vue'
 import SmsPreview from '@/components/SmsPreview.vue'
@@ -33,6 +33,7 @@ type Writing = { kind: 'idle' } | { kind: 'writing'; draft: Partial<Message>; no
 const writing = ref<Writing>({ kind: 'idle' })
 
 async function write(): Promise<void> {
+  if (writing.value.kind === 'writing') return // once
   writing.value = { kind: 'writing', draft: {}, notes: [] }
   try {
     const c = details.value ?? (await api.createCampaign(props.briefId))
@@ -58,7 +59,7 @@ const shown = computed<Message>(() => {
 
 function save(): void {
   const c = details.value
-  if (!c) return
+  if (!c || action.isPending.value) return // once
   action.mutate(() => api.editMessages(c.campaign.id, c.campaign.message_version, { ...edit }))
 }
 
@@ -79,14 +80,14 @@ const problems = computed(() => details.value?.problems ?? [])
         <span class="font-semibold">Messages</span>
         <UBadge v-if="approved" label="approved" color="success" variant="subtle" />
         <span v-else-if="details?.versions.length" class="text-xs text-muted">
-          version {{ details.campaign.message_version }} · {{ details.versions.at(-1)?.source === 'ai' ? 'written by the AI' : 'edited' }}
+          v{{ details.campaign.message_version }} · {{ details.versions.at(-1)?.source === 'ai' ? 'AI' : 'edited' }}
         </span>
       </div>
     </template>
 
     <div class="flex flex-col gap-5">
       <div v-if="!latest && writing.kind !== 'writing'" class="flex flex-col items-start gap-2">
-        <p class="text-sm text-muted">The AI writes one SMS (at most 160 characters) and one email for this audience. You can edit both before approving.</p>
+        <p class="text-sm text-muted">One SMS (≤160) and one email, editable before approval.</p>
         <UButton icon="i-lucide-sparkles" label="Write the messages" :loading="state.isPending.value" @click="write" />
       </div>
 
@@ -106,17 +107,17 @@ const problems = computed(() => details.value?.problems ?? [])
             <div class="flex justify-between text-xs">
               <span class="font-medium text-highlighted">{{ { sms: 'SMS', email_subject: 'Email subject', email_body: 'Email body' }[f] }}</span>
               <span :class="counter(f).over ? 'text-warning font-medium' : 'text-muted'">
-                {{ counter(f).n }}<template v-if="counter(f).max"> / {{ counter(f).max }}</template> characters with “{{ sampleName }}”
+                {{ counter(f).n }}<template v-if="counter(f).max">/{{ counter(f).max }}</template>
               </span>
             </div>
             <TextEditor v-model="edit[f]" :single-line="f === 'email_subject'" :disabled="approved" />
           </div>
-          <p class="text-xs text-muted">· is a space, ¶ a new line. <code v-text="placeholderText" /> is filled per person; a name that does not fit 160 is shortened (first name, then initial).</p>
+          <p class="text-xs text-muted truncate">· space · ¶ new line · <code v-text="placeholderText" /> filled per person, shortened if needed</p>
           <UAlert v-for="(p, i) in problems" :key="i" :color="p.kind === 'too_long' ? 'warning' : 'error'" variant="subtle" :title="p.message" />
           <UAlert v-if="action.isError.value" color="error" variant="subtle" :title="errorText(action.error.value)" />
           <div v-if="!approved" class="flex gap-2">
             <UButton label="Save changes" :disabled="!changed" :loading="action.isPending.value" @click="save" />
-            <UButton label="Write again with AI" variant="outline" icon="i-lucide-sparkles" :disabled="changed" @click="write" />
+            <UButton label="Write again" variant="outline" icon="i-lucide-sparkles" :disabled="changed || action.isPending.value" @click="write" />
           </div>
         </div>
       </template>

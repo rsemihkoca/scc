@@ -1,2 +1,7 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+
+/* State changes slide in instead of jumping (planning → result, writing → messages). */
+.swap-enter-active, .swap-leave-active { transition: opacity 200ms ease, transform 200ms ease; }
+.swap-enter-from { opacity: 0; transform: translateY(6px); }
+.swap-leave-to { opacity: 0; transform: translateY(-6px); }

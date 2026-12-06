@@ -16,6 +16,7 @@ const complete = computed(() =>
 )
 
 function submit(): void {
+  if (props.busy || !complete.value) return // once
   const answers: AnswerInput[] = pick.map((p, i) =>
     p === 'text'
       ? { question: i, choice: { kind: 'text', text: other[i]! } }
@@ -32,7 +33,7 @@ function submit(): void {
         <UIcon name="i-lucide-circle-help" class="text-primary" />
         <span class="font-semibold">A few things to clarify</span>
       </div>
-      <p class="text-sm text-muted mt-1">Each option shows exactly how many people it reaches. Your answers become a new version of the brief.</p>
+
     </template>
 
     <div class="flex flex-col gap-6">

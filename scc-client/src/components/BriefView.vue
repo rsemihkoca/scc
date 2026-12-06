@@ -7,6 +7,7 @@ import AudiencePanel from '@/components/AudiencePanel.vue'
 import FeedbackPanel from '@/components/FeedbackPanel.vue'
 import Steps from '@/components/Steps.vue'
 import CampaignPanel from '@/components/CampaignPanel.vue'
+import PlanningProgress from '@/components/PlanningProgress.vue'
 
 const props = defineProps<{ view: BriefView }>()
 const result = computed(() => props.view.plan.outcome)
@@ -35,9 +36,11 @@ const when = (iso: string): string =>
   new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/Istanbul', dateStyle: 'medium', timeStyle: 'short' })
 
 const id = () => props.view.brief.id
-const answer = (answers: AnswerInput[]) => action.mutate(() => api.answer(id(), props.view.plan.id, answers))
-const replan = () => action.mutate(() => api.replan(id()))
-const undo = () => action.mutate(() => api.undo(id(), props.view.plan.id))
+// Every action runs once at a time: a second click while one is on its way does nothing.
+const once = (f: () => Promise<BriefView>) => { if (!action.isPending.value) action.mutate(f) }
+const answer = (answers: AnswerInput[]) => once(() => api.answer(id(), props.view.plan.id, answers))
+const replan = () => once(() => api.replan(id()))
+const undo = () => once(() => api.undo(id(), props.view.plan.id))
 </script>
 
 <template>
@@ -65,17 +68,23 @@ const undo = () => action.mutate(() => api.undo(id(), props.view.plan.id))
     </UCard>
 
     <UAlert v-if="action.isError.value" color="error" variant="subtle" :title="errorText(action.error.value)" />
-    <UAlert v-if="busy || result.status === 'planning'" color="neutral" variant="subtle" icon="i-lucide-loader-circle"
-      :ui="{ icon: 'animate-spin' }" title="Reading the brief and counting the audience…"
-      description="This takes about 10 seconds. You can leave this page; the result is kept." />
+    <Transition name="swap" mode="out-in">
+      <UCard v-if="result.status === 'planning'" key="planning">
+        <PlanningProgress :progress="result.progress" />
+      </UCard>
+    </Transition>
 
     <UAlert v-if="unmapped.length" color="warning" variant="subtle" icon="i-lucide-circle-slash"
-      :title="`${unmapped.length} requested filter${unmapped.length > 1 ? 's were' : ' was'} not applied: the audience below is wider than the brief`"
-      :description="unmapped.map((u) => `“${u.phrase}”: ${u.reason}`).join(' · ')" />
+      :title="`Not applied: ${unmapped.map((u) => `“${u.phrase}”`).join(', ')}`"
+      :description="unmapped.map((u) => u.reason).join(' · ')" />
 
-    <Questions v-if="result.status === 'clarify'" :key="view.plan.id" :questions="result.questions" :busy="busy" @answer="answer" />
+    <Transition name="swap" appear>
+      <Questions v-if="result.status === 'clarify'" :key="view.plan.id" :questions="result.questions" :busy="busy" @answer="answer" />
+    </Transition>
 
-    <AudiencePanel v-if="result.status === 'ready'" :audience="result.audience" />
+    <Transition name="swap" appear>
+      <AudiencePanel v-if="result.status === 'ready'" :audience="result.audience" />
+    </Transition>
     <CampaignPanel v-if="result.status === 'ready'" :brief-id="view.brief.id" />
 
     <UAlert v-if="result.status === 'reject'" color="error" variant="subtle" icon="i-lucide-ban"
