@@ -2,11 +2,12 @@
 // Before approval, every step in one look: what the brief asked, who it reaches now (counted again,
 // D19), the messages as people get them, and how sending will go; then the warnings to accept and
 // one Approve, which freezes the messages and the recipients (D17) and opens the live sending.
-import { computed, ref, toRef } from 'vue'
+import { computed, ref, toRef, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
 import { useRouter } from 'vue-router'
 import { api, errorText, fmt, type BriefView, type CampaignDetails } from '@/api'
 import { briefParts } from '@/brief'
-import { useCampaignAction, useReview } from '@/queries'
+import { keys, useCampaignAction, useReview } from '@/queries'
 import SmsPreview from '@/components/SmsPreview.vue'
 import EmailPreview from '@/components/EmailPreview.vue'
 import Working from '@/components/Working.vue'
@@ -15,10 +16,20 @@ const props = defineProps<{ details: CampaignDetails; view: BriefView }>()
 const review = useReview(toRef(props, 'details'))
 const action = useCampaignAction(computed(() => props.view.brief.id))
 const router = useRouter()
+const qc = useQueryClient()
 const accepted = ref<string[]>([])
 
 const r = computed(() => review.data.value)
-const ready = computed(() => !!r.value && r.value.warnings.every((w) => accepted.value.includes(w.id)))
+// The review must be of the messages on this screen: another tab may have saved a newer version.
+// Then this page reloads them (and the review of them) instead of approving text nobody here saw.
+const shownVersion = computed(() => props.details.campaign.message_version)
+const stale = computed(() => !!r.value && r.value.message_version !== shownVersion.value)
+watch(stale, (s) => {
+  if (!s) return
+  accepted.value = []
+  qc.invalidateQueries({ queryKey: keys.campaign(props.view.brief.id) })
+})
+const ready = computed(() => !!r.value && !stale.value && r.value.warnings.every((w) => accepted.value.includes(w.id)))
 const approved = computed(() => props.details.campaign.status !== 'draft') // approved, then sending at once
 const parts = computed(() => briefParts(props.view.brief.text))
 const audience = computed(() => (props.view.plan.outcome.status === 'ready' ? props.view.plan.outcome.audience : undefined))
@@ -34,7 +45,8 @@ const minutes = computed(() => {
 function approve(): void {
   if (!r.value || action.isPending.value) return // once (the server also answers a repeat as done)
   const id = props.details.campaign.id
-  const version = r.value.message_version
+  if (stale.value) return
+  const version = shownVersion.value // the version shown here, and reviewed (stale is false)
   // Approved: the sending page takes over.
   action.mutate(() => api.approve(id, version, accepted.value), {
     onSuccess: () => router.push({ name: 'sending', params: { uid: props.view.brief.uid } }),

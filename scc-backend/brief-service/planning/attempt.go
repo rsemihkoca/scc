@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"go.opentelemetry.io/otel/attribute"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -86,6 +87,11 @@ func (s *Service) plan(ctx context.Context, b brief.Brief, known []knownRule) (V
 	}
 	go func() {
 		defer s.running.CompareAndDelete(b.ID, audit)
+		defer func() { // a bug in one attempt fails that attempt, not the service
+			if p := recover(); p != nil {
+				s.Log.Error("attempt panicked", "brief", b.ID, "panic", p, "stack", string(debug.Stack()))
+			}
+		}()
 		if _, err := s.attempt(ctx, b, known, audit); err != nil {
 			s.Log.Error("attempt", "brief", b.ID, "err", err)
 		}

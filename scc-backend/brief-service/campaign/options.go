@@ -3,6 +3,7 @@ package campaign
 import (
 	"context"
 	"fmt"
+	"scc/brief-service/guard"
 
 	"go.opentelemetry.io/otel/attribute"
 
@@ -37,6 +38,10 @@ func (s *Service) Alternatives(ctx context.Context, id int64, request string) (a
 	defer cancel()
 	ctx, span := observe.Start(ctx, observe.OpGenerate, attribute.Int64("campaign_id", id), attribute.Bool("options", true))
 	defer func() { observe.End(span, err) }()
+	// The request goes into the prompt like a brief does: the same input guard reads it first.
+	if findings := guard.Scan(request); len(findings) > 0 {
+		return Alternatives{}, &RefusedRequestError{Phrase: findings[0].Phrase}
+	}
 	c, err := s.Store.Get(ctx, id)
 	if err != nil {
 		return Alternatives{}, err
@@ -93,4 +98,12 @@ func problemsOf(m Message, field string) []string {
 		}
 	}
 	return out
+}
+
+// RefusedRequestError: the options request reads like an instruction to the system, not a wish
+// about the messages (the input guard's finding).
+type RefusedRequestError struct{ Phrase string }
+
+func (e *RefusedRequestError) Error() string {
+	return fmt.Sprintf("this request cannot be sent to the AI (%q reads like an instruction to the system); describe how the messages should change", e.Phrase)
 }

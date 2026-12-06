@@ -72,6 +72,22 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	if d.Status != Pending {
 		return nil
 	}
+
+	// The waits come first (a held channel, the per-channel pace), and only then is everything that
+	// decides the send read: the campaign's state, the consent, the person. A pause or a withdrawn
+	// consent that happens while this job waits is seen (evaluation 3).
+	if held := w.s.holds.wait(d.Channel, time.Now()); held > 0 {
+		return river.JobSnooze(held) // the channel is throttled: back in the queue until it opens, no call made
+	}
+	if err := w.s.limiters[d.Channel].Wait(ctx); err != nil {
+		return w.wait(ctx, err)
+	}
+	if d, err = w.s.rows.load(ctx, d.ID); err != nil {
+		return w.wait(ctx, err)
+	}
+	if d.Status != Pending {
+		return nil
+	}
 	switch d.Campaign {
 	case campaign.Paused:
 		return river.JobSnooze(w.s.cfg.PausePoll)
@@ -105,15 +121,8 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 			"sms": "the phone number is not a valid E.164 number", "email": "the email address is not valid"}[d.Channel])
 	}
 
-	if held := w.s.holds.wait(d.Channel, time.Now()); held > 0 {
-		return river.JobSnooze(held) // the channel is throttled: back in the queue until it opens, no call made
-	}
-	if err := w.s.limiters[d.Channel].Wait(ctx); err != nil {
-		return w.wait(ctx, err)
-	}
-	started := time.Now()
 	person := campaign.Person{FirstName: who.FirstName, Now: w.s.clock()}
-	if d.Channel == "email" { // the email body may use any variable: the person's profile, read now
+	if d.Channel == "email" && campaign.UsesProfile(d.Message.EmailBody) { // the body's other variables: the person's profile, read now
 		p, err := w.s.contacts.Profile(ctx, d.ContactID)
 		if err != nil {
 			return w.wait(ctx, err)
@@ -122,13 +131,15 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 			SignupAt: p.SignupAt, LastPurchaseProduct: p.LastPurchaseProduct, LastPurchaseCategory: p.LastPurchaseCategory,
 			LastPurchaseAt: p.LastPurchaseAt, LastCartProduct: p.LastCartProduct, Purchases: p.Purchases, SpentMinor: p.SpentMinor, Now: w.s.clock()}
 	}
+	started := time.Now()
+	w.s.holds.called(d.Channel, started)
 	o := w.s.provider.Send(ctx, d.Channel, IdempotencyKey(d.CampaignID, d.ID), render(d, person, who.Address))
 	w.s.rows.attempt(context.WithoutCancel(ctx), d.ID, d.Channel, job.Attempt, o, time.Since(started), w.s.clock())
 	switch o := o.(type) {
 	case Accepted:
 		return w.finish(ctx, job, d, Sent, o.ID, "")
 	case Throttled:
-		w.s.holds.hold(d.Channel, time.Now().Add(o.RetryAfter)) // the whole channel waits, not only this send
+		w.s.holds.throttled(d.Channel, time.Now(), o.RetryAfter) // the whole channel waits when 429s are a pattern
 		n, err := w.s.rows.snooze(ctx, d.ID)
 		if err != nil {
 			return w.wait(ctx, err)

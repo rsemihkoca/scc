@@ -45,7 +45,7 @@ make eval     # prompt regression: 29 real briefs against the real model (needs 
 | Async queue to a provider with errors and 429 | River (Postgres) queue, one per campaign; two mock providers (SMS, email) with deterministic faults, timeouts and 429 with Retry-After | `sending`, `mock-providers`, D27, D30 |
 | ≤100 msg/s per channel, retries, never twice | A limiter per channel at 95/s; retries with backoff, 429 waits; the delivery id is the provider's idempotency key and the final status is written with the job's completion in one transaction | `sending`, tests in `tests/sending_test.go` |
 | Consent enforced | Checked again right before each send through a separate role (D23); withdrawn consent is never sent | `crm/contacts.go` |
-| Live dashboard, metrics, health | The sending page: progress per channel, pause/resume/stop, every delivery with its provider calls and person (masked), filterable. Prometheus metrics, `/healthz`, `/readyz`; Grafana with the golden signals and the sending funnel | `sending`, `observe`, D37 |
+| Live dashboard, metrics, health | The sending page: progress per channel, pause/resume/stop, every delivery with its provider calls and person (name and city; the address masked), filterable. Prometheus metrics, `/healthz`, `/readyz`; Grafana with the golden signals and the sending funnel | `sending`, `observe`, D37 |
 
 Beyond the case: legal opt-out on every message (SMS refusal line, per-person unsubscribe link), more
 variables in the email body (`{{last_name}}`, `{{city}}`), AI options on request (three SMS and three
@@ -102,6 +102,13 @@ HTML. They are visible in the deliveries list; no real key or secret is in the d
 - Users and login: there is no acting user yet (approvals record no person). Until there is one, the UI
   listens on 127.0.0.1 only, the API refuses cross-site browser requests (a page elsewhere cannot start a
   send) and the production nginx serves only its own host name (DNS rebinding).
+
+- No CI and no client unit tests: `make test` is run by hand (it covers the DSL, the providers, the
+  service against real PostgreSQL and the providers, and a typed build of the client).
+- No manual retry: retries are the system's (backoff on provider errors, the channel hold on 429, recovery
+  after a crash; D40). A delivery that fails all its attempts stays failed; a stopped campaign is final.
+- The prompt eval (`make eval`, 29 real briefs, 29/29 with plan-v8) grades the reading's status and the
+  audience size, not the rule's every condition or the messages.
 
 ## Known limits (beyond this case's scale)
 

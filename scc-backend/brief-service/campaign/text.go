@@ -115,7 +115,7 @@ func ageOf(p Person) string {
 		return ""
 	}
 	age := p.Now.Year() - p.BirthDate.Year()
-	if p.Now.YearDay() < p.BirthDate.YearDay() {
+	if m, d := p.Now.Month(), p.Now.Day(); m < p.BirthDate.Month() || (m == p.BirthDate.Month() && d < p.BirthDate.Day()) {
 		age--
 	}
 	return strconv.Itoa(age)
@@ -331,4 +331,15 @@ func Plain(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// UsesProfile tells whether an email body uses a variable beyond the first name (then the person's
+// profile is read at send time; otherwise it is not).
+func UsesProfile(body string) bool {
+	for _, m := range placeholder.FindAllStringSubmatch(body, -1) {
+		if m[1] != Placeholder {
+			return true
+		}
+	}
+	return false
 }

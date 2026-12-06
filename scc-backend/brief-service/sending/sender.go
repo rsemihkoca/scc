@@ -76,7 +76,7 @@ type Sender struct {
 	contacts Contacts
 	provider Providers
 	limiters map[string]*rate.Limiter
-	holds    holds // a channel the provider throttled waits until its Retry-After has passed
+	holds    *holds // a channel the provider throttled waits until its Retry-After has passed
 	cfg      Config
 	clock    func() time.Time
 	log      *slog.Logger
@@ -96,7 +96,7 @@ func Migrate(ctx context.Context, owner *pgxpool.Pool) error {
 
 // New builds a sender on the brief database. Start runs it.
 func New(db *pgxpool.Pool, contacts Contacts, cfg Config, clock func() time.Time, log *slog.Logger) (*Sender, error) {
-	s := &Sender{db: db, rows: deliveries{db}, contacts: contacts, cfg: cfg, clock: clock, log: log,
+	s := &Sender{db: db, rows: deliveries{db}, contacts: contacts, cfg: cfg, clock: clock, log: log, holds: newHolds(),
 		provider: Providers{SMS: cfg.SMSProviderURL, Email: cfg.EmailProviderURL,
 			HTTP: &http.Client{Timeout: cfg.RequestTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}}, // traceparent to the provider
 		limiters: map[string]*rate.Limiter{"sms": pace(cfg.RatePerSecond), "email": pace(cfg.RatePerSecond)}}
@@ -126,22 +126,63 @@ func New(db *pgxpool.Pool, contacts Contacts, cfg Config, clock func() time.Time
 	return s, nil
 }
 
-// holds: per channel, until when nothing is sent to it. A 429 holds the whole channel (every worker,
-// every campaign) for the provider's Retry-After, instead of each send meeting its own 429: the jobs
-// that come up meanwhile are put back in the queue (snoozed) until then, without a provider call.
-type holds struct{ until sync.Map } // channel → time.Time
+// While a channel is held, the jobs that come up are put back in the queue (snoozed) until it
+// opens, without a provider call.
+// holds is each channel's pause after the provider said it is over its limit. A 429 alone only
+// sends its own message back to the queue: a provider throttling a few calls at random is not a
+// reason to stop the channel (it cut the measured rate to a fifth, evaluation 3). The whole channel
+// waits for Retry-After when the 429s are a pattern: at least 3 in the last second and at least a
+// tenth of the calls made in it (a random 3% never is).
+type holds struct {
+	mu        sync.Mutex
+	until     map[string]time.Time
+	calls     map[string][]time.Time // the channel's calls in the last second
+	throttles map[string][]time.Time // and its 429s
+}
 
-func (h *holds) hold(channel string, until time.Time) {
-	if prev, ok := h.until.Load(channel); ok && prev.(time.Time).After(until) {
-		return
+func newHolds() *holds {
+	return &holds{until: map[string]time.Time{}, calls: map[string][]time.Time{}, throttles: map[string][]time.Time{}}
+}
+
+const holdWindow, holdMinThrottles, holdShare = time.Second, 3, 10 // 3 in a second, ≥ 1 in 10 calls
+
+func recent(ts []time.Time, now time.Time) []time.Time {
+	i := 0
+	for i < len(ts) && now.Sub(ts[i]) > holdWindow {
+		i++
 	}
-	h.until.Store(channel, until)
+	return ts[i:]
+}
+
+// called notes a call to the provider.
+func (h *holds) called(channel string, now time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.calls[channel] = append(recent(h.calls[channel], now), now)
+}
+
+// throttled notes a 429 and holds the channel when 429s are a pattern; true when it does.
+func (h *holds) throttled(channel string, now time.Time, retryAfter time.Duration) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	t := append(recent(h.throttles[channel], now), now)
+	h.throttles[channel] = t
+	calls := len(recent(h.calls[channel], now))
+	if len(t) < holdMinThrottles || len(t)*holdShare < calls {
+		return false
+	}
+	if until := now.Add(retryAfter); until.After(h.until[channel]) {
+		h.until[channel] = until
+	}
+	return true
 }
 
 // wait is how long the channel is still held, 0 when it is open.
 func (h *holds) wait(channel string, now time.Time) time.Duration {
-	if until, ok := h.until.Load(channel); ok && until.(time.Time).After(now) {
-		return until.(time.Time).Sub(now)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if until := h.until[channel]; until.After(now) {
+		return until.Sub(now)
 	}
 	return 0
 }
@@ -250,10 +291,13 @@ func (s *Sender) Kill(ctx context.Context) error { return s.river.StopAndCancel(
 func (s *Sender) EnqueueTx(ctx context.Context, tx pgx.Tx, campaignID int64) (err error) {
 	ctx, span := observe.Start(ctx, observe.OpEnqueue, attribute.Int64("campaign_id", campaignID))
 	defer func() { observe.End(span, err) }()
-	if err := s.enqueuePendingTx(ctx, tx, campaignID, observe.Inject(ctx)); err != nil { // deliveries link to this trace
+	// The move first: it locks the campaign row and checks it is approved (an unknown campaign stops
+	// here, before any queue exists). The pending deliveries are read after it, in the same
+	// transaction: an approval committing meanwhile is seen, never a "sending" campaign without jobs.
+	if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Start); err != nil {
 		return err
 	}
-	if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Start); err != nil {
+	if err := s.enqueuePendingTx(ctx, tx, campaignID, observe.Inject(ctx)); err != nil { // deliveries link to this trace
 		return err
 	}
 	return completeIfDoneTx(ctx, tx, campaignID) // nobody to message: done at once

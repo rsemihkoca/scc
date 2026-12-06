@@ -29,7 +29,7 @@ func LoadReplay(dir string) (*Replay, error) {
 	if err != nil {
 		return nil, err
 	}
-	slices.Sort(files) // by day: later recordings overwrite earlier ones
+	slices.Sort(files) // by day, oldest first
 	r := &Replay{answers: map[string]string{}}
 	for _, name := range files {
 		f, err := os.Open(name)
@@ -43,7 +43,13 @@ func LoadReplay(dir string) (*Replay, error) {
 			if json.Unmarshal(sc.Bytes(), &rec) != nil || rec.Call == "" || rec.Error != "" || rec.Raw == "" {
 				continue // other files (plan exports) or failed calls
 			}
-			r.answers[replayKey(rec.Call, Input{Brief: rec.Brief, FinalRound: rec.FinalRound, Problems: rec.Problems, Request: rec.Request, Current: rec.Current})] = rec.Raw
+			// The first answer to a call is the one replayed: using the app later (same brief, same
+			// prompt version) must not swap the message under the options recorded for it. A new
+			// prompt version is recorded afresh (it is part of the key).
+			key := replayKey(rec.Call, rec.PromptVersion, Input{Brief: rec.Brief, FinalRound: rec.FinalRound, Problems: rec.Problems, Request: rec.Request, Current: rec.Current})
+			if _, seen := r.answers[key]; !seen {
+				r.answers[key] = rec.Raw
+			}
 		}
 		f.Close()
 		if err := sc.Err(); err != nil {
@@ -56,16 +62,17 @@ func LoadReplay(dir string) (*Replay, error) {
 // Len is how many answers can be replayed.
 func (r *Replay) Len() int { return len(r.answers) }
 
-// replayKey is everything a call's answer depends on besides the clock and the catalog: the brief,
+// replayKey is everything a call's answer depends on besides the clock and the catalog: the prompt
+// version (an answer to another prompt is not replayed), the brief,
 // the round, the problems, and for options what was asked and the messages it was asked about.
-func replayKey(call string, in Input) string {
-	return fmt.Sprintf("%s\x00%s\x00%t\x00%s\x00%s\x00%s\x00%s\x00%s", call, in.Brief, in.FinalRound, strings.Join(in.Problems, "\x01"),
+func replayKey(call, promptVersion string, in Input) string {
+	return fmt.Sprintf("%s\x00%s\x00%s\x00%t\x00%s\x00%s\x00%s\x00%s\x00%s", call, promptVersion, in.Brief, in.FinalRound, strings.Join(in.Problems, "\x01"),
 		in.Request, in.Current.SMS, in.Current.EmailSubject, in.Current.EmailBody)
 }
 
 // Complete answers with the recorded answer to exactly this call, or ErrNotRecorded.
 func (r *Replay) Complete(_ context.Context, c Call, in Input) (Raw, error) {
-	raw, ok := r.answers[replayKey(c.Name, in)]
+	raw, ok := r.answers[replayKey(c.Name, PromptVersion, in)]
 	if !ok {
 		return Raw{}, ErrNotRecorded
 	}
@@ -96,3 +103,32 @@ const (
 	replayChunk = 12
 	replayPause = 20 * time.Millisecond
 )
+
+// ReplayFirst answers from the recordings when it can and asks the live model otherwise: the
+// owner's tool for filling the demo's missing branches (AI_FILL_RECORDINGS=1, with a key). A
+// question replays exactly as recorded, so an answer to it can be recorded for every option.
+type ReplayFirst struct {
+	Replay *Replay
+	Live   Model // the recording live model: only new answers are written
+}
+
+func (m ReplayFirst) Complete(ctx context.Context, c Call, in Input) (Raw, error) {
+	if raw, err := m.Replay.Complete(ctx, c, in); err == nil {
+		return raw, nil
+	}
+	return m.Live.Complete(ctx, c, in)
+}
+
+func (m ReplayFirst) Stream(ctx context.Context, c Call, in Input, onText func(string)) (Raw, error) {
+	if raw, err := m.Replay.Stream(ctx, c, in, onText); err == nil {
+		return raw, nil
+	}
+	if s, ok := m.Live.(Streamer); ok {
+		return s.Stream(ctx, c, in, onText)
+	}
+	raw, err := m.Live.Complete(ctx, c, in)
+	if err == nil {
+		onText(raw.Text)
+	}
+	return raw, err
+}

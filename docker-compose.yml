@@ -60,6 +60,7 @@ services:
 
   brief-service:
     build: { context: ./scc-backend, dockerfile: brief-service/Dockerfile, target: dev }
+    stop_grace_period: 30s # HTTP and the sends in flight finish (SHUTDOWN_TIMEOUT each) before a kill
     # Ready once both databases answer: the UI waits for it, so the first screen never meets a
     # service that is still compiling.
     healthcheck:
@@ -75,6 +76,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_RECORDINGS_DIR: /ai-recordings
       # D25: running locally, with your own key, the limit is generous; the hosted demo (prod file) keeps 5 a day.
+      AI_FILL_RECORDINGS: ${AI_FILL_RECORDINGS:-} # the owner's tool for the demo's recordings (README)
       AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-200}
       AI_MONTHLY_LIMIT: ${AI_MONTHLY_LIMIT:-2000}
       BRIEF_OWNER_DATABASE_URL: postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable # River's migrations only

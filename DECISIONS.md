@@ -187,9 +187,9 @@ Kullanıcının kararı (6 Aralık). Her review bu listeye göre yapılır.
 Kullanıcının kararı (6 Aralık). Araştırma: `scc-docs/research/2026-12-06-river.md`.
 - Karar: Gönderim işleri River ile çalışır (Go, Postgres üstünde iş kuyruğu, MPL-2.0). Kendi gönderim tablomuz (`deliveries`) iş kayıtlarının yanında durur.
 - Neden River:
-  - **Transactional:** işler onayın kendi transaction'ında kuyruğa yazılır (`InsertManyTx`). Onay geri alınırsa iş de yoktur; ayrı bir outbox ve aktarıcı süreç yazmayız. Veritabanımız zaten Postgres: yeni bir altyapı (Redis, ayrı sunucu) gelmez.
+  - **Transactional:** işler, kampanyayı `sending`'e geçiren transaction'da kuyruğa yazılır (`InsertManyTx`; D40'tan beri pazarlamacı "Start sending" dediğinde). Transaction geri alınırsa iş de yoktur; ayrı bir outbox ve aktarıcı süreç yazmayız. Veritabanımız zaten Postgres: yeni bir altyapı (Redis, ayrı sunucu) gelmez.
   - **Hazır sorumluluklar:** yeniden deneme ve backoff, 429'da `Retry-After` kadar erteleme (deneme hakkından düşmez), kalıcı hatada iptal, kuyruk duraklatma/devam ettirme, çöken işlerin kurtarılması (kaldığı yerden devam). Bunlar bizim yazacağımız ~600-1.000 satırdı.
-  - **Görünürlük:** River UI işleri durumlarına göre gösterir, tekrar dener, iptal eder (operasyon ekranı); metrik middleware'i hazır. İş ekranı (kampanya bazında gönderildi/başarısız/bekliyor) yine bizim `deliveries` tablomuzdan gelir.
+  - **Görünürlük:** River UI işleri durumlarına göre gösterebilir (bu teslimde yığına eklenmedi); metrik middleware'i hazır. İş ekranı (kampanya bazında gönderildi/başarısız/bekliyor) yine bizim `deliveries` tablomuzdan gelir.
   - Test yardımcıları (`rivertest`) gerçek Postgres'le çalışır; testlerimizin yaklaşımıyla aynı.
 - River'ın üstlenmediği, bizde kalanlar:
   - **İdempotency (en önemlisi):** River işi en az bir kez çalıştırır; provider çağrısından sonra, kaydetmeden önce çökme olursa iş tekrar çalışır. Bu yüzden: `UNIQUE(campaign_id, contact_id, channel)` kalıcı "iki kez yok" garantisidir; gönderim kimliği provider'a idempotency anahtarı olarak gider (provider aynı anahtarı ikinci kez göndermez); "gönderildi" kaydı ile işin tamamlanması tek transaction'dadır; iş başlarken kayıt zaten "gönderildi" ise hiçbir şey yapılmaz.

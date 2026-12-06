@@ -114,8 +114,9 @@ func (h handlers) fail(err error) error {
 	}
 	var bad *planning.BadAnswerError
 	var invalid *campaign.InvalidError
+	var refused *campaign.RefusedRequestError
 	switch {
-	case errors.Is(err, brief.ErrInvalidText), errors.Is(err, brief.ErrFolderName), errors.As(err, &bad), errors.As(err, &invalid):
+	case errors.Is(err, brief.ErrInvalidText), errors.Is(err, brief.ErrFolderName), errors.As(err, &bad), errors.As(err, &invalid), errors.As(err, &refused):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, brief.ErrNotFound), errors.Is(err, campaign.ErrNotFound), errors.Is(err, brief.ErrFolderNotFound):
 		return huma.Error404NotFound(err.Error())

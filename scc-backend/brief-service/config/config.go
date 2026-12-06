@@ -26,6 +26,7 @@ type Config struct {
 	AIMonthlyLimit   int           `env:"AI_MONTHLY_LIMIT" envDefault:"2000"`                                                                                                                                                                                                                                                                    // D25
 	Port             string        `env:"PORT" envDefault:"8080"`
 	ShutdownTimeout  time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"10s"`
+	FillRecordings   bool          `env:"AI_FILL_RECORDINGS"` // with a key: replay what is recorded, ask the model only for the rest
 }
 
 // Load reads the configuration from the environment.

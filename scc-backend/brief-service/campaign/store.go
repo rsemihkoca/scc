@@ -166,6 +166,13 @@ func MoveTx(ctx context.Context, tx pgx.Tx, id int64, e Event) error {
 		return err
 	}
 	if n == 0 {
+		var exists int64
+		if err := briefdb.Scan(ctx, tx, pg.SELECT(pg.COUNT(pg.STAR)).FROM(c).WHERE(c.ID.EQ(pg.Int(id))), &exists); err != nil {
+			return err
+		}
+		if exists == 0 {
+			return ErrNotFound // 404, not "status change not allowed"
+		}
 		return fmt.Errorf("%w: %s", ErrBadTransition, e)
 	}
 	return nil

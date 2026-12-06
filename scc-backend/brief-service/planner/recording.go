@@ -3,6 +3,7 @@ package planner
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -69,14 +70,18 @@ func (r *Recording) write(call string, in Input, model, raw string, err error, s
 	}
 	line, mErr := json.Marshal(rec)
 	if mErr != nil {
+		slog.Warn("recording an AI answer failed", "err", mErr)
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	f, oErr := os.OpenFile(filepath.Join(r.Dir, start.UTC().Format("2006-01-02")+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if oErr != nil {
+		slog.Warn("recording an AI answer failed: without a key it will not replay", "err", oErr)
 		return
 	}
 	defer f.Close()
-	f.Write(append(line, '\n'))
+	if _, err := f.Write(append(line, '\n')); err != nil {
+		slog.Warn("recording an AI answer failed: without a key it will not replay", "err", err)
+	}
 }

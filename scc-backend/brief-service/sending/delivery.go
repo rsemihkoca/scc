@@ -3,6 +3,7 @@ package sending
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	pg "github.com/go-jet/jet/v2/postgres"
@@ -204,7 +205,7 @@ func (d deliveries) progress(ctx context.Context, campaignID int64) (Progress, e
 }
 
 // attempt keeps one provider call for good (delivery_attempts; River's job rows are deleted after
-// their retention). A failure to write it is logged by the caller's metrics only: the send goes on.
+// their retention). A failure to write it is logged: the send goes on (its result is in the row).
 func (d deliveries) attempt(ctx context.Context, id int64, channel string, n int, o Outcome, took time.Duration, now time.Time) {
 	kind, detail := "unreachable", ""
 	switch o := o.(type) {
@@ -219,6 +220,8 @@ func (d deliveries) attempt(ctx context.Context, id int64, channel string, n int
 	}
 	observe.ProviderCalls.WithLabelValues(channel, kind).Observe(took.Seconds())
 	a := t.DeliveryAttempts
-	briefdb.Exec(ctx, d.db, a.INSERT(a.DeliveryID, a.Attempt, a.Outcome, a.Detail, a.DurationMs, a.At, a.TraceID).
-		VALUES(id, n, kind, detail, took.Milliseconds(), now.UTC(), observe.TraceID(ctx)))
+	if _, err := briefdb.Exec(ctx, d.db, a.INSERT(a.DeliveryID, a.Attempt, a.Outcome, a.Detail, a.DurationMs, a.At, a.TraceID).
+		VALUES(id, n, kind, detail, took.Milliseconds(), now.UTC(), observe.TraceID(ctx))); err != nil {
+		slog.WarnContext(ctx, "writing a provider call to the audit failed", "delivery_id", id, "outcome", kind, "err", err)
+	}
 }

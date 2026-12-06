@@ -90,6 +90,14 @@ func run() error {
 		ai = planner.NewClaude(cfg.AnthropicAPIKey, cfg.Model)
 		if cfg.RecordingsDir != "" {
 			ai = &planner.Recording{Inner: ai, Dir: cfg.RecordingsDir}
+			if cfg.FillRecordings { // the owner's tool: recorded answers replay, only missing ones are asked
+				replay, err := planner.LoadReplay(cfg.RecordingsDir)
+				if err != nil {
+					return err
+				}
+				ai = planner.ReplayFirst{Replay: replay, Live: ai}
+				log.Warn("AI_FILL_RECORDINGS: recorded answers replay; only new calls reach the model")
+			}
 		}
 	case cfg.RecordingsDir != "":
 		replay, err := planner.LoadReplay(cfg.RecordingsDir)
@@ -161,10 +169,19 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := sender.Start(ctx); err != nil {
+	// River gets a context that a signal does not cancel: cancelling it would cancel the sends in
+	// flight. On a signal the sender stops softly below (running sends finish, nothing new starts).
+	if err := sender.Start(context.WithoutCancel(ctx)); err != nil {
 		return err
 	}
-	defer sender.Stop(context.WithoutCancel(ctx))
+	defer func() { // soft stop within the shutdown timeout, then cancel what is still running
+		soft, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+		defer cancel()
+		if err := sender.Stop(soft); err != nil {
+			log.Warn("sends still running at shutdown: cancelled (retried by the next start)", "err", err)
+			sender.Kill(context.Background())
+		}
+	}()
 	// Approval only freezes the message and the recipients; the send starts from the sending page
 	// (POST /api/campaigns/{id}/start), when the marketer says so.
 
@@ -173,7 +190,9 @@ func run() error {
 		Ready:   ready(briefDB, crmDB, senderDB), Log: log,
 		Spend: rate.NewLimiter(rate.Every(3*time.Second), 10)}) // ~20 AI requests a minute, bursts of 10
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	closed := make(chan struct{})
 	go func() {
+		defer close(closed)
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 		defer cancel()
@@ -183,6 +202,7 @@ func run() error {
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	<-closed // the requests in flight are answered before the sender stops
 	return nil
 }
 
