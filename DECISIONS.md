@@ -233,3 +233,13 @@ Kullanıcının isteği (6 Aralık: "docker boyutları").
 - brief-service: `dev` air'i ayrı bir aşamada derleyip yalnızca ikili dosyasını alır (air'in modül/derleme önbelleği imaja girmez): 767 → 393 MB. `prod`: statik Go ikilisi, distroless/nonroot: 32 MB.
 - client: `dev` oven/bun:1.4-alpine: 375 → 174 MB. `prod`: derlenmiş dosyalar nginx-unprivileged üzerinde, API'yi de o iletir (SSE için buffer kapalı): 94 MB.
 - `make prod` = `docker-compose.prod.yml` override (kaynak mount'u yok). Deploy (elitebook + cloudflared) bunu kullanır.
+
+## D37 · Uçtan uca izlenebilirlik
+Kullanıcının isteği (6 Aralık), H28'deki gözlemlenebilirlik sözleşmesi örnek alınarak.
+- Amaç: bir sorunu inceleyen kişi ya da AI bütün bağlamı tek yerden alabilsin (know-how); veri ve izler birbirini göstersin.
+- **Trace (OpenTelemetry → Jaeger, compose'da `jaeger`, UI 127.0.0.1:16686):** HTTP isteği → planlama denemesi → her AI çağrısı → sayım; mesaj üretimi; onay → kuyruk → her gönderim → provider çağrısı → provider'ın kendisi (mock servisler de trace'i sürdürür). Kuyruk sınırında trace bağlamı işin içinde taşınır (`SendArgs.Trace`), gönderim onayın trace'ini sürdürür.
+- **Tipli işlemler:** izlenen işlemler kapalı bir liste (`observe.Op`), her birinin zorunlu bağlamı var (brief_id, campaign_id, delivery_id, channel…); eksikse span'a `context_missing` olayı düşer (H28'deki gibi).
+- **Veride trace id:** planlar, onaylar ve provider çağrıları kendi trace id'sini saklar.
+- **Log:** her satır `trace_id`, `span_id` ve `user` taşır (login gelene kadar `X-User` başlığı, yoksa `anonymous`); her istek `X-Request-ID` ile tek satır.
+- **Vaka dosyası:** `GET /api/briefs/{id}/dossier` bir brief'in her şeyini tek belgede verir: versiyonlar, AI'ın ham cevaplarıyla her plan denemesi, kampanya, mesaj versiyonları, onay, gönderim durumu, sorunlu gönderimler ve her provider çağrısı; her adımın trace linkiyle.
+- **Metrik:** Prometheus `/metrics` (D-golden signals: trafik, hata, gecikme, doygunluk = bekleyen gönderimler; domain sayaçları).

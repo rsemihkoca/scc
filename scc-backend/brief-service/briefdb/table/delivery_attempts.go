@@ -24,6 +24,7 @@ type deliveryAttemptsTable struct {
 	Detail     postgres.ColumnString
 	DurationMs postgres.ColumnInteger
 	At         postgres.ColumnTimestampz
+	TraceID    postgres.ColumnString
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -72,9 +73,10 @@ func newDeliveryAttemptsTableImpl(schemaName, tableName, alias string) deliveryA
 		DetailColumn     = postgres.StringColumn("detail")
 		DurationMsColumn = postgres.IntegerColumn("duration_ms")
 		AtColumn         = postgres.TimestampzColumn("at")
-		allColumns       = postgres.ColumnList{IDColumn, DeliveryIDColumn, AttemptColumn, OutcomeColumn, DetailColumn, DurationMsColumn, AtColumn}
-		mutableColumns   = postgres.ColumnList{DeliveryIDColumn, AttemptColumn, OutcomeColumn, DetailColumn, DurationMsColumn, AtColumn}
-		defaultColumns   = postgres.ColumnList{IDColumn}
+		TraceIDColumn    = postgres.StringColumn("trace_id")
+		allColumns       = postgres.ColumnList{IDColumn, DeliveryIDColumn, AttemptColumn, OutcomeColumn, DetailColumn, DurationMsColumn, AtColumn, TraceIDColumn}
+		mutableColumns   = postgres.ColumnList{DeliveryIDColumn, AttemptColumn, OutcomeColumn, DetailColumn, DurationMsColumn, AtColumn, TraceIDColumn}
+		defaultColumns   = postgres.ColumnList{IDColumn, TraceIDColumn}
 	)
 
 	return deliveryAttemptsTable{
@@ -88,6 +90,7 @@ func newDeliveryAttemptsTableImpl(schemaName, tableName, alias string) deliveryA
 		Detail:     DetailColumn,
 		DurationMs: DurationMsColumn,
 		At:         AtColumn,
+		TraceID:    TraceIDColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

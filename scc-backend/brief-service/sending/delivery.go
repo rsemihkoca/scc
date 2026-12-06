@@ -207,6 +207,6 @@ func (d deliveries) attempt(ctx context.Context, id int64, channel string, n int
 	}
 	observe.ProviderCalls.WithLabelValues(channel, kind).Observe(took.Seconds())
 	a := t.DeliveryAttempts
-	briefdb.Exec(ctx, d.db, a.INSERT(a.DeliveryID, a.Attempt, a.Outcome, a.Detail, a.DurationMs, a.At).
-		VALUES(id, n, kind, detail, took.Milliseconds(), now.UTC()))
+	briefdb.Exec(ctx, d.db, a.INSERT(a.DeliveryID, a.Attempt, a.Outcome, a.Detail, a.DurationMs, a.At, a.TraceID).
+		VALUES(id, n, kind, detail, took.Milliseconds(), now.UTC(), observe.TraceID(ctx)))
 }

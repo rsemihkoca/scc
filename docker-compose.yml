@@ -69,6 +69,7 @@ services:
       AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-5} # D25: the reviewers' budget
       AI_MONTHLY_LIMIT: ${AI_MONTHLY_LIMIT:-50}
       BRIEF_OWNER_DATABASE_URL: postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable # River's migrations only
+      TRACE_ENDPOINT: jaeger:4318 # every request and delivery traced end to end
       SMS_PROVIDER_URL: http://mock-sms-provider:8080
       EMAIL_PROVIDER_URL: http://mock-email-provider:8080
     working_dir: /src/brief-service
@@ -85,7 +86,7 @@ services:
       brief-migrate: { condition: service_completed_successfully }
       mock-sms-provider: { condition: service_started }
       mock-email-provider: { condition: service_started }
-    networks: [crm, brief, edge, provider]
+    networks: [crm, brief, edge, provider, observe]
     restart: unless-stopped
 
   # The mock providers: an SMS provider and an email provider, separate services as in real life.
@@ -93,6 +94,7 @@ services:
   mock-sms-provider:
     build: { context: ./scc-backend/mock-providers, target: dev, args: { SERVICE: sms } }
     environment: &provider-faults
+      TRACE_ENDPOINT: jaeger:4318
       FAIL_RATE: "0.05"
       THROTTLE_RATE: "0.03"
       TIMEOUT_RATE: "0.01"
@@ -100,7 +102,7 @@ services:
     volumes:
       - ./scc-backend/mock-providers:/src # `make test` runs its tests from the checkout
       - gomod:/go/pkg/mod
-    networks: [provider]
+    networks: [provider, observe]
     restart: unless-stopped
 
   mock-email-provider:
@@ -109,7 +111,16 @@ services:
     volumes:
       - ./scc-backend/mock-providers:/src
       - gomod:/go/pkg/mod
-    networks: [provider]
+    networks: [provider, observe]
+    restart: unless-stopped
+
+  # Traces, end to end (D37): request → planning → AI calls → approval → each delivery → provider.
+  # UI: http://localhost:16686 (this machine only).
+  jaeger:
+    image: jaegertracing/jaeger:2.13.0
+    ports:
+      - "127.0.0.1:16686:16686"
+    networks: [observe]
     restart: unless-stopped
 
   client:
@@ -130,6 +141,7 @@ networks:
   brief: # brief-db, brief-service
   edge:  # brief-service, client
   provider: # brief-service, mock-sms-provider, mock-email-provider
+  observe:  # jaeger and everything that sends it traces
 
 volumes:
   crm-db:

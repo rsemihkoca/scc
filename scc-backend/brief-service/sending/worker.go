@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
 	"net/mail"
 	"regexp"
 	"strconv"
@@ -21,7 +22,8 @@ import (
 // SendArgs is one River job: one delivery row. Unique by delivery: the same delivery is never
 // queued twice while its job exists (the row's status is the lasting guarantee).
 type SendArgs struct {
-	DeliveryID int64 `json:"delivery_id" river:"unique"`
+	DeliveryID int64           `json:"delivery_id" river:"unique"`
+	Trace      observe.Carrier `json:"trace"` // the approval's trace, continued by the delivery (not part of uniqueness)
 }
 
 func (SendArgs) Kind() string { return "send" }
@@ -51,7 +53,10 @@ func (w *worker) NextRetry(job *river.Job[SendArgs]) time.Time {
 //   - provider says 429              → wait Retry-After (snooze); after MaxSnoozes: failed
 //   - provider refused (4xx)         → failed
 //   - provider error, timeout, down  → retried with backoff; after MaxAttempts: failed
-func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) error {
+func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error) {
+	ctx = observe.Continue(ctx, job.Args.Trace)
+	ctx, span := observe.Start(ctx, observe.OpDeliver, attribute.Int64("delivery_id", job.Args.DeliveryID), attribute.Int("attempt", job.Attempt))
+	defer func() { observe.End(span, err) }()
 	d, err := w.s.rows.load(ctx, job.Args.DeliveryID)
 	if errors.Is(err, errNoDelivery) {
 		return river.JobCancel(err)
@@ -89,6 +94,7 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) error {
 	}
 	sent := time.Now()
 	o := w.s.provider.Send(ctx, d.Channel, strconv.FormatInt(d.ID, 10), render(d, who))
+	span.SetAttributes(attribute.Int64("campaign_id", d.CampaignID), attribute.String("channel", d.Channel))
 	w.s.rows.attempt(ctx, d.ID, d.Channel, job.Attempt, o, time.Since(sent), w.s.clock())
 	switch o := o.(type) {
 	case Accepted:

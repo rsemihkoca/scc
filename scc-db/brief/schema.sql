@@ -32,7 +32,8 @@ CREATE TABLE plans (
   raw_output     text NOT NULL,          -- the model's output as received (audit)
   result         jsonb NOT NULL,         -- what the marketer sees: questions with counts, or audience
   duration_ms    int NOT NULL,
-  created_at     timestamptz NOT NULL
+  created_at     timestamptz NOT NULL,
+  trace_id       text NOT NULL DEFAULT ''   -- the attempt's trace (Jaeger), to follow it end to end
 );
 CREATE INDEX plans_brief ON plans (brief_id, id);
 
@@ -79,7 +80,8 @@ CREATE TABLE approvals (
   acknowledged    jsonb NOT NULL,   -- the warnings the marketer accepted, as shown
   sms_recipients  int NOT NULL,
   email_recipients int NOT NULL,
-  approved_at     timestamptz NOT NULL
+  approved_at     timestamptz NOT NULL,
+  trace_id        text NOT NULL DEFAULT ''   -- the approval's trace; deliveries continue it
 );
 
 -- The recipients frozen at approval (D17): one row per contact and channel, never twice (D27).
@@ -108,6 +110,7 @@ CREATE TABLE delivery_attempts (
   outcome     text NOT NULL,      -- accepted | throttled | rejected | unreachable
   detail      text NOT NULL,      -- the provider's id, Retry-After, refusal or error
   duration_ms int NOT NULL,
-  at          timestamptz NOT NULL
+  at          timestamptz NOT NULL,
+  trace_id    text NOT NULL DEFAULT ''   -- the delivery's trace (continued from the approval)
 );
 CREATE INDEX delivery_attempts_delivery ON delivery_attempts (delivery_id);

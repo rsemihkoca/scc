@@ -84,6 +84,7 @@ type Approval struct {
 	SMSRecipients   int       `json:"sms_recipients" db:"sms_recipients"`
 	EmailRecipients int       `json:"email_recipients" db:"email_recipients"`
 	ApprovedAt      time.Time `json:"approved_at" db:"approved_at"`
+	TraceID         string    `json:"trace_id" db:"trace_id" doc:"the approval's trace; its deliveries continue it"`
 }
 
 var (

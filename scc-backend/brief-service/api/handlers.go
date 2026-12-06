@@ -9,6 +9,7 @@ import (
 	"scc/brief-service/brief"
 	"scc/brief-service/campaign"
 	"scc/brief-service/crm"
+	"scc/brief-service/dossier"
 	"scc/brief-service/planner"
 	"scc/brief-service/planning"
 )
@@ -137,4 +138,14 @@ func (h handlers) readiness(ctx context.Context, _ *struct{}) (*statusOutput, er
 	out := &statusOutput{}
 	out.Body.Status = "ready"
 	return out, nil
+}
+
+type dossierOutput struct{ Body dossier.Dossier }
+
+func (h handlers) dossier(ctx context.Context, in *briefID) (*dossierOutput, error) {
+	d, err := h.d.Dossier.For(ctx, in.ID)
+	if err != nil {
+		return nil, h.fail(err)
+	}
+	return &dossierOutput{d}, nil
 }

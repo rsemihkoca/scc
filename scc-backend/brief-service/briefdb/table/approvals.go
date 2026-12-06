@@ -23,6 +23,7 @@ type approvalsTable struct {
 	SmsRecipients   postgres.ColumnInteger
 	EmailRecipients postgres.ColumnInteger
 	ApprovedAt      postgres.ColumnTimestampz
+	TraceID         postgres.ColumnString
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -70,9 +71,10 @@ func newApprovalsTableImpl(schemaName, tableName, alias string) approvalsTable {
 		SmsRecipientsColumn   = postgres.IntegerColumn("sms_recipients")
 		EmailRecipientsColumn = postgres.IntegerColumn("email_recipients")
 		ApprovedAtColumn      = postgres.TimestampzColumn("approved_at")
-		allColumns            = postgres.ColumnList{CampaignIDColumn, MessageVersionColumn, AcknowledgedColumn, SmsRecipientsColumn, EmailRecipientsColumn, ApprovedAtColumn}
-		mutableColumns        = postgres.ColumnList{MessageVersionColumn, AcknowledgedColumn, SmsRecipientsColumn, EmailRecipientsColumn, ApprovedAtColumn}
-		defaultColumns        = postgres.ColumnList{}
+		TraceIDColumn         = postgres.StringColumn("trace_id")
+		allColumns            = postgres.ColumnList{CampaignIDColumn, MessageVersionColumn, AcknowledgedColumn, SmsRecipientsColumn, EmailRecipientsColumn, ApprovedAtColumn, TraceIDColumn}
+		mutableColumns        = postgres.ColumnList{MessageVersionColumn, AcknowledgedColumn, SmsRecipientsColumn, EmailRecipientsColumn, ApprovedAtColumn, TraceIDColumn}
+		defaultColumns        = postgres.ColumnList{TraceIDColumn}
 	)
 
 	return approvalsTable{
@@ -85,6 +87,7 @@ func newApprovalsTableImpl(schemaName, tableName, alias string) approvalsTable {
 		SmsRecipients:   SmsRecipientsColumn,
 		EmailRecipients: EmailRecipientsColumn,
 		ApprovedAt:      ApprovedAtColumn,
+		TraceID:         TraceIDColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

@@ -28,6 +28,7 @@ type plansTable struct {
 	Result        postgres.ColumnString
 	DurationMs    postgres.ColumnInteger
 	CreatedAt     postgres.ColumnTimestampz
+	TraceID       postgres.ColumnString
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -80,9 +81,10 @@ func newPlansTableImpl(schemaName, tableName, alias string) plansTable {
 		ResultColumn        = postgres.StringColumn("result")
 		DurationMsColumn    = postgres.IntegerColumn("duration_ms")
 		CreatedAtColumn     = postgres.TimestampzColumn("created_at")
-		allColumns          = postgres.ColumnList{IDColumn, BriefIDColumn, BriefVersionColumn, ReferenceAtColumn, StatusColumn, ModelColumn, PromptVersionColumn, RawOutputColumn, ResultColumn, DurationMsColumn, CreatedAtColumn}
-		mutableColumns      = postgres.ColumnList{BriefIDColumn, BriefVersionColumn, ReferenceAtColumn, StatusColumn, ModelColumn, PromptVersionColumn, RawOutputColumn, ResultColumn, DurationMsColumn, CreatedAtColumn}
-		defaultColumns      = postgres.ColumnList{IDColumn}
+		TraceIDColumn       = postgres.StringColumn("trace_id")
+		allColumns          = postgres.ColumnList{IDColumn, BriefIDColumn, BriefVersionColumn, ReferenceAtColumn, StatusColumn, ModelColumn, PromptVersionColumn, RawOutputColumn, ResultColumn, DurationMsColumn, CreatedAtColumn, TraceIDColumn}
+		mutableColumns      = postgres.ColumnList{BriefIDColumn, BriefVersionColumn, ReferenceAtColumn, StatusColumn, ModelColumn, PromptVersionColumn, RawOutputColumn, ResultColumn, DurationMsColumn, CreatedAtColumn, TraceIDColumn}
+		defaultColumns      = postgres.ColumnList{IDColumn, TraceIDColumn}
 	)
 
 	return plansTable{
@@ -100,6 +102,7 @@ func newPlansTableImpl(schemaName, tableName, alias string) plansTable {
 		Result:        ResultColumn,
 		DurationMs:    DurationMsColumn,
 		CreatedAt:     CreatedAtColumn,
+		TraceID:       TraceIDColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

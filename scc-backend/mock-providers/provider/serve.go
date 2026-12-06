@@ -1,6 +1,15 @@
 package provider
 
 import (
+	"context"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"log/slog"
 	"net/http"
 	"os"
@@ -35,7 +44,16 @@ func Serve(ch Channel) {
 	}
 	cfg := config()
 	slog.Info("mock "+ch.Name+" provider listening", "port", port, "config", cfg)
-	srv := &http.Server{Addr: ":" + port, Handler: New(ch, cfg, time.Now).Handler(), ReadHeaderTimeout: 5 * time.Second}
+	handler := New(ch, cfg, time.Now).Handler()
+	if endpoint := os.Getenv("TRACE_ENDPOINT"); endpoint != "" { // the caller's traceparent continues here
+		if exp, err := otlptracehttp.New(context.Background(), otlptracehttp.WithEndpoint(endpoint), otlptracehttp.WithInsecure()); err == nil {
+			otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithBatcher(exp),
+				sdktrace.WithResource(resource.NewSchemaless(attribute.String("service.name", "mock-"+ch.Name+"-provider")))))
+			otel.SetTextMapPropagator(propagation.TraceContext{})
+			handler = otelhttp.NewHandler(handler, "provider.receive")
+		}
+	}
+	srv := &http.Server{Addr: ":" + port, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	if err := srv.ListenAndServe(); err != nil {
 		slog.Error("stopped", "err", err)
 		os.Exit(1)

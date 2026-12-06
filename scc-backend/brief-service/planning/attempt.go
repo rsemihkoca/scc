@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -91,9 +92,11 @@ func (s *Service) plan(ctx context.Context, b brief.Brief, known []knownRule) (V
 	return s.view(ctx, b)
 }
 
-func (s *Service) attempt(ctx context.Context, b brief.Brief, known []knownRule, audit *auditLog) (View, error) {
+func (s *Service) attempt(ctx context.Context, b brief.Brief, known []knownRule, audit *auditLog) (view View, err error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), planTimeout)
 	defer cancel()
+	ctx, span := observe.Start(ctx, observe.OpPlanAttempt, attribute.Int64("brief_id", b.ID), attribute.Int("version", b.Version))
+	defer func() { observe.End(span, err) }()
 	start, now := time.Now(), s.Clock() // now: the one reference moment of this attempt
 	if s.Budget != nil {
 		if err := s.Budget(ctx); err != nil {
@@ -130,7 +133,7 @@ func (s *Service) record(ctx context.Context, b brief.Brief, o Outcome, ans plan
 	}
 	rec := brief.PlanRecord{BriefVersion: b.Version, ReferenceAt: now, Status: o.Status(), Model: model,
 		PromptVersion: planner.PromptVersion, RawOutput: ans.Raw, Result: raw,
-		DurationMS: int(time.Since(start).Milliseconds()), CreatedAt: s.Clock().UTC()}
+		DurationMS: int(time.Since(start).Milliseconds()), CreatedAt: s.Clock().UTC(), TraceID: observe.TraceID(ctx)}
 	b, err = s.Briefs.Record(ctx, b.ID, rec, events(o, b.Version)...)
 	if err != nil {
 		return View{}, err

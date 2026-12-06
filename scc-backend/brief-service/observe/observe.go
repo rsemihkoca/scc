@@ -16,6 +16,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/trace"
 )
 
 var (
@@ -49,10 +51,20 @@ func Gauge(name, help string, read func() float64) {
 // Metrics serves GET /metrics.
 func Metrics() http.Handler { return promhttp.Handler() }
 
-// Requests logs and measures every request. The route is the matched pattern
-// ("POST /api/briefs/{id}/answers"), so ids do not explode the metric's labels.
+// Requests traces, logs and measures every request. The route is the matched pattern
+// ("POST /api/briefs/{id}/answers"), so ids do not explode the metric's labels. The acting user
+// comes from X-User until there is a login ("anonymous" otherwise).
 func Requests(log *slog.Logger, next http.Handler) http.Handler {
+	return otelhttp.NewHandler(logged(log, next), "http")
+}
+
+func logged(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user := r.Header.Get("X-User")
+		if user == "" {
+			user = "anonymous"
+		}
+		r = r.WithContext(WithUser(r.Context(), user))
 		start := time.Now()
 		id := r.Header.Get("X-Request-ID")
 		if id == "" {
@@ -67,6 +79,7 @@ func Requests(log *slog.Logger, next http.Handler) http.Handler {
 		if route == "" {
 			route = "unmatched"
 		}
+		trace.SpanFromContext(r.Context()).SetName(route)
 		took := time.Since(start)
 		requests.WithLabelValues(route, r.Method, strconv.Itoa(rec.code)).Inc()
 		latency.WithLabelValues(route).Observe(took.Seconds())

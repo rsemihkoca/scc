@@ -6,6 +6,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"go.opentelemetry.io/otel/attribute"
+	"scc/brief-service/observe"
 	"slices"
 	"time"
 
@@ -68,13 +70,14 @@ type Service struct {
 
 // Evaluate checks rawRule through the DSL pipeline and counts it. An invalid rule returns
 // *issue.InvalidError.
-func (s Service) Evaluate(ctx context.Context, rawRule []byte, env pipeline.Env, detail Detail) (Audience, error) {
+func (s Service) Evaluate(ctx context.Context, rawRule []byte, env pipeline.Env, detail Detail) (a Audience, err error) {
+	ctx, span := observe.Start(ctx, observe.OpEvaluate, attribute.Bool("detail", detail == WithFunnels))
+	defer func() { span.SetAttributes(attribute.Int64("total", a.Counts.Total)); observe.End(span, err) }()
 	cat, now, loc := env.Catalog, env.Now, env.Location
 	res, err := pipeline.Run(rawRule, env)
 	if err != nil {
 		return Audience{}, err
 	}
-	var a Audience
 	err = s.Counter.Snapshot(ctx, func(count CountFunc) error {
 		var err error
 		a, err = s.evaluate(ctx, count, res, cat, now, loc, detail)

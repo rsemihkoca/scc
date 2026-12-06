@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"scc/brief-service/briefdb"
 	t "scc/brief-service/briefdb/table"
+	"scc/brief-service/dossier"
 	"scc/brief-service/observe"
 	"syscall"
 	"time"
@@ -33,7 +34,7 @@ import (
 )
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	log := slog.New(observe.LogHandler{Handler: slog.NewJSONHandler(os.Stdout, nil)}) // lines carry trace_id, span_id, user
 	if err := run(log); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
@@ -48,6 +49,11 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	flush, err := observe.SetupTracing(ctx, cfg.TraceEndpoint, "brief-service", log)
+	if err != nil {
+		return err
+	}
+	defer flush(context.WithoutCancel(ctx))
 	loc, err := time.LoadLocation(cfg.TimeZone)
 	if err != nil {
 		return err
@@ -155,7 +161,8 @@ func run(log *slog.Logger) error {
 	campaigns.OnApproved = sender.EnqueueTx
 
 	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, Campaigns: campaigns, Sending: sender, CRM: crmReader,
-		Ready: ready(briefDB, crmDB, senderDB), Log: log,
+		Dossier: dossier.Builder{Briefs: briefs, Campaigns: campaigns, Sending: sender, TraceBase: cfg.TraceUI},
+		Ready:   ready(briefDB, crmDB, senderDB), Log: log,
 		Spend: rate.NewLimiter(rate.Every(3*time.Second), 10)}) // ~20 AI requests a minute, bursts of 10
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() {

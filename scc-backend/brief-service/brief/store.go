@@ -32,7 +32,7 @@ var (
 	briefColumns   = briefdb.Named(t.Briefs.ID, t.Briefs.Text, t.Briefs.Version, t.Briefs.Status, t.Briefs.CreatedAt)
 	versionColumns = briefdb.Named(t.BriefVersions.Version, t.BriefVersions.Text, t.BriefVersions.Source, t.BriefVersions.CreatedAt)
 	planColumns    = briefdb.Named(t.Plans.ID, t.Plans.BriefVersion, t.Plans.ReferenceAt, t.Plans.Status, t.Plans.Model,
-		t.Plans.PromptVersion, t.Plans.RawOutput, t.Plans.Result, t.Plans.DurationMs, t.Plans.CreatedAt)
+		t.Plans.PromptVersion, t.Plans.RawOutput, t.Plans.Result, t.Plans.DurationMs, t.Plans.CreatedAt, t.Plans.TraceID)
 )
 
 // Create stores a new draft brief as version 1, with its first plan record (normally the
@@ -149,9 +149,9 @@ func insertPlan(ctx context.Context, tx pgx.Tx, briefID int64, p PlanRecord) (in
 	var id int64
 	err := briefdb.Scan(ctx, tx, t.Plans.
 		INSERT(t.Plans.BriefID, t.Plans.BriefVersion, t.Plans.ReferenceAt, t.Plans.Status, t.Plans.Model, t.Plans.PromptVersion,
-			t.Plans.RawOutput, t.Plans.Result, t.Plans.DurationMs, t.Plans.CreatedAt).
+			t.Plans.RawOutput, t.Plans.Result, t.Plans.DurationMs, t.Plans.CreatedAt, t.Plans.TraceID).
 		VALUES(briefID, p.BriefVersion, p.ReferenceAt, p.Status, p.Model, p.PromptVersion, p.RawOutput, pg.Json([]byte(p.Result)),
-			p.DurationMS, p.CreatedAt).
+			p.DurationMS, p.CreatedAt, p.TraceID).
 		RETURNING(t.Plans.ID), &id)
 	return id, err
 }
@@ -198,6 +198,7 @@ type PlanRecord struct {
 	Result        json.RawMessage `db:"result"`
 	DurationMS    int             `db:"duration_ms"`
 	CreatedAt     time.Time       `db:"created_at"`
+	TraceID       string          `db:"trace_id"` // the attempt's trace: follow it in Jaeger
 }
 
 // newestPlan returns the newest plan row matching where.
@@ -208,6 +209,12 @@ func (s *Store) newestPlan(ctx context.Context, where pg.BoolExpression) (PlanRe
 		return PlanRecord{}, ErrNotFound
 	}
 	return p, err
+}
+
+// Plans returns every planning attempt of a brief, oldest first.
+func (s *Store) Plans(ctx context.Context, briefID int64) ([]PlanRecord, error) {
+	return briefdb.All[PlanRecord](ctx, s.db, briefdb.Select(planColumns).FROM(t.Plans).
+		WHERE(t.Plans.BriefID.EQ(pg.Int(briefID))).ORDER_BY(t.Plans.ID))
 }
 
 // LatestPlan returns the newest planning attempt (every brief has one from its creation).

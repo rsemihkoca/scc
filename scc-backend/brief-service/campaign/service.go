@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
 	"log/slog"
+	"scc/brief-service/observe"
 	"slices"
 	"strings"
 	"time"
@@ -134,9 +136,11 @@ type Stream struct {
 // Generate has the AI write the messages, streaming them, checks them (D14: code decides), sends
 // them back once if a placeholder is unknown or a text is too long, and stores the result as the
 // next version.
-func (s *Service) Generate(ctx context.Context, id int64, out Stream) (Details, error) {
+func (s *Service) Generate(ctx context.Context, id int64, out Stream) (d Details, err error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), genTimeout)
 	defer cancel()
+	ctx, span := observe.Start(ctx, observe.OpGenerate, attribute.Int64("campaign_id", id))
+	defer func() { observe.End(span, err) }()
 	c, err := s.Store.Get(ctx, id)
 	if err != nil {
 		return Details{}, err
@@ -341,7 +345,9 @@ func (s *Service) Review(ctx context.Context, id int64) (Review, error) {
 
 // Approve freezes the latest message version and the recipients counted now (D17, D19), only if
 // the marketer accepted every warning of this review.
-func (s *Service) Approve(ctx context.Context, id int64, version int, acknowledged []string) (Details, error) {
+func (s *Service) Approve(ctx context.Context, id int64, version int, acknowledged []string) (d Details, err error) {
+	ctx, span := observe.Start(ctx, observe.OpApprove, attribute.Int64("campaign_id", id), attribute.Int("version", version))
+	defer func() { observe.End(span, err) }()
 	// The same approval again (a double click, a retried request) is an answer, not an error.
 	if a, err := s.Store.ApprovalOf(ctx, id); err == nil && a.MessageVersion == version {
 		return s.Get(ctx, id)
@@ -363,7 +369,7 @@ func (s *Service) Approve(ctx context.Context, id int64, version int, acknowledg
 		texts[i] = w.Text
 	}
 	a := Approval{MessageVersion: version, Acknowledged: texts, SMSRecipients: r.SMSRecipients,
-		EmailRecipients: r.EmailRecipients, ApprovedAt: s.Clock()}
+		EmailRecipients: r.EmailRecipients, ApprovedAt: s.Clock(), TraceID: observe.TraceID(ctx)}
 	if err := s.Store.Approve(ctx, id, a, r.recipients, s.OnApproved); err != nil {
 		return Details{}, err
 	}

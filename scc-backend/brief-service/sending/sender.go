@@ -18,10 +18,13 @@ import (
 	"errors"
 	"fmt"
 	pg "github.com/go-jet/jet/v2/postgres"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/attribute"
 	"log/slog"
 	"net/http"
 	"scc/brief-service/briefdb"
 	t "scc/brief-service/briefdb/table"
+	"scc/brief-service/observe"
 	"sync"
 	"time"
 
@@ -89,7 +92,8 @@ func Migrate(ctx context.Context, owner *pgxpool.Pool) error {
 // New builds a sender on the brief database. Start runs it.
 func New(db *pgxpool.Pool, contacts Contacts, cfg Config, clock func() time.Time, log *slog.Logger) (*Sender, error) {
 	s := &Sender{db: db, rows: deliveries{db}, contacts: contacts, cfg: cfg, clock: clock, log: log,
-		provider: Providers{SMS: cfg.SMSProviderURL, Email: cfg.EmailProviderURL, HTTP: &http.Client{Timeout: cfg.RequestTimeout}},
+		provider: Providers{SMS: cfg.SMSProviderURL, Email: cfg.EmailProviderURL,
+			HTTP: &http.Client{Timeout: cfg.RequestTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}}, // traceparent to the provider
 		limiters: map[string]*rate.Limiter{"sms": pace(cfg.RatePerSecond), "email": pace(cfg.RatePerSecond)}}
 	workers := river.NewWorkers()
 	if err := river.AddWorkerSafely(workers, &worker{s: s}); err != nil {
@@ -164,7 +168,10 @@ func (s *Sender) Kill(ctx context.Context) error { return s.river.StopAndCancel(
 
 // EnqueueTx is the approval hook (campaign.Service.OnApproved): in the approval's transaction, one
 // job per frozen delivery, then the campaign starts sending. A rollback leaves no job behind.
-func (s *Sender) EnqueueTx(ctx context.Context, tx pgx.Tx, campaignID int64) error {
+func (s *Sender) EnqueueTx(ctx context.Context, tx pgx.Tx, campaignID int64) (err error) {
+	ctx, span := observe.Start(ctx, observe.OpEnqueue, attribute.Int64("campaign_id", campaignID))
+	defer func() { observe.End(span, err) }()
+	carrier := observe.Inject(ctx) // every delivery continues this trace
 	dl := t.Deliveries
 	sql, args := pg.SELECT(dl.ID).FROM(dl).WHERE(dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Pending))))).ORDER_BY(dl.ID).Sql()
 	rows, _ := tx.Query(ctx, sql, args...)
@@ -177,7 +184,7 @@ func (s *Sender) EnqueueTx(ctx context.Context, tx pgx.Tx, campaignID int64) err
 	}
 	jobs := make([]river.InsertManyParams, len(ids))
 	for i, id := range ids {
-		jobs[i] = river.InsertManyParams{Args: SendArgs{DeliveryID: id}, InsertOpts: &river.InsertOpts{Queue: queueOf(campaignID)}}
+		jobs[i] = river.InsertManyParams{Args: SendArgs{DeliveryID: id, Trace: carrier}, InsertOpts: &river.InsertOpts{Queue: queueOf(campaignID)}}
 	}
 	if len(jobs) > 0 {
 		if _, err := s.river.InsertManyTx(ctx, tx, jobs); err != nil {

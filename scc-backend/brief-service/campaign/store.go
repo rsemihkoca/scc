@@ -136,8 +136,8 @@ func (s *Store) Approve(ctx context.Context, id int64, a Approval, recipients []
 			return err
 		}
 		ap := t.Approvals
-		if _, err := briefdb.Exec(ctx, tx, ap.INSERT(ap.CampaignID, ap.MessageVersion, ap.Acknowledged, ap.SmsRecipients, ap.EmailRecipients, ap.ApprovedAt).
-			VALUES(id, a.MessageVersion, pg.Json(acks), a.SMSRecipients, a.EmailRecipients, a.ApprovedAt.UTC())); err != nil {
+		if _, err := briefdb.Exec(ctx, tx, ap.INSERT(ap.CampaignID, ap.MessageVersion, ap.Acknowledged, ap.SmsRecipients, ap.EmailRecipients, ap.ApprovedAt, ap.TraceID).
+			VALUES(id, a.MessageVersion, pg.Json(acks), a.SMSRecipients, a.EmailRecipients, a.ApprovedAt.UTC(), a.TraceID)); err != nil {
 			return err
 		}
 		// Bulk copy (COPY protocol), not a SQL statement.
@@ -178,12 +178,13 @@ type approvalRow struct {
 	SMSRecipients   int       `db:"sms_recipients"`
 	EmailRecipients int       `db:"email_recipients"`
 	ApprovedAt      time.Time `db:"approved_at"`
+	TraceID         string    `db:"trace_id"`
 }
 
 // ApprovalOf returns a campaign's approval.
 func (s *Store) ApprovalOf(ctx context.Context, id int64) (Approval, error) {
 	ap := t.Approvals
-	cols := briefdb.Named(ap.MessageVersion, ap.Acknowledged, ap.SmsRecipients, ap.EmailRecipients, ap.ApprovedAt)
+	cols := briefdb.Named(ap.MessageVersion, ap.Acknowledged, ap.SmsRecipients, ap.EmailRecipients, ap.ApprovedAt, ap.TraceID)
 	r, err := briefdb.One[approvalRow](ctx, s.db, briefdb.Select(cols).FROM(ap).WHERE(ap.CampaignID.EQ(pg.Int(id))))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Approval{}, ErrNotFound
@@ -191,6 +192,6 @@ func (s *Store) ApprovalOf(ctx context.Context, id int64) (Approval, error) {
 	if err != nil {
 		return Approval{}, err
 	}
-	a := Approval{MessageVersion: r.MessageVersion, SMSRecipients: r.SMSRecipients, EmailRecipients: r.EmailRecipients, ApprovedAt: r.ApprovedAt.UTC()}
+	a := Approval{MessageVersion: r.MessageVersion, SMSRecipients: r.SMSRecipients, EmailRecipients: r.EmailRecipients, ApprovedAt: r.ApprovedAt.UTC(), TraceID: r.TraceID}
 	return a, json.Unmarshal(r.Acknowledged, &a.Acknowledged)
 }

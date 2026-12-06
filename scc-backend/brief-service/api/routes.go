@@ -14,6 +14,7 @@ import (
 	"scc/brief-service/brief"
 	"scc/brief-service/campaign"
 	"scc/brief-service/crm"
+	"scc/brief-service/dossier"
 	"scc/brief-service/observe"
 	"scc/brief-service/planning"
 	"scc/brief-service/sending"
@@ -24,6 +25,7 @@ type Deps struct {
 	Briefs    *brief.Store
 	Planning  *planning.Service
 	Campaigns *campaign.Service
+	Dossier   dossier.Builder
 	Sending   *sending.Sender
 	CRM       *crm.Reader
 	Ready     func(context.Context) error // nil error: the service can serve requests
@@ -56,6 +58,7 @@ func NewHandler(d Deps) http.Handler {
 	huma.Post(api, "/api/briefs/{id}/answers", h.answerBrief, op("answer-brief", "Answer the open questions: a new version, planned again", ai))
 	huma.Post(api, "/api/briefs/{id}/replan", h.replanBrief, op("replan-brief", "Retry a failed planning attempt", ai))
 	registerCampaign(api, h, ai)
+	huma.Get(api, "/api/briefs/{id}/dossier", h.dossier, op("brief-dossier", "Everything about a brief, end to end, with trace links (for people and for AI debugging)"))
 	mux.Handle("GET /metrics", observe.Metrics()) // Prometheus
 	registerSending(api, h)
 	huma.Post(api, "/api/briefs/{id}/undo", h.undoAnswer, op("undo-answer", "Take back an answer the AI rejected (no AI call)"))
