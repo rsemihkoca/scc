@@ -285,9 +285,10 @@ Güvenlik incelemesinin bulgusu (6 Aralık).
 - Yayındaki nginx yalnızca `localhost`, `127.0.0.1` ve `SCC_HOST` adlarına cevap verir; başka bir adı 127.0.0.1'e yönlendirmek yetmez (DNS rebinding).
 - CRM'den gelen değerler: AI'ın sözlüğüne yalnızca ada benzeyen değerler girer (harf, rakam, boşluk, `.'-`, en fazla 40 karakter, alan başına en fazla 200); mesaja doldurulan değerlerdeki kontrol karakterleri (satır sonu) boşluk olur.
 
-## D43 · İzin, gönderimden hemen önce; bir istisnayla
-- Önceki deneme kabul edilmişse veya cevabı kaybolmuş olabilirse worker, izin geri alınmış olsa da aynı idempotency anahtarıyla `POST` isteğini yineler. Bu bir durum sorgusu değildir: provider anahtarı daha önce kabul etmediyse yeni gönderim olabilir. Mock'un anahtar kaydı da yeniden başlatmada kaybolur (D27).
-
+## D43 · İzin, gönderimden hemen önce; izin yoksa hiçbir çağrı yapılmaz
+- İzin her gönderimden hemen önce yeniden okunur (D23). İzin yoksa provider'a çağrı yapılmaz; aynı anahtarla "yeniden sorma" da yapılmaz (ilk çağrı hiç ulaşmadıysa ikincisi bir gönderim olurdu; değerlendirme 4–5).
+- Aynı teslimatın önceki bir çağrısının cevabı yolda kaybolduysa (zaman aşımı, kopan bağlantı) satır "skipped_no_consent" olur ve "izin geri çekilmeden önce ulaşmış olabilir" notunu taşır: sonuç bilinmiyor, kayıt bunu söyler. Provider'ın 5xx cevabı bir cevaptır (mesaj alınmadı), "ulaşmış olabilir" sayılmaz.
+- Sınır: izin okuması ile çağrı atomik değildir; o milisaniyedeki bir geri çekme görülmez.
 ## D44 · 429: mesaj bekler; kanal tıkanınca 1, 5, 10 dakika bekler; sonra gönderim kendiliğinden durur
 Kullanıcının kararı (6 Aralık), değerlendirme 3'ün bulgusu üstüne.
 - Tek bir 429 yalnızca kendi mesajını `Retry-After` kadar kuyruğa geri koyar (pozitif tam sayı saniye; yoksa 1 saniye). Rastgele birkaç 429 kanalı durdurmaz (her 429'da kanalı durdurmak ölçülen hızı ~20/s'ye düşürmüştü).
