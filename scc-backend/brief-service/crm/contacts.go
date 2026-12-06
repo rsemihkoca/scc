@@ -5,6 +5,8 @@ import (
 	"errors"
 	pg "github.com/go-jet/jet/v2/postgres"
 	ct "scc/dsl/crm/table"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,4 +46,69 @@ func (c *Contacts) Reach(ctx context.Context, contactID int64, channel string) (
 		return Reachable{}, ErrUnknownContact
 	}
 	return r, err
+}
+
+// Person is who a delivery is for, as the deliveries list shows them: the address masked.
+type Person struct {
+	Name  string `json:"name"`
+	City  string `json:"city"`
+	Phone string `json:"phone" doc:"masked: +90 *** *** 45 67"`
+	Email string `json:"email" doc:"masked: a***@example.com"`
+}
+
+// People returns the people behind contact ids (unknown ids are left out).
+func (c *Contacts) People(ctx context.Context, ids []int64) (map[int64]Person, error) {
+	out := map[int64]Person{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	in := make([]pg.Expression, len(ids))
+	for i, id := range ids {
+		in[i] = pg.Int(id)
+	}
+	x := ct.Contacts
+	sql, args := pg.SELECT(x.ID, x.FirstName, x.LastName, x.City, x.Phone, x.Email).FROM(x).WHERE(x.ID.IN(in...)).Sql()
+	rows, err := c.db.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var first, last, city, phone, email string
+		if err := rows.Scan(&id, &first, &last, &city, &phone, &email); err != nil {
+			return nil, err
+		}
+		out[id] = Person{Name: first + " " + last, City: city, Phone: maskPhone(phone), Email: maskEmail(email)}
+	}
+	return out, rows.Err()
+}
+
+// Search returns the ids of contacts whose name contains q (case-insensitive), or whose id is q.
+func (c *Contacts) Search(ctx context.Context, q string, limit int) ([]int64, error) {
+	x := ct.Contacts
+	like := pg.String("%" + strings.ToLower(strings.TrimSpace(q)) + "%")
+	cond := pg.LOWER(x.FirstName.CONCAT(pg.String(" ")).CONCAT(x.LastName)).LIKE(like)
+	if id, err := strconv.ParseInt(strings.TrimPrefix(strings.TrimSpace(q), "#"), 10, 64); err == nil {
+		cond = cond.OR(x.ID.EQ(pg.Int(id)))
+	}
+	sql, args := pg.SELECT(x.ID).FROM(x).WHERE(cond).LIMIT(int64(limit)).Sql()
+	rows, _ := c.db.Query(ctx, sql, args...)
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+func maskPhone(p string) string {
+	if len(p) < 6 {
+		return "***"
+	}
+	return p[:3] + " *** *** " + p[len(p)-4:len(p)-2] + " " + p[len(p)-2:]
+}
+
+func maskEmail(e string) string {
+	user, domain, ok := strings.Cut(e, "@")
+	if !ok || user == "" {
+		return "***"
+	}
+	r := []rune(user)
+	return string(r[0]) + "***@" + domain
 }

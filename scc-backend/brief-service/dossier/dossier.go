@@ -34,7 +34,7 @@ type CampaignStep struct {
 	Approval []campaign.Approval `json:"approval" doc:"one item once approved"`
 	Trace    string              `json:"trace" doc:"the approval's trace (its deliveries continue it)"`
 	Progress sending.Progress    `json:"progress"`
-	Problems []ProblemDelivery          `json:"problems" doc:"failed and skipped deliveries (at most 100), with every provider call"`
+	Problems []ProblemDelivery   `json:"problems" doc:"failed and skipped deliveries (at most 100), with every provider call"`
 }
 
 type ProblemDelivery struct {
@@ -46,8 +46,8 @@ type ProblemDelivery struct {
 type Dossier struct {
 	Brief    brief.Brief     `json:"brief"`
 	Versions []brief.Version `json:"versions"`
-	Plans    []PlanStep          `json:"plans"`
-	Campaign []CampaignStep      `json:"campaign" doc:"one item once the brief has a campaign"`
+	Plans    []PlanStep      `json:"plans"`
+	Campaign []CampaignStep  `json:"campaign" doc:"one item once the brief has a campaign"`
 }
 
 // Builder reads what a dossier needs.

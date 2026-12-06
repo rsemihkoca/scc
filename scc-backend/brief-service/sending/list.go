@@ -2,7 +2,10 @@ package sending
 
 import (
 	"context"
+	"strings"
 	"time"
+
+	"scc/brief-service/crm"
 
 	pg "github.com/go-jet/jet/v2/postgres"
 
@@ -15,20 +18,22 @@ import (
 
 // Row is one delivery in the list.
 type Row struct {
-	ID         int64     `json:"id" db:"id"`
-	ContactID  int64     `json:"contact_id" db:"contact_id"`
-	Channel    string    `json:"channel" db:"channel" enum:"sms,email"`
-	Status     Status    `json:"status" db:"status" enum:"pending,sent,failed,skipped_no_consent,skipped_invalid_address,cancelled"`
-	Detail     string    `json:"detail" db:"detail"`
-	ProviderID string    `json:"provider_id" db:"provider_id"`
-	Attempts   int       `json:"attempts" db:"attempts" doc:"provider calls so far"`
-	UpdatedAt  time.Time `json:"updated_at" db:"updated_at"`
+	ID         int64      `json:"id" db:"id"`
+	ContactID  int64      `json:"contact_id" db:"contact_id"`
+	Channel    string     `json:"channel" db:"channel" enum:"sms,email"`
+	Status     Status     `json:"status" db:"status" enum:"pending,sent,failed,skipped_no_consent,skipped_invalid_address,cancelled"`
+	Detail     string     `json:"detail" db:"detail"`
+	ProviderID string     `json:"provider_id" db:"provider_id"`
+	Attempts   int        `json:"attempts" db:"attempts" doc:"provider calls so far"`
+	UpdatedAt  time.Time  `json:"updated_at" db:"updated_at"`
+	Person     crm.Person `json:"person" db:"-" doc:"who it is for (address masked)"`
 }
 
 // Filter selects deliveries; an empty Status or Channel means all.
 type Filter struct {
 	Status  string `query:"status" enum:"pending,sent,failed,skipped_no_consent,skipped_invalid_address,cancelled," doc:"empty: all"`
 	Channel string `query:"channel" enum:"sms,email," doc:"empty: all"`
+	Person  string `query:"person" maxLength:"100" doc:"a name (or part of one) or a contact id; empty: everyone"`
 	Before  int64  `query:"before" minimum:"0" doc:"the last id of the previous page; 0: the first page"`
 	Limit   int    `query:"limit" minimum:"1" maximum:"200" default:"50"`
 }
@@ -49,6 +54,20 @@ func (s *Sender) List(ctx context.Context, campaignID int64, f Filter) (Page, er
 	if f.Channel != "" {
 		where = where.AND(d.Channel.EQ(pg.String(f.Channel)))
 	}
+	if strings.TrimSpace(f.Person) != "" {
+		ids, err := s.contacts.Search(ctx, f.Person, 1000)
+		if err != nil {
+			return Page{}, err
+		}
+		if len(ids) == 0 {
+			return Page{Rows: []Row{}}, nil
+		}
+		in := make([]pg.Expression, len(ids))
+		for i, id := range ids {
+			in[i] = pg.Int(id)
+		}
+		where = where.AND(d.ContactID.IN(in...))
+	}
 	if f.Before > 0 {
 		where = where.AND(d.ID.LT(pg.Int(f.Before)))
 	}
@@ -59,6 +78,17 @@ func (s *Sender) List(ctx context.Context, campaignID int64, f Filter) (Page, er
 	).FROM(d).WHERE(where).ORDER_BY(d.ID.DESC()).LIMIT(int64(f.Limit)))
 	if err != nil {
 		return Page{}, err
+	}
+	ids := make([]int64, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ContactID
+	}
+	people, err := s.contacts.People(ctx, ids)
+	if err != nil {
+		return Page{}, err
+	}
+	for i := range rows {
+		rows[i].Person = people[rows[i].ContactID]
 	}
 	p := Page{Rows: rows}
 	if len(rows) == f.Limit {

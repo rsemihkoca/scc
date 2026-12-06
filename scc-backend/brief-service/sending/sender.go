@@ -62,6 +62,8 @@ var Default = Config{RatePerSecond: 100, RequestTimeout: 5 * time.Second, MaxAtt
 // Contacts reads a contact's name, address and consent right before a send (crm.Contacts).
 type Contacts interface {
 	Reach(ctx context.Context, contactID int64, channel string) (crm.Reachable, error)
+	People(ctx context.Context, ids []int64) (map[int64]crm.Person, error)
+	Search(ctx context.Context, q string, limit int) ([]int64, error)
 }
 
 // Sender runs the sending of every campaign.
