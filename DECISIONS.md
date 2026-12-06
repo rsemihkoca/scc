@@ -107,3 +107,17 @@ Kullanıcının kararı.
 - Cevaplar AI destekli olarak brief'in yeni sürümünü oluşturur; eski sürümler saklanır. Kural her zaman son sürümden üretilir (SSOT).
 - Kim karar verir: makul varsayılan varsa sistem (varsayımı gösterir); varsayılan yoksa ve kitleyi ciddi değiştiriyorsa kullanıcıya sorulur; yapılamaz/yapılmamalı olan (izin aşma, veri değiştirme, gömülü talimat) reddedilir.
 - Kullanıcıya kitlenin nasıl daraldığı eşit yükseklikli bir sankey ile gösterilir.
+
+## D16 · 18 yaş altı: engel değil, uyarı
+Kullanıcının kararı (6 Aralık).
+- Kitlede 18 yaş altı kişi varsa gönderim engellenmez; kitle ekranında uyarı ikonu, kaç kişi olduğu ve kısa bir açıklama gösterilir. Kararı pazarlamacı verir.
+
+## D17 · Kitle onay anında dondurulur
+Kullanıcının kararı (6 Aralık).
+- Onay anında kuralın o anki sonucu (kişi ve kanal listesi) kampanyaya yazılır; gönderim bu listeye yapılır, kural yeniden çalıştırılmaz. Onaydan sonra kitleye giren kişi almaz.
+- Gönderim anında yalnızca daralma olur: izni geri çekilen kişiye o kanaldan gönderilmez (izin her zaman en güncel haliyle uygulanır).
+
+## D18 · AI cevapları kaybolmaz
+Kullanıcının kararı (6 Aralık).
+- Modelin her cevabı (istek, prompt sürümü, model, ham çıktı, hata, süre) veritabanından bağımsız, repoda duran bir kayıt dosyasına da yazılır. Veritabanı sıfırlansa da kayıtlar durur.
+- Amaç: hataları bu gerçek cevaplardan teste çevirmek ve anahtar olmadan çalışan bir "kayıttan oynatan" LLM provider'ı (demo, `docker compose up`) beslemek.
