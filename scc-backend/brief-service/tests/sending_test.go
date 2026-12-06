@@ -330,9 +330,9 @@ func TestEndlessThrottlingFailsAfterTheCap(t *testing.T) {
 func TestRateStaysWithinTheLimitAcrossCampaigns(t *testing.T) {
 	e := newSendEnv(t, reliable, func(c *sending.Config) { c.RatePerSecond = 100 })
 	s := e.start()
+	began := time.Now() // before the first job is queued: sending starts at once
 	a := e.campaign(s, []string{"sms"}, people(150)...)
 	b := e.campaign(s, []string{"sms"}, people(150)...)
-	began := time.Now()
 	e.waitFinal(s, a, 15*time.Second)
 	e.waitFinal(s, b, 15*time.Second)
 	st := e.stats()

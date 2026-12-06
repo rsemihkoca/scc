@@ -4,6 +4,7 @@
 -- Statuses and their moves are defined in Go (brief/brief.go: Moves), the single place for them.
 CREATE TABLE briefs (
   id         bigserial PRIMARY KEY,
+  uid        uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(), -- the public id: links, the UI, logs and traces
   text       text NOT NULL,              -- the latest version's text
   version    int NOT NULL DEFAULT 1,     -- the latest version number
   status     text NOT NULL,

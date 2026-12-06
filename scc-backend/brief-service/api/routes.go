@@ -58,6 +58,7 @@ func NewHandler(d Deps) http.Handler {
 	huma.Register(api, huma.Operation{OperationID: "create-brief", Method: http.MethodPost, Path: "/api/briefs",
 		Summary: "Store a brief and plan it", DefaultStatus: http.StatusCreated, Middlewares: ai}, h.createBrief)
 	huma.Get(api, "/api/briefs/{id}", h.getBrief, op("get-brief", "A brief, its versions and its latest plan"))
+	huma.Get(api, "/api/b/{uid}", h.getBriefByUID, op("get-brief-by-uid", "A brief by its public id (UUID), as the UI links it"))
 	huma.Post(api, "/api/briefs/{id}/answers", h.answerBrief, op("answer-brief", "Answer the open questions: a new version, planned again", ai))
 	huma.Post(api, "/api/briefs/{id}/replan", h.replanBrief, op("replan-brief", "Retry a failed planning attempt", ai))
 	registerCampaign(api, h, ai)
@@ -95,14 +96,20 @@ func op(id, summary string, mw ...huma.Middlewares) func(*huma.Operation) {
 func briefOf(d Deps) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		path := ctx.Operation().Path
+		if uid := ctx.Param("uid"); uid != "" {
+			next(huma.WithContext(ctx, observe.WithBrief(ctx.Context(), uid)))
+			return
+		}
 		id, err := strconv.ParseInt(ctx.Param("id"), 10, 64)
 		switch {
 		case err != nil:
-		case strings.HasPrefix(path, "/api/briefs/{id}"):
-			ctx = huma.WithContext(ctx, observe.WithBrief(ctx.Context(), id))
+		case strings.HasPrefix(path, "/api/briefs/{id}") && d.Briefs != nil:
+			if uid, err := d.Briefs.UIDOf(ctx.Context(), id); err == nil {
+				ctx = huma.WithContext(ctx, observe.WithBrief(ctx.Context(), uid))
+			}
 		case strings.HasPrefix(path, "/api/campaigns/{id}") && d.Campaigns != nil:
-			if b, err := d.Campaigns.Store.BriefOf(ctx.Context(), id); err == nil {
-				ctx = huma.WithContext(ctx, observe.WithBrief(ctx.Context(), b))
+			if uid, err := d.Campaigns.Store.BriefOf(ctx.Context(), id); err == nil {
+				ctx = huma.WithContext(ctx, observe.WithBrief(ctx.Context(), uid))
 			}
 		}
 		next(ctx)

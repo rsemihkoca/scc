@@ -72,6 +72,18 @@ func (h handlers) getBrief(ctx context.Context, in *briefID) (*viewOutput, error
 	return h.view(h.d.Planning.Get(ctx, in.ID))
 }
 
+type briefUID struct {
+	UID string `path:"uid" format:"uuid"`
+}
+
+func (h handlers) getBriefByUID(ctx context.Context, in *briefUID) (*viewOutput, error) {
+	b, err := h.d.Briefs.ByUID(ctx, in.UID)
+	if err != nil {
+		return nil, h.fail(err)
+	}
+	return h.getBrief(ctx, &briefID{ID: b.ID})
+}
+
 func (h handlers) answerBrief(ctx context.Context, in *answerInput) (*viewOutput, error) {
 	req, err := in.Body.toDomain()
 	if err != nil {

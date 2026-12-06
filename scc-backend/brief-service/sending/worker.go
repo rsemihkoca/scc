@@ -66,7 +66,7 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	if err != nil {
 		return w.wait(ctx, err)
 	}
-	ctx = observe.WithBrief(ctx, d.BriefID)
+	ctx = observe.WithBrief(ctx, d.BriefUID)
 	span.SetAttributes(attribute.Int64("campaign_id", d.CampaignID), attribute.String("channel", d.Channel))
 	if d.Status != Pending {
 		return nil
@@ -157,7 +157,7 @@ func render(d delivery, who crm.Reachable) Outgoing {
 		return Outgoing{To: who.Address, Text: text}
 	}
 	subject, _ := campaign.Personalize(d.Message.EmailSubject, who.FirstName, campaign.SubjectSpec)
-	return Outgoing{To: who.Address, Subject: subject, Text: campaign.Fill(d.Message.EmailBody, who.FirstName)}
+	return Outgoing{To: who.Address, Subject: subject, Text: campaign.EmailBody(d.Message.EmailBody, who.FirstName, d.ID)}
 }
 
 var e164 = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)

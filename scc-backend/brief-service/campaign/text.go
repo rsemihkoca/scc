@@ -1,6 +1,8 @@
 package campaign
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"golang.org/x/text/unicode/norm"
 	"regexp"
@@ -21,6 +23,7 @@ type Spec struct {
 	Fold         map[string]string `json:"fold" doc:"how a character outside the alphabet is written (ş→s); the editor's Fix applies it"`
 	CountsTwice  string            `json:"counts_twice" doc:"characters that take two of the limit (an SMS: € ^ { } [ ] ~ | \\)"`
 	Placeholders []string          `json:"placeholders"`
+	Footer       string            `json:"footer" doc:"what the system adds after the text, by law: the SMS opt-out line, the email's unsubscribe link (counts toward the limit)"`
 }
 
 // Size is how much of the limit a text uses: characters, and for an SMS septets (€ ^ { } [ ] ~ | \
@@ -46,10 +49,33 @@ var (
 // Placeholder is the only variable a text may use.
 const Placeholder = "first_name"
 
+// The opt-out every commercial message carries in Turkey (Law 6563, İYS): the SMS says how to
+// refuse (the number is an example until the brand's own is configured), the email links to
+// unsubscribing for that one person. The system adds them; the marketer and the AI never write them (D00).
+const (
+	SMSFooter   = "\nRET yaz 3333'e gönder"
+	EmailFooter = "\n\n—\nBu e-postaları almak istemiyorsanız: " + UnsubscribeLink
+	// UnsubscribeLink is filled per delivery (Unsubscribe).
+	UnsubscribeLink = "{{unsubscribe_link}}"
+)
+
 var Specs = []Spec{
-	{Field: "sms", MaxChars: 160, GSMOnly: true, Alphabet: gsm7 + gsm7Extended, CountsTwice: gsm7Extended, Fold: gsmPairs, Placeholders: []string{Placeholder}},
+	{Field: "sms", MaxChars: 160, GSMOnly: true, Alphabet: gsm7 + gsm7Extended, CountsTwice: gsm7Extended, Fold: gsmPairs, Placeholders: []string{Placeholder}, Footer: SMSFooter},
 	{Field: "email_subject", MaxChars: 80, Fold: map[string]string{}, Placeholders: []string{Placeholder}},
-	{Field: "email_body", MaxChars: 0, Fold: map[string]string{}, Placeholders: []string{Placeholder}},
+	{Field: "email_body", MaxChars: 0, Fold: map[string]string{}, Placeholders: []string{Placeholder}, Footer: EmailFooter},
+}
+
+// Unsubscribe is one delivery's unsubscribe link: a token derived from the delivery, so the link
+// says nothing about the person. (A real deployment points it at the brand's preference page.)
+func Unsubscribe(deliveryID int64) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("unsubscribe:%d", deliveryID)))
+	return "https://unsubscribe.example.com/u/" + hex.EncodeToString(sum[:12])
+}
+
+// EmailBody is the email body as one person receives it: the name filled in, the unsubscribe
+// footer added with that delivery's link.
+func EmailBody(text, name string, deliveryID int64) string {
+	return Fill(text, name) + strings.ReplaceAll(EmailFooter, UnsubscribeLink, Unsubscribe(deliveryID))
 }
 
 // Message is a campaign's texts.
@@ -97,7 +123,7 @@ func Check(m Message) []Problem {
 				out = append(out, Problem{spec.Field, "not_gsm", fmt.Sprintf("%s has characters an SMS cannot carry: %s", spec.Field, bad)})
 			}
 		}
-		if n := spec.Size(Fill(text, "A.")); spec.MaxChars > 0 && n > spec.MaxChars {
+		if n := spec.Size(Fill(text, "A.") + spec.Footer); spec.MaxChars > 0 && n > spec.MaxChars {
 			out = append(out, Problem{spec.Field, "too_long", fmt.Sprintf("%s is %d characters even with the shortest name; the limit is %d", spec.Field, n, spec.MaxChars)})
 		}
 	}
@@ -128,13 +154,14 @@ func NameForms(name string) []string {
 	return forms
 }
 
-// Personalize fills text with the longest form of name that keeps it within the spec's limit.
+// Personalize fills text with the longest form of name that keeps it, with the spec's footer, within
+// the spec's limit, and returns it as sent (footer included).
 // Check refuses, before approval, a text that does not fit even with an initial, so the shortest
 // form always fits.
 func Personalize(text, name string, spec Spec) (out string, shortened bool) {
 	forms := NameForms(name)
 	for i, f := range forms {
-		out = Fill(text, f)
+		out = Fill(text, f) + spec.Footer
 		if spec.MaxChars == 0 || spec.Size(out) <= spec.MaxChars {
 			return out, i > 0
 		}

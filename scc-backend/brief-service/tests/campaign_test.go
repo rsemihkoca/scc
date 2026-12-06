@@ -20,12 +20,12 @@ import (
 
 // D28: limits apply to the text a person receives; names shorten deterministically to fit.
 func TestNamesShortenToFitAndLimitsAreChecked(t *testing.T) {
-	sms := strings.Repeat("x", 150) + " {{first_name}}"
+	sms := strings.Repeat("x", 128) + " {{first_name}}" // 138 characters left after the 22-character opt-out line
 	out, shortened := campaign.Personalize(sms, "Muhammed Ali", campaign.SMSSpec)
 	require.True(t, shortened)
-	require.Equal(t, strings.Repeat("x", 150)+" Muhammed", out, "first given name")
+	require.Equal(t, strings.Repeat("x", 128)+" Muhammed"+campaign.SMSFooter, out, "first given name, then the opt-out line")
 	out, _ = campaign.Personalize(sms, "Bartholomew", campaign.SMSSpec)
-	require.True(t, strings.HasSuffix(out, " B."), "initial")
+	require.True(t, strings.HasSuffix(out, " B."+campaign.SMSFooter), "initial")
 
 	ps := campaign.Check(campaign.Message{SMS: strings.Repeat("y", 170), EmailSubject: "Merhaba {{name}}", EmailBody: ""})
 	kinds := map[string]string{}
@@ -35,12 +35,23 @@ func TestNamesShortenToFitAndLimitsAreChecked(t *testing.T) {
 	require.Equal(t, map[string]string{"sms": "too_long", "email_subject": "unknown_placeholder", "email_body": "empty"}, kinds)
 }
 
+// Every commercial message carries its legal opt-out (D00, Law 6563): the SMS a refusal line that
+// counts toward its 160, the email an unsubscribe link of its own.
+func TestEveryMessageCarriesItsOptOut(t *testing.T) {
+	require.Equal(t, 22, campaign.SMSSpec.Size(campaign.SMSFooter))
+	body := campaign.EmailBody("Merhaba {{first_name}}", "Ayşe", 42)
+	require.True(t, strings.HasPrefix(body, "Merhaba Ayşe\n\n—\n"))
+	require.Contains(t, body, campaign.Unsubscribe(42))
+	require.NotEqual(t, campaign.Unsubscribe(42), campaign.Unsubscribe(43), "one link per delivery")
+}
+
 // € ^ { } [ ] ~ | \ take two of an SMS's 160 septets: 159 characters with a € do not fit.
 func TestExtensionCharactersCountTwice(t *testing.T) {
 	require.Equal(t, 159, campaign.SMSSpec.Size(strings.Repeat("x", 159)))
 	require.Equal(t, 161, campaign.SMSSpec.Size(strings.Repeat("x", 159)+"€"))
 	require.Equal(t, 160, campaign.SubjectSpec.Size(strings.Repeat("x", 159)+"€"), "only an SMS counts septets")
-	ps := campaign.Check(campaign.Message{SMS: strings.Repeat("x", 159) + "€", EmailSubject: "s", EmailBody: "b"})
+	require.Empty(t, campaign.Check(campaign.Message{SMS: strings.Repeat("x", 138), EmailSubject: "s", EmailBody: "b"}), "138 + the opt-out line = 160")
+	ps := campaign.Check(campaign.Message{SMS: strings.Repeat("x", 137) + "€", EmailSubject: "s", EmailBody: "b"})
 	require.Len(t, ps, 1)
 	require.Equal(t, "too_long", ps[0].Kind)
 }

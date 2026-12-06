@@ -17,6 +17,7 @@ import (
 // a new version (D15), and the rule is always built from the latest one.
 type Brief struct {
 	ID        int64     `json:"id" db:"id"`
+	UID       string    `json:"uid" db:"uid" doc:"the public id (UUID): links, the UI, logs and traces"`
 	Text      string    `json:"text" db:"text"`       // the latest version's text
 	Version   int       `json:"version" db:"version"` // the latest version number
 	Status    Status    `json:"status" db:"status" enum:"draft,clarifying,audience_ready,rejected"`

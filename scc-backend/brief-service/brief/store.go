@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"time"
 
 	pg "github.com/go-jet/jet/v2/postgres"
@@ -29,7 +30,7 @@ func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }
 func (s *Store) DB() *pgxpool.Pool { return s.db }
 
 var (
-	briefColumns   = briefdb.Named(t.Briefs.ID, t.Briefs.Text, t.Briefs.Version, t.Briefs.Status, t.Briefs.CreatedAt)
+	briefColumns   = briefdb.Named(t.Briefs.ID, t.Briefs.UID, t.Briefs.Text, t.Briefs.Version, t.Briefs.Status, t.Briefs.CreatedAt)
 	versionColumns = briefdb.Named(t.BriefVersions.Version, t.BriefVersions.Text, t.BriefVersions.Source, t.BriefVersions.CreatedAt)
 	planColumns    = briefdb.Named(t.Plans.ID, t.Plans.BriefVersion, t.Plans.ReferenceAt, t.Plans.Status, t.Plans.Model,
 		t.Plans.PromptVersion, t.Plans.RawOutput, t.Plans.Result, t.Plans.DurationMs, t.Plans.CreatedAt, t.Plans.TraceID)
@@ -45,8 +46,8 @@ func (s *Store) Create(ctx context.Context, text string, now time.Time, first Pl
 	b := Brief{Text: text, Version: 1, Status: Draft, CreatedAt: now.UTC().Truncate(time.Second)}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		insert := t.Briefs.INSERT(t.Briefs.Text, t.Briefs.Version, t.Briefs.Status, t.Briefs.CreatedAt).
-			VALUES(b.Text, 1, string(b.Status), b.CreatedAt).RETURNING(t.Briefs.ID)
-		if err := briefdb.Scan(ctx, tx, insert, &b.ID); err != nil {
+			VALUES(b.Text, 1, string(b.Status), b.CreatedAt).RETURNING(t.Briefs.ID, t.Briefs.UID)
+		if err := briefdb.Scan(ctx, tx, insert, &b.ID, &b.UID); err != nil {
 			return err
 		}
 		if err := insertVersion(ctx, tx, b.ID, 1, b.Text, FromUser, b.CreatedAt); err != nil {
@@ -174,6 +175,28 @@ func (s *Store) List(ctx context.Context, limit int) ([]Brief, error) {
 		list[i].CreatedAt = list[i].CreatedAt.UTC()
 	}
 	return list, err
+}
+
+// ByUID finds a brief by its public id.
+func (s *Store) ByUID(ctx context.Context, uid string) (Brief, error) {
+	if uuid.Validate(uid) != nil {
+		return Brief{}, ErrNotFound
+	}
+	list, err := briefdb.All[Brief](ctx, s.db, briefdb.Select(briefColumns).FROM(t.Briefs).WHERE(t.Briefs.UID.EQ(pg.String(uid))))
+	if err != nil {
+		return Brief{}, err
+	}
+	if len(list) == 0 {
+		return Brief{}, ErrNotFound
+	}
+	return list[0], nil
+}
+
+// UIDOf is a brief's public id.
+func (s *Store) UIDOf(ctx context.Context, id int64) (string, error) {
+	var uid string
+	err := briefdb.Scan(ctx, s.db, pg.SELECT(t.Briefs.UID).FROM(t.Briefs).WHERE(t.Briefs.ID.EQ(pg.Int(id))), &uid)
+	return uid, err
 }
 
 // Versions returns every version of a brief, oldest first.

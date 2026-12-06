@@ -6,7 +6,19 @@ Her karar şu formatta yazılır: karar, gerekçe, değerlendirilen alternatifle
 Yol gösteren ilke (mail, madde 3):
 > "Yalnızca gereksinimleri karşılayan değil, beklenmeyen durumlarda da kontrollü ve öngörülebilir davranan bir sistem."
 
+Ürün yaklaşımı (D00, aşağıda): pazarlamacıya en az kararı aldırıp funnel'ı olabildiğince otomatik kurmak.
+
 ---
+
+## D00 · Pazarlamacı az karar verir, funnel kendiliğinden kurulur
+Kullanıcının (ürün sahibi) yaklaşımı, 6 Aralık. Diğer bütün ürün kararları buna göre okunur.
+- **Karar:** Pazarlamacı ne istediğini kendi cümlesiyle yazar; kitle kuralı, sayım, kanal başına funnel, mesajlar, kişiselleştirme, isim kısaltma, karakter dönüşümü, yasal ret satırı, gönderim hızı, tekrar denemeler ve izin kontrolü sistem tarafından yapılır. Pazarlamacıdan yalnızca gerçekten onun vermesi gereken kararlar istenir:
+  - brief belirsizse kısa seçmeli sorular (tahmin edilmez, D22),
+  - kabul edilmesi gereken uyarılar (kitle değişti, isimler kısaldı, 18 yaş altı),
+  - tek bir onay (mesaj ve alıcılar dondurulur, D17).
+- **Gerekçe:** Case'in amacı brief'ten gönderime giden yolu kısaltmak. Her ek ayar pazarlamacıya hata yapma fırsatı ve zaman maliyeti demek. Sistem bir şeyi kendisi doğru yapabiliyorsa sormaz, ama yaptığını her adımda açıkça gösterir (D22: ne sayıldığı kuraldan yazılır, AI'ın kendi anlatımından değil).
+- **Sınır:** Otomasyon kararı gizlemez. Otomatik yapılan her şey ekranda görünür ve geri alınabilir: düzenlenebilir mesaj, Fix düğmesi, duraklat/durdur.
+- **Alternatif:** Klasik segment oluşturucu (alan alan filtre, kanal seçimi, gönderim ayarları). Elendi: kontrolü artırır ama kararı ve hatayı pazarlamacıya yükler.
 
 ## D01 · Backend Go
 - Gerekçe: Case Go veya PHP'ye izin veriyor; ekip tercihi Go.

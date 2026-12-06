@@ -95,8 +95,8 @@ func (s *Service) plan(ctx context.Context, b brief.Brief, known []knownRule) (V
 func (s *Service) attempt(ctx context.Context, b brief.Brief, known []knownRule, audit *auditLog) (view View, err error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), planTimeout)
 	defer cancel()
-	ctx = observe.WithBrief(ctx, b.ID) // the request's log line and every line of the attempt carry it
-	ctx, span := observe.Start(ctx, observe.OpPlanAttempt, observe.BriefAttr(b.ID), attribute.Int("version", b.Version))
+	ctx = observe.WithBrief(ctx, b.UID) // the request's log line and every line of the attempt carry it
+	ctx, span := observe.Start(ctx, observe.OpPlanAttempt, observe.BriefAttr(b.UID), attribute.Int("version", b.Version))
 	defer func() { observe.End(span, err) }()
 	start, now := time.Now(), s.Clock() // now: the one reference moment of this attempt
 	if s.Budget != nil {

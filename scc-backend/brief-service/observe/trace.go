@@ -2,7 +2,6 @@ package observe
 
 import (
 	"errors"
-	"strconv"
 	"sync/atomic"
 
 	"context"
@@ -76,7 +75,7 @@ func start(ctx context.Context, op Op, attrs []attribute.KeyValue, opts ...trace
 	if u := User(ctx); u != "" {
 		attrs = append(attrs, attribute.String("user.id", u))
 	}
-	if b := Brief(ctx); b > 0 && !has(attrs, "brief_id") {
+	if b := Brief(ctx); b != "" && !has(attrs, "brief_id") {
 		attrs = append(attrs, BriefAttr(b))
 	}
 	ctx, span := tracer.Start(ctx, string(op), append(opts, trace.WithAttributes(attrs...))...)
@@ -206,33 +205,36 @@ type briefKey struct{}
 
 // briefHolder lets the request log line (written outside the handler) learn the brief the
 // handler found.
-type briefHolder struct{ id atomic.Int64 }
+type briefHolder struct{ uid atomic.Value }
 
-// WithBrief marks ctx as work for brief id: every log line and span under it carries brief_id.
-func WithBrief(ctx context.Context, id int64) context.Context {
-	if h, ok := ctx.Value(briefHolderKey{}).(*briefHolder); ok {
-		h.id.Store(id)
+// WithBrief marks ctx as work for the brief with public id uid (the UUID the UI shows): every
+// log line and span under it carries brief_id = uid.
+func WithBrief(ctx context.Context, uid string) context.Context {
+	if uid == "" {
+		return ctx
 	}
-	trace.SpanFromContext(ctx).SetAttributes(BriefAttr(id))
-	return context.WithValue(ctx, briefKey{}, id)
+	if h, ok := ctx.Value(briefHolderKey{}).(*briefHolder); ok {
+		h.uid.Store(uid)
+	}
+	trace.SpanFromContext(ctx).SetAttributes(BriefAttr(uid))
+	return context.WithValue(ctx, briefKey{}, uid)
 }
 
 type briefHolderKey struct{}
 
-// BriefAttr is brief_id as a span attribute: text, so Grafana can filter it with a pattern.
-func BriefAttr(id int64) attribute.KeyValue {
-	return attribute.String("brief_id", strconv.FormatInt(id, 10))
-}
+// BriefAttr is brief_id (the brief's public id) as a span attribute.
+func BriefAttr(uid string) attribute.KeyValue { return attribute.String("brief_id", uid) }
 
-// Brief is the brief ctx works for, 0 if none.
-func Brief(ctx context.Context) int64 {
-	if id, ok := ctx.Value(briefKey{}).(int64); ok {
-		return id
+// Brief is the public id of the brief ctx works for, "" if none.
+func Brief(ctx context.Context) string {
+	if uid, ok := ctx.Value(briefKey{}).(string); ok {
+		return uid
 	}
 	if h, ok := ctx.Value(briefHolderKey{}).(*briefHolder); ok {
-		return h.id.Load()
+		uid, _ := h.uid.Load().(string)
+		return uid
 	}
-	return 0
+	return ""
 }
 
 // ---- logs that carry the trace and the user ------------------------------------------------
@@ -247,8 +249,8 @@ func (h LogHandler) Handle(ctx context.Context, r slog.Record) error {
 	if u := User(ctx); u != "" {
 		r.AddAttrs(slog.String("user", u))
 	}
-	if b := Brief(ctx); b > 0 {
-		r.AddAttrs(slog.Int64("brief_id", b))
+	if b := Brief(ctx); b != "" {
+		r.AddAttrs(slog.String("brief_id", b))
 	}
 	return h.Handler.Handle(ctx, r)
 }

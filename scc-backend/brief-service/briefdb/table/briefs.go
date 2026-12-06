@@ -22,6 +22,7 @@ type briefsTable struct {
 	Version   postgres.ColumnInteger
 	Status    postgres.ColumnString
 	CreatedAt postgres.ColumnTimestampz
+	UID       postgres.ColumnString
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -68,9 +69,10 @@ func newBriefsTableImpl(schemaName, tableName, alias string) briefsTable {
 		VersionColumn   = postgres.IntegerColumn("version")
 		StatusColumn    = postgres.StringColumn("status")
 		CreatedAtColumn = postgres.TimestampzColumn("created_at")
-		allColumns      = postgres.ColumnList{IDColumn, TextColumn, VersionColumn, StatusColumn, CreatedAtColumn}
-		mutableColumns  = postgres.ColumnList{TextColumn, VersionColumn, StatusColumn, CreatedAtColumn}
-		defaultColumns  = postgres.ColumnList{IDColumn, VersionColumn}
+		UIDColumn       = postgres.StringColumn("uid")
+		allColumns      = postgres.ColumnList{IDColumn, TextColumn, VersionColumn, StatusColumn, CreatedAtColumn, UIDColumn}
+		mutableColumns  = postgres.ColumnList{TextColumn, VersionColumn, StatusColumn, CreatedAtColumn, UIDColumn}
+		defaultColumns  = postgres.ColumnList{IDColumn, VersionColumn, UIDColumn}
 	)
 
 	return briefsTable{
@@ -82,6 +84,7 @@ func newBriefsTableImpl(schemaName, tableName, alias string) briefsTable {
 		Version:   VersionColumn,
 		Status:    StatusColumn,
 		CreatedAt: CreatedAtColumn,
+		UID:       UIDColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,
