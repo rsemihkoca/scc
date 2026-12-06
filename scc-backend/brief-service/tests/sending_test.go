@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"strconv"
@@ -57,36 +58,38 @@ type providerStats struct {
 }
 
 type sendEnv struct {
-	t        *testing.T
-	brief    *pgxpool.Pool
-	crm      *pgxpool.Pool
-	provider string
-	cfg      sending.Config
-	senders  []*sending.Sender
+	t         *testing.T
+	brief     *pgxpool.Pool
+	crm       *pgxpool.Pool
+	providers []string // the SMS provider's and the email provider's base URLs
+	cfg       sending.Config
+	senders   []*sending.Sender
 }
 
 func newSendEnv(t *testing.T, p providerConfig, tune func(*sending.Config)) *sendEnv {
 	t.Helper()
-	url := os.Getenv("TEST_PROVIDER_URL")
-	if url == "" {
-		t.Fatal("TEST_PROVIDER_URL is not set: run the tests with `make test`")
+	sms, email := os.Getenv("TEST_SMS_PROVIDER_URL"), os.Getenv("TEST_EMAIL_PROVIDER_URL")
+	if sms == "" || email == "" {
+		t.Fatal("TEST_SMS_PROVIDER_URL and TEST_EMAIL_PROVIDER_URL are not set: run the tests with `make test`")
 	}
 	ctx := context.Background()
-	e := &sendEnv{t: t, brief: testdb.Fresh(t, "brief/schema.sql"), crm: testdb.Fresh(t, "crm/init/01-schema.sql"), provider: url}
+	e := &sendEnv{t: t, brief: testdb.Fresh(t, "brief/schema.sql"), crm: testdb.Fresh(t, "crm/init/01-schema.sql"), providers: []string{sms, email}}
 	require.NoError(t, sending.Migrate(ctx, e.brief))
 	testdb.Exec(t, e.crm, `INSERT INTO crm.tenant VALUES ('loreal', 'L''Oréal', 'cosmetics', 'TRY')`)
 	body, _ := json.Marshal(p)
-	res, err := http.Post(url+"/reset", "application/json", bytes.NewReader(body))
-	require.NoError(t, err)
-	res.Body.Close()
-	require.Equal(t, 200, res.StatusCode)
-	t.Cleanup(func() { // the provider is shared with the running stack: give it its defaults back
-		if r, err := http.Post(url+"/reset", "application/json", bytes.NewReader([]byte(`{}`))); err == nil {
-			r.Body.Close()
-		}
-	})
+	for _, url := range e.providers {
+		res, err := http.Post(url+"/reset", "application/json", bytes.NewReader(body))
+		require.NoError(t, err)
+		res.Body.Close()
+		require.Equal(t, 200, res.StatusCode)
+		t.Cleanup(func() { // the providers are shared with the running stack: give them their defaults back
+			if r, err := http.Post(url+"/reset", "application/json", bytes.NewReader([]byte(`{}`))); err == nil {
+				r.Body.Close()
+			}
+		})
+	}
 
-	e.cfg = sending.Config{ProviderURL: url, RatePerSecond: 1000, RequestTimeout: 300 * time.Millisecond, MaxAttempts: 6,
+	e.cfg = sending.Config{SMSProviderURL: sms, EmailProviderURL: email, RatePerSecond: 1000, RequestTimeout: 300 * time.Millisecond, MaxAttempts: 6,
 		Backoff: 50 * time.Millisecond, MaxBackoff: 200 * time.Millisecond, MaxSnoozes: 20, PausePoll: 200 * time.Millisecond,
 		WorkersPerCampaign: 20, JobTimeout: 2 * time.Second, RescueAfter: 3 * time.Second}
 	if tune != nil {
@@ -189,14 +192,28 @@ func (e *sendEnv) waitFinal(s *sending.Sender, id int64, within time.Duration) s
 	}
 }
 
+// stats is what the two providers saw, together (keys are delivery ids: unique across channels).
 func (e *sendEnv) stats() providerStats {
 	e.t.Helper()
-	res, err := http.Get(e.provider + "/stats")
-	require.NoError(e.t, err)
-	defer res.Body.Close()
-	var s providerStats
-	require.NoError(e.t, json.NewDecoder(res.Body).Decode(&s))
-	return s
+	all := providerStats{DeliveredPerKey: map[string]int{}, PeakPerSecond: map[string]int{}}
+	for _, url := range e.providers {
+		res, err := http.Get(url + "/stats")
+		require.NoError(e.t, err)
+		var s providerStats
+		require.NoError(e.t, json.NewDecoder(res.Body).Decode(&s))
+		res.Body.Close()
+		maps.Copy(all.DeliveredPerKey, s.DeliveredPerKey)
+		maps.Copy(all.PeakPerSecond, s.PeakPerSecond)
+		all.MaxPerKey = max(all.MaxPerKey, s.MaxPerKey)
+		all.Totals.Requests += s.Totals.Requests
+		all.Totals.Accepted += s.Totals.Accepted
+		all.Totals.Duplicates += s.Totals.Duplicates
+		all.Totals.Throttled += s.Totals.Throttled
+		all.Totals.Failed += s.Totals.Failed
+		all.Totals.Rejected += s.Totals.Rejected
+		all.Totals.TimedOut += s.Totals.TimedOut
+	}
+	return all
 }
 
 // deliveryIDs of a campaign, by status.

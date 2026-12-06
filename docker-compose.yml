@@ -69,7 +69,8 @@ services:
       AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-5} # D25: the reviewers' budget
       AI_MONTHLY_LIMIT: ${AI_MONTHLY_LIMIT:-50}
       BRIEF_OWNER_DATABASE_URL: postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable # River's migrations only
-      PROVIDER_URL: http://mock-provider:8080
+      SMS_PROVIDER_URL: http://mock-sms-provider:8080
+      EMAIL_PROVIDER_URL: http://mock-email-provider:8080
     working_dir: /src/brief-service
     volumes:
       - ./scc-backend:/src # brief-service imports ../dsl
@@ -82,20 +83,32 @@ services:
       crm-db: { condition: service_healthy }
       brief-db: { condition: service_healthy }
       brief-migrate: { condition: service_completed_successfully }
-      mock-provider: { condition: service_started }
+      mock-sms-provider: { condition: service_started }
+      mock-email-provider: { condition: service_started }
     networks: [crm, brief, edge, provider]
     restart: unless-stopped
 
-  # The mock SMS/email provider: errors, delays and 429s on purpose (D27). Nobody is messaged.
-  mock-provider:
-    build: ./scc-mock-provider
-    environment:
+  # The mock providers: an SMS provider and an email provider, separate services as in real life.
+  # Errors, delays and 429s on purpose (D27, D30). Nobody is messaged.
+  mock-sms-provider:
+    build: { context: ./scc-backend/mock-providers, target: dev, args: { SERVICE: sms } }
+    environment: &provider-faults
       FAIL_RATE: "0.05"
       THROTTLE_RATE: "0.03"
       TIMEOUT_RATE: "0.01"
       RATE_LIMIT: "100"
     volumes:
-      - ./scc-mock-provider:/src # `make test` runs its tests from the checkout
+      - ./scc-backend/mock-providers:/src # `make test` runs its tests from the checkout
+      - gomod:/go/pkg/mod
+    networks: [provider]
+    restart: unless-stopped
+
+  mock-email-provider:
+    build: { context: ./scc-backend/mock-providers, target: dev, args: { SERVICE: email } }
+    environment: *provider-faults
+    volumes:
+      - ./scc-backend/mock-providers:/src
+      - gomod:/go/pkg/mod
     networks: [provider]
     restart: unless-stopped
 
@@ -116,7 +129,7 @@ networks:
   crm:   # crm-db, brief-service
   brief: # brief-db, brief-service
   edge:  # brief-service, client
-  provider: # brief-service, mock-provider
+  provider: # brief-service, mock-sms-provider, mock-email-provider
 
 volumes:
   crm-db:

@@ -1,6 +1,8 @@
-// Package provider is a mock SMS/email provider: it behaves like a real one (errors, delays, 429
-// with Retry-After, responses lost after acceptance, malformed addresses rejected), so retry and
-// rate-limit logic can be tested for real. Nobody is ever messaged.
+// Package provider is the engine of the mock SMS provider and the mock email provider (two services,
+// as in real life: sms/ and email/). It behaves like a real provider (errors, delays, 429 with
+// Retry-After, responses lost after acceptance, malformed addresses rejected), so retry and
+// rate-limit logic can be tested for real. Nobody is ever messaged. Each service brings its own API
+// shape and address check (a Channel).
 //
 // Every fault is chosen deterministically from a hash of the idempotency key and how many times
 // that key has been seen, so a run reproduces exactly. The same key is never delivered twice: a key
@@ -9,8 +11,10 @@ package provider
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"maps"
 	"net/http"
 	"net/mail"
@@ -36,11 +40,12 @@ type Config struct {
 var Default = Config{FailRate: 0.05, ThrottleRate: 0.03, TimeoutRate: 0.01, RateLimit: 100,
 	RetryAfter: time.Second, MaxLatency: 50 * time.Millisecond, TimeoutDelay: 10 * time.Second, Seed: 1}
 
-// Request is one message to deliver.
-type Request struct {
-	To      string `json:"to"`
-	Subject string `json:"subject"` // email only
-	Text    string `json:"text"`
+// Channel is what makes a provider an SMS or an email provider: its name, how it reads a request
+// body (returning the recipient address), and which addresses it accepts.
+type Channel struct {
+	Name  string
+	Read  func(body []byte) (to string, err error)
+	Valid func(to string) bool
 }
 
 // Result is the answer to an accepted message.
@@ -70,6 +75,7 @@ type Totals struct {
 
 // Provider is the mock. Serve it with Handler.
 type Provider struct {
+	channel   Channel
 	mu        sync.Mutex
 	cfg       Config
 	clock     func() time.Time
@@ -80,8 +86,8 @@ type Provider struct {
 	next      int
 }
 
-func New(cfg Config, clock func() time.Time) *Provider {
-	p := &Provider{clock: clock}
+func New(ch Channel, cfg Config, clock func() time.Time) *Provider {
+	p := &Provider{channel: ch, clock: clock}
 	p.reset(cfg)
 	return p
 }
@@ -89,16 +95,16 @@ func New(cfg Config, clock func() time.Time) *Provider {
 func (p *Provider) reset(cfg Config) {
 	p.cfg = cfg
 	p.seen, p.accepted = map[string]int{}, map[string]Result{}
-	p.perSecond = map[string]map[int64]int{"sms": {}, "email": {}}
-	p.stats = Stats{DeliveredPerKey: map[string]int{}, PeakPerSecond: map[string]int{"sms": 0, "email": 0}}
+	p.perSecond = map[string]map[int64]int{p.channel.Name: {}}
+	p.stats = Stats{DeliveredPerKey: map[string]int{}, PeakPerSecond: map[string]int{p.channel.Name: 0}}
 	p.next = 0
 }
 
-// Handler serves POST /{channel}/messages, GET /stats, POST /reset (a test control: a new config,
+// Handler serves POST /messages, GET /stats, POST /reset (a test control: a new config,
 // everything forgotten) and GET /healthz.
 func (p *Provider) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /{channel}/messages", p.send)
+	mux.HandleFunc("POST /messages", p.send)
 	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, p.Stats()) })
 	mux.HandleFunc("POST /reset", func(w http.ResponseWriter, r *http.Request) {
 		cfg := Default
@@ -135,23 +141,20 @@ const (
 )
 
 func (p *Provider) send(w http.ResponseWriter, r *http.Request) {
-	channel := r.PathValue("channel")
+	channel := p.channel.Name
 	key := r.Header.Get("Idempotency-Key")
-	if channel != "sms" && channel != "email" {
-		writeJSON(w, http.StatusNotFound, problem("unknown channel "+channel))
-		return
-	}
 	if key == "" {
 		writeJSON(w, http.StatusBadRequest, problem("Idempotency-Key is required"))
 		return
 	}
-	var req Request
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Text) == "" {
-		writeJSON(w, http.StatusBadRequest, problem("a JSON body with to and text is required"))
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+	to, readErr := p.channel.Read(body)
+	if err != nil || readErr != nil {
+		writeJSON(w, http.StatusBadRequest, problem(fmt.Sprintf("bad %s request: %v", channel, errors.Join(err, readErr))))
 		return
 	}
 
-	o, res, wait, retryAfter, hang := p.decide(channel, key, req.To)
+	o, res, wait, retryAfter, hang := p.decide(channel, key, to)
 	time.Sleep(wait)
 	switch o {
 	case accept, duplicate:
@@ -193,7 +196,7 @@ func (p *Provider) decide(channel, key, to string) (outcome, Result, time.Durati
 	case u < p.cfg.FailRate+p.cfg.ThrottleRate, p.cfg.RateLimit > 0 && p.perSecond[channel][now] >= p.cfg.RateLimit:
 		p.stats.Totals.Throttled++
 		return throttle, Result{}, 0, retryAfter, 0
-	case !ValidAddress(channel, to):
+	case !p.channel.Valid(to):
 		p.stats.Totals.Rejected++
 		return reject, Result{}, wait, 0, 0
 	}
@@ -231,11 +234,11 @@ func (p *Provider) Stats() Stats {
 
 var phone = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
 
-// ValidAddress: an E.164 phone for SMS; for email a plain parseable address whose domain has a dot.
-func ValidAddress(channel, to string) bool {
-	if channel == "sms" {
-		return phone.MatchString(to)
-	}
+// ValidPhone: an E.164 number.
+func ValidPhone(to string) bool { return phone.MatchString(to) }
+
+// ValidEmail: a plain parseable address whose domain has a dot.
+func ValidEmail(to string) bool {
 	a, err := mail.ParseAddress(to)
 	if err != nil || a.Address != to {
 		return false

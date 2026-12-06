@@ -11,11 +11,11 @@ import (
 	"time"
 )
 
-// Outgoing is one rendered message for one address.
+// Outgoing is one rendered message for one address. Subject is used by email only.
 type Outgoing struct {
-	To      string `json:"to"`
-	Subject string `json:"subject"` // email only
-	Text    string `json:"text"`
+	To      string
+	Subject string
+	Text    string
 }
 
 // Outcome is what the provider answered: exactly one of the four.
@@ -33,20 +33,33 @@ func (Throttled) isOutcome()   {}
 func (Rejected) isOutcome()    {}
 func (Unreachable) isOutcome() {}
 
-// Provider is the SMS/email provider's HTTP API (the mock in this case: scc-mock-provider).
-type Provider struct {
-	BaseURL string
-	HTTP    *http.Client // its Timeout bounds every call
+// Providers are the SMS provider and the email provider: two services with their own APIs, as in
+// real life (the mocks: scc-backend/mock-providers).
+type Providers struct {
+	SMS, Email string       // base URLs
+	HTTP       *http.Client // its Timeout bounds every call
 }
 
-// Send posts one message. key is the idempotency key: the delivery's id, so a retry after a lost
-// answer is recognised by the provider and never delivered twice (D27).
-func (p Provider) Send(ctx context.Context, channel, key string, m Outgoing) Outcome {
-	body, err := json.Marshal(m)
+// Send posts one message to the channel's provider, in that provider's shape. key is the
+// idempotency key: the delivery's id, so a retry after a lost answer is recognised by the provider
+// and never delivered twice (D27).
+func (p Providers) Send(ctx context.Context, channel, key string, m Outgoing) Outcome {
+	url, payload := p.SMS, any(struct {
+		To   string `json:"to"`
+		Text string `json:"text"`
+	}{m.To, m.Text})
+	if channel == "email" {
+		url, payload = p.Email, struct {
+			To      string `json:"to"`
+			Subject string `json:"subject"`
+			Body    string `json:"body"`
+		}{m.To, m.Subject, m.Text}
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return Unreachable{err}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.BaseURL+"/"+channel+"/messages", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url+"/messages", bytes.NewReader(body))
 	if err != nil {
 		return Unreachable{err}
 	}

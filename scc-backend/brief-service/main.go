@@ -129,7 +129,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	sendCfg := sending.Default
-	sendCfg.ProviderURL, sendCfg.RatePerSecond = cfg.ProviderURL, cfg.SendRate
+	sendCfg.SMSProviderURL, sendCfg.EmailProviderURL, sendCfg.RatePerSecond = cfg.SMSProviderURL, cfg.EmailProviderURL, cfg.SendRate
 	sender, err := sending.New(briefDB, crm.NewContacts(senderDB), sendCfg, time.Now, log)
 	if err != nil {
 		return err

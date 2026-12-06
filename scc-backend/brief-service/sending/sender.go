@@ -38,7 +38,8 @@ import (
 
 // Config is how the sender behaves; Default is what the service uses.
 type Config struct {
-	ProviderURL        string
+	SMSProviderURL     string
+	EmailProviderURL   string
 	RatePerSecond      int           // per channel, all campaigns together (case: 100)
 	RequestTimeout     time.Duration // one provider call; past it the answer counts as lost
 	MaxAttempts        int           // provider errors and timeouts before a delivery fails
@@ -66,7 +67,7 @@ type Sender struct {
 	rows     deliveries
 	river    *river.Client[pgx.Tx]
 	contacts Contacts
-	provider Provider
+	provider Providers
 	limiters map[string]*rate.Limiter
 	cfg      Config
 	clock    func() time.Time
@@ -88,7 +89,7 @@ func Migrate(ctx context.Context, owner *pgxpool.Pool) error {
 // New builds a sender on the brief database. Start runs it.
 func New(db *pgxpool.Pool, contacts Contacts, cfg Config, clock func() time.Time, log *slog.Logger) (*Sender, error) {
 	s := &Sender{db: db, rows: deliveries{db}, contacts: contacts, cfg: cfg, clock: clock, log: log,
-		provider: Provider{BaseURL: cfg.ProviderURL, HTTP: &http.Client{Timeout: cfg.RequestTimeout}},
+		provider: Providers{SMS: cfg.SMSProviderURL, Email: cfg.EmailProviderURL, HTTP: &http.Client{Timeout: cfg.RequestTimeout}},
 		limiters: map[string]*rate.Limiter{"sms": pace(cfg.RatePerSecond), "email": pace(cfg.RatePerSecond)}}
 	workers := river.NewWorkers()
 	if err := river.AddWorkerSafely(workers, &worker{s: s}); err != nil {

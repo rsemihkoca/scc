@@ -9,23 +9,41 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsemihkoca/scc/scc-mock-provider/provider"
+	"github.com/rsemihkoca/scc/scc-backend/mock-providers/provider"
 )
 
 // The mock must behave like a provider the sender cannot trust, but never deliver twice.
 
-func server(t *testing.T, cfg provider.Config, clock func() time.Time) (*httptest.Server, *provider.Provider) {
-	t.Helper()
-	p := provider.New(cfg, clock)
-	s := httptest.NewServer(p.Handler())
-	t.Cleanup(s.Close)
-	return s, p
+// providers is one SMS and one email provider, as two services.
+type providers struct {
+	sms, email *httptest.Server
+	p          map[string]*provider.Provider
 }
 
-func post(t *testing.T, s *httptest.Server, channel, key, to string) (int, provider.Result, string) {
+func server(t *testing.T, cfg provider.Config, clock func() time.Time) (providers, *provider.Provider) {
 	t.Helper()
-	body, _ := json.Marshal(provider.Request{To: to, Text: "Merhaba"})
-	req, _ := http.NewRequest(http.MethodPost, s.URL+"/"+channel+"/messages", bytes.NewReader(body))
+	ps := providers{p: map[string]*provider.Provider{}}
+	start := func(ch provider.Channel) *httptest.Server {
+		p := provider.New(ch, cfg, clock)
+		ps.p[ch.Name] = p
+		s := httptest.NewServer(p.Handler())
+		t.Cleanup(s.Close)
+		return s
+	}
+	ps.sms, ps.email = start(provider.SMS), start(provider.Email)
+	return ps, ps.p["sms"]
+}
+
+func post(t *testing.T, ps providers, channel, key, to string) (int, provider.Result, string) {
+	t.Helper()
+	url, body := ps.sms.URL, []byte{}
+	if channel == "email" {
+		url = ps.email.URL
+		body, _ = json.Marshal(provider.EmailRequest{To: to, Subject: "Merhaba", Body: "Merhaba"})
+	} else {
+		body, _ = json.Marshal(provider.SMSRequest{To: to, Text: "Merhaba"})
+	}
+	req, _ := http.NewRequest(http.MethodPost, url+"/messages", bytes.NewReader(body))
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
@@ -122,8 +140,8 @@ func TestMalformedAddressesAreRejected(t *testing.T) {
 func TestAcceptedButTheAnswerComesTooLate(t *testing.T) {
 	s, p := server(t, provider.Config{TimeoutRate: 1, TimeoutDelay: 300 * time.Millisecond, Seed: 1}, time.Now)
 	client := http.Client{Timeout: 50 * time.Millisecond}
-	body, _ := json.Marshal(provider.Request{To: "+905301234567", Text: "x"})
-	req, _ := http.NewRequest(http.MethodPost, s.URL+"/sms/messages", bytes.NewReader(body))
+	body, _ := json.Marshal(provider.SMSRequest{To: "+905301234567", Text: "x"})
+	req, _ := http.NewRequest(http.MethodPost, s.sms.URL+"/messages", bytes.NewReader(body))
 	req.Header.Set("Idempotency-Key", "late")
 	if _, err := client.Do(req); err == nil {
 		t.Fatal("the answer should have timed out")

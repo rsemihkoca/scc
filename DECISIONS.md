@@ -210,7 +210,7 @@ Gönderim parçasında (ayrı fork) alındı; D17, D23, D27, D28 üzerine.
 - **Durdurma:** bekleyen satırlar cancelled olur; yolda olup provider'ın kabul ettiği mesaj yine de sent yazılır (gerçekte gitti; kayıt gerçeği söyler).
 - **Tamamlanma:** son bekleyen satır sonuçlanınca kampanya `completed`. Aynı anda biten iki teslimatın birbirini beklemede görmemesi için sonuçlandırma kampanya satırını kilitler (testin yakaladığı yarış).
 - **Göç:** River tabloları servis açılırken veritabanı sahibi rolüyle (`BRIEF_OWNER_DATABASE_URL`) `rivermigrate` ile kurulur; uygulama rolü `brief_app` onları varsayılan yetkilerle (02-roles.sql) kullanır.
-- **Mock provider** (`scc-mock-provider`): her hata (500, 429, gecikme, kabul edip cevabı geciktirme, bozuk adres) idempotency anahtarının ve kaçıncı deneme olduğunun hash'iyle seçilir: aynı çalıştırma aynı sonucu verir; aynı anahtar asla ikinci kez teslim edilmez. `/stats` testlerin ölçtüğü yer; `/reset` testlerin kullandığı kontrol.
+- **Mock provider'lar** (`scc-backend/mock-providers`, kullanıcının isteğiyle 6 Aralık: gerçek hayatta olduğu gibi iki ayrı servis — `mock-sms-provider`, `mock-email-provider` — kendi API şekilleriyle: SMS `{to, text}`, email `{to, subject, body}`; hata motoru ortak `provider` paketinde): her hata (500, 429, gecikme, kabul edip cevabı geciktirme, bozuk adres) idempotency anahtarının ve kaçıncı deneme olduğunun hash'iyle seçilir: aynı çalıştırma aynı sonucu verir; aynı anahtar asla ikinci kez teslim edilmez. `/stats` testlerin ölçtüğü yer; `/reset` testlerin kullandığı kontrol.
 
 ## D34 · SQL'i elle yazmayız: Jet
 Kullanıcının kararı (6 Aralık).
