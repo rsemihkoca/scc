@@ -76,5 +76,8 @@ export function useLibrary() {
     }
   }
 
-  return { folders, action, deleting, naming, briefMenu, folderMenu, commitName, confirmDelete, share, copyId }
+  // moveTo: a brief into a folder (0: out of any folder), as a drop does.
+  const moveTo = (briefId: number, folderId: number) => run(() => api.moveBrief(briefId, folderId))
+
+  return { moveTo, folders, action, deleting, naming, briefMenu, folderMenu, commitName, confirmDelete, share, copyId }
 }

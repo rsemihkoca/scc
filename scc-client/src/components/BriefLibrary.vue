@@ -9,7 +9,26 @@ import { useBriefList } from '@/queries'
 
 defineProps<{ openId: number }>() // the open brief's internal id, 0 if none
 const briefs = useBriefList()
-const { folders, naming, briefMenu, folderMenu, commitName, action } = useLibrary()
+const { folders, naming, briefMenu, folderMenu, commitName, action, moveTo } = useLibrary()
+
+// Drag and drop: a brief row can be dropped on any folder ("No folder" included). The folder under
+// it lights up; the row moves with the list's own transition once the move is saved.
+const dragging = ref<Entry | undefined>()
+const over = ref<number | undefined>()
+function dragStart(e: DragEvent, b: Entry): void {
+  dragging.value = b
+  e.dataTransfer?.setData('text/plain', b.uid)
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+}
+function dragEnd(): void { dragging.value = undefined; over.value = undefined }
+function drop(folderId: number): void {
+  const b = dragging.value
+  dragEnd()
+  if (b && b.folder_id !== folderId) {
+    closed.value.delete(folderId) // open where it went
+    moveTo(b.id, folderId)
+  }
+}
 
 // Search (the sidebar's search box): the start of a brief's id (6b1268b1…) or words of its text.
 const search = defineModel<string>('search', { required: true })
@@ -59,7 +78,9 @@ const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audie
     <TransitionGroup name="list" tag="div" class="relative flex flex-col gap-0.5">
       <div v-for="g in groups" :key="`f${g.id}`">
         <UContextMenu :items="g.folder ? folderMenu(g.folder) : []" :disabled="!g.folder">
-          <div class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 hover:bg-elevated/60 cursor-pointer" @click="toggle(g.id)">
+          <div class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 hover:bg-elevated/60 cursor-pointer transition-all duration-200"
+            :class="over === g.id && dragging && dragging.folder_id !== g.id ? 'bg-primary/15 ring-1 ring-primary scale-[1.02]' : ''"
+            @click="toggle(g.id)" @dragover.prevent="over = g.id" @dragleave="over = over === g.id ? undefined : over" @drop.prevent="drop(g.id)">
             <UIcon :name="closed.has(g.id) ? 'i-lucide-folder' : 'i-lucide-folder-open'" class="size-4 text-muted shrink-0" />
             <UInput v-if="g.folder && naming.kind === 'rename' && naming.id === g.id" ref="nameInput" v-model="name" size="xs" class="flex-1"
               :maxlength="60" @click.stop @keydown.enter="commitName(name)" @keydown.esc="naming = { kind: 'none' }" @blur="commitName(name)" />
@@ -75,7 +96,9 @@ const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audie
           <TransitionGroup v-if="!closed.has(g.id)" name="list" tag="div" class="relative ps-4 flex flex-col gap-0.5">
             <p v-if="inFolder(g.id).length === 0" key="empty" class="px-2.5 py-1 text-xs text-dimmed">Empty</p>
             <UContextMenu v-for="b in inFolder(g.id)" :key="b.id" :items="briefMenu(b)">
-              <RouterLink :to="`/briefs/${b.uid}`" class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-colors"
+              <RouterLink :to="`/briefs/${b.uid}`" draggable="true" class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-all duration-200"
+                :style="dragging?.id === b.id ? 'opacity: 0.4' : ''"
+                @dragstart="dragStart($event, b)" @dragend="dragEnd"
                 :class="b.id === openId ? 'bg-elevated text-primary' : 'hover:bg-elevated/60'" :title="b.text">
                 <UIcon :name="icon[b.status]" class="size-4 shrink-0" :class="b.id === openId ? 'text-primary' : 'text-muted'" />
                 <span class="flex-1 truncate">{{ short(b.text) }}</span>
