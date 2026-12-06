@@ -19,6 +19,7 @@ export type Feedback = S['Feedback']
 export type AnswerInput = S['AnswerRequest']['answers'][number]
 export type CampaignDetails = S['Details']
 export type Message = S['Message']
+export type Alternatives = S['Alternatives']
 export type Review = S['Review']
 export type Problem = S['Problem']
 export type Spec = S['Spec']
@@ -74,6 +75,8 @@ export const api = {
   replan: (id: number) => unwrap(client.POST('/api/briefs/{id}/replan', { params: { path: { id } } })),
   createCampaign: (briefId: number) => unwrap(client.POST('/api/briefs/{id}/campaign', { params: { path: { id: briefId } } })),
   briefCampaign: (briefId: number) => unwrap(client.GET('/api/briefs/{id}/campaign', { params: { path: { id: briefId } } })),
+  options: (id: number, request: string) =>
+    unwrap(client.POST('/api/campaigns/{id}/options', { params: { path: { id } }, body: { request } })),
   editMessages: (id: number, expected: number, message: Message) =>
     unwrap(client.POST('/api/campaigns/{id}/messages', { params: { path: { id } }, body: { expected_version: expected, message } })),
   review: (id: number) => unwrap(client.GET('/api/campaigns/{id}/review', { params: { path: { id } } })),

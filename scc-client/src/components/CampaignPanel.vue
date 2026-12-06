@@ -4,12 +4,13 @@
 // right. Every change is saved by itself a moment after typing stops. Next opens the review.
 import { computed, reactive, ref, toRef, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
-import { api, errorText, type CampaignDetails, type Message } from '@/api'
+import { api, errorText, type Alternatives, type CampaignDetails, type Message } from '@/api'
 import { generate } from '@/generate'
 import { length, variableLabel } from '@/message'
 import { keys, useCampaign, useCampaignAction, type CampaignState } from '@/queries'
 import TextEditor from '@/components/TextEditor.vue'
 import Working from '@/components/Working.vue'
+import Composer from '@/components/Composer.vue'
 import SmsPreview from '@/components/SmsPreview.vue'
 import EmailPreview from '@/components/EmailPreview.vue'
 
@@ -122,9 +123,30 @@ const variableMenuAll = (f: keyof Message) => [
     onSelect: () => removeVariable(f, ph) })),
 ]
 
+// Options from the AI on the marketer's request: three per channel; a click puts one in the editor
+// (the autosave then makes it a version). Nothing changes until one is picked.
+type Asking = { kind: 'idle' } | { kind: 'asking' } | { kind: 'shown'; alt: Alternatives } | { kind: 'failed'; error: string }
+const asking = ref<Asking>({ kind: 'idle' })
+const request = ref('')
+async function ask(): Promise<void> {
+  const c = details.value
+  if (!c || asking.value.kind === 'asking') return // once
+  asking.value = { kind: 'asking' }
+  try {
+    asking.value = { kind: 'shown', alt: await api.options(c.campaign.id, request.value) }
+    request.value = ''
+  } catch (e) {
+    asking.value = { kind: 'failed', error: errorText(e) }
+  }
+}
+const picked = reactive<{ sms: number; email: number }>({ sms: -1, email: -1 })
+function pickSMS(i: number, text: string): void { edit.sms = text; picked.sms = i }
+function pickEmail(i: number, subject: string, body: string): void { edit.email_subject = subject; edit.email_body = body; picked.email = i }
+
 // The one note above the card: why something is not saved or could not be written.
 const notice = computed<string>(() => {
   if (writing.value.kind === 'failed') return writing.value.error
+  if (asking.value.kind === 'failed') return asking.value.error
   if (unsaved.value) return unsaved.value
   if (action.isError.value) return errorText(action.error.value)
   return ''
@@ -243,6 +265,40 @@ const problems = computed(() => details.value?.problems ?? [])
           </section>
         </template>
       </div>
+
+      <!-- Options the AI wrote on request: pick one per channel. -->
+      <Transition name="fade">
+        <section v-if="asking.kind === 'shown'" class="flex flex-col gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold">Options from the AI · pick one per channel</span>
+            <UButton size="xs" icon="i-lucide-x" color="neutral" variant="ghost" aria-label="Close" @click="asking = { kind: 'idle' }" />
+          </div>
+          <div class="grid gap-2 md:grid-cols-3">
+            <button v-for="(o, i) in asking.alt.sms" :key="`s${i}`" type="button" :disabled="o.problems.length > 0"
+              class="text-start text-sm rounded-md border px-3 py-2 transition-colors disabled:opacity-50"
+              :class="picked.sms === i ? 'border-primary bg-primary/10' : 'border-default hover:border-primary/60'"
+              @click="pickSMS(i, o.text)">
+              <span class="flex items-center gap-1.5 text-xs text-muted mb-1"><UIcon name="i-lucide-message-square" class="size-3.5" />SMS {{ i + 1 }}</span>
+              {{ o.text }}
+              <span v-for="(p, pi) in o.problems" :key="pi" class="block text-xs text-warning mt-1">{{ p }}</span>
+            </button>
+          </div>
+          <div class="grid gap-2 md:grid-cols-3">
+            <button v-for="(o, i) in asking.alt.emails" :key="`e${i}`" type="button" :disabled="o.problems.length > 0"
+              class="text-start text-sm rounded-md border px-3 py-2 transition-colors disabled:opacity-50"
+              :class="picked.email === i ? 'border-primary bg-primary/10' : 'border-default hover:border-primary/60'"
+              @click="pickEmail(i, o.subject, o.body)">
+              <span class="flex items-center gap-1.5 text-xs text-muted mb-1"><UIcon name="i-lucide-mail" class="size-3.5" />Email {{ i + 1 }}</span>
+              <span class="block font-medium text-highlighted">{{ o.subject }}</span>
+              <span class="block text-muted line-clamp-3 whitespace-pre-wrap">{{ o.body }}</span>
+              <span v-for="(p, pi) in o.problems" :key="pi" class="block text-xs text-warning mt-1">{{ p }}</span>
+            </button>
+          </div>
+        </section>
+      </Transition>
+      <Working v-if="asking.kind === 'asking'" label="Writing three SMS and three emails" />
+      <Composer v-if="latest && !approved && writing.kind !== 'writing'" v-model="request" :busy="asking.kind === 'asking'"
+        placeholder="Ask the AI for options: shorter, more urgent, mention free delivery…" @submit="ask" />
 
       <!-- Last row: what the brief said about the message, and the AI's writing. -->
       <div class="flex items-center justify-between gap-4 pt-1">
