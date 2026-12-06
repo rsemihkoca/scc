@@ -278,8 +278,10 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
 
       <!-- One channel after the other, each across the whole width: the message as people get it,
            then its text. Everything shows in full; nothing scrolls inside. -->
-      <div v-if="latest || writing.kind === 'writing'" class="flex flex-col gap-4">
-        <template v-for="ch in channels" :key="ch.id">
+      <!-- Side by side: the SMS at a phone's width on the left, the email on the right, a line between. -->
+      <div v-if="latest || writing.kind === 'writing'" class="grid gap-5 lg:grid-cols-[minmax(0,24rem)_auto_minmax(0,1fr)] items-start">
+        <template v-for="(ch, ci) in channels" :key="ch.id">
+          <div v-if="ci === 1" class="hidden lg:block w-px self-stretch bg-accented" aria-hidden="true" />
           <section class="flex flex-col gap-2 min-w-0">
             <!-- The channel's divider, with its "Insert variable" at the right end. -->
             <div class="flex items-center gap-3">
@@ -292,7 +294,7 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
             </div>
             <!-- Per text: insert a variable, and how much of the limit it uses. -->
             <div v-if="latest && writing.kind !== 'writing'" class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs w-full"
-              :class="{ 'mx-auto max-w-sm': ch.id === 'sms' }">
+              >
               <!-- While a text of this channel is edited: Done ends it (so does Escape). -->
               <UButton v-if="editing && ch.fields.includes(editing)" size="xs" color="primary" variant="solid" icon="i-lucide-check"
                 label="Done" class="me-auto" @click="editing = ''" />
@@ -305,7 +307,7 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
             </div>
 
             <!-- The message as people get it; a double-click on a text edits it right there. -->
-            <SmsPreview v-if="ch.id === 'sms'" class="mx-auto max-w-sm" :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'"
+            <SmsPreview v-if="ch.id === 'sms'" class="w-full" :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'"
               @edit="startEdit('sms')">
               <template v-if="editing === 'sms'" #text>
                 <UContextMenu :items="variableMenu('sms')">
