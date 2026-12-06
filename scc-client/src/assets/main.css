@@ -3,18 +3,22 @@
 @import "./theme.css";
 
 /* State changes slide in instead of jumping (planning → result, writing → messages). */
-.swap-enter-active, .swap-leave-active { transition: opacity var(--duration-swap) var(--ease-out-soft), transform var(--duration-swap) var(--ease-out-soft); }
+.swap-enter-active { transition: opacity var(--duration-swap) var(--ease-out-soft), transform var(--duration-swap) var(--ease-out-soft); }
+.swap-leave-active { transition: opacity var(--duration-leave) var(--ease-in-soft), transform var(--duration-leave) var(--ease-in-soft); }
 .swap-enter-from { opacity: 0; transform: translateY(6px); }
 .swap-leave-to { opacity: 0; transform: translateY(-6px); }
 
 /* Sections a step scrolls to stop below the sticky steps. */
 [id^="step-"] { scroll-margin-top: 6rem; }
 
-/* Pages: a short fade with a small sideways step, the way the flow moves (no long slides). */
-.slide-left-enter-active, .slide-left-leave-active, .slide-right-enter-active, .slide-right-leave-active {
-  transition: opacity 140ms ease-out, transform 140ms ease-out;
+/* Pages: a fade with a sideways step, the way the flow moves: in slowly settling, out quickly. */
+.slide-left-enter-active, .slide-right-enter-active {
+  transition: opacity var(--duration-page) var(--ease-out-soft), transform var(--duration-page) var(--ease-out-soft);
 }
-.slide-left-enter-from { opacity: 0; transform: translateX(12px); }
-.slide-left-leave-to { opacity: 0; transform: translateX(-12px); }
-.slide-right-enter-from { opacity: 0; transform: translateX(-12px); }
-.slide-right-leave-to { opacity: 0; transform: translateX(12px); }
+.slide-left-leave-active, .slide-right-leave-active {
+  transition: opacity var(--duration-leave) var(--ease-in-soft), transform var(--duration-leave) var(--ease-in-soft);
+}
+.slide-left-enter-from { opacity: 0; transform: translateX(24px); }
+.slide-left-leave-to { opacity: 0; transform: translateX(-24px); }
+.slide-right-enter-from { opacity: 0; transform: translateX(-24px); }
+.slide-right-leave-to { opacity: 0; transform: translateX(24px); }

@@ -19,23 +19,28 @@
   --text-2xl: clamp(1.4rem, 1.28rem + 0.4vw, 1.7rem);
 
   --radius-card: 0.75rem;
+  /* Entering settles in (decelerates), leaving gets out of the way (accelerates), a bit quicker. */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --duration-swap: 200ms;
-  --duration-page: 220ms;
+  --ease-in-soft: cubic-bezier(0.55, 0, 1, 0.45);
+  --duration-swap: 320ms;
+  --duration-page: 360ms;
+  --duration-leave: 200ms;
 }
 
 /* Fewer moving parts for people who ask for it. */
 @media (prefers-reduced-motion: reduce) {
-  :root { --duration-swap: 0ms; --duration-page: 0ms; }
+  :root { --duration-swap: 0ms; --duration-page: 0ms; --duration-leave: 0ms; }
 }
 
 /* Lists: rows slide in and fade out (sidebar, deliveries, warnings). */
-.list-enter-active, .list-leave-active { transition: opacity var(--duration-swap) var(--ease-out-soft), transform var(--duration-swap) var(--ease-out-soft); }
+.list-enter-active { transition: opacity var(--duration-swap) var(--ease-out-soft), transform var(--duration-swap) var(--ease-out-soft); }
+.list-leave-active { transition: opacity var(--duration-leave) var(--ease-in-soft), transform var(--duration-leave) var(--ease-in-soft); }
 .list-enter-from { opacity: 0; transform: translateY(-4px); }
 .list-leave-to { opacity: 0; transform: translateX(-8px); }
 .list-leave-active { position: absolute; }
 .list-move { transition: transform var(--duration-swap) var(--ease-out-soft); }
 
 /* Fade: something appears or goes away in place. */
-.fade-enter-active, .fade-leave-active { transition: opacity var(--duration-swap) var(--ease-out-soft); }
+.fade-enter-active { transition: opacity var(--duration-swap) var(--ease-out-soft); }
+.fade-leave-active { transition: opacity var(--duration-leave) var(--ease-in-soft); }
 .fade-enter-from, .fade-leave-to { opacity: 0; }

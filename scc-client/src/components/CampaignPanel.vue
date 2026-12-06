@@ -80,6 +80,8 @@ const saveState = computed(() => action.isPending.value ? 'Saving…' : changed.
 // first_name, filled per person and shortened if the SMS would not fit).
 const editors = reactive<Partial<Record<keyof Message, { insert: (t: string) => void }>>>({})
 const placeholderLabel: Record<string, string> = { first_name: 'First name' }
+// Spaces and line ends shown in the editors: on by default, one switch for all.
+const marks = ref(true)
 
 const spec = (field: string) => details.value?.specs.find((s) => s.field === field)
 const counter = (field: keyof Message) => {
@@ -124,9 +126,13 @@ const problems = computed(() => details.value?.problems ?? [])
             <template v-if="!approved"> · {{ saveState }}</template>
           </span>
         </span>
+        <span class="flex items-center gap-3">
+        <USwitch v-if="latest" v-model="marks" size="xs" label="· ¶" :ui="{ label: 'text-xs text-muted' }"
+          aria-label="Show spaces and line ends" />
         <UBadge v-if="approved" label="approved" color="primary" variant="subtle" />
         <UButton v-else :to="{ name: 'approve', params: { uid: briefUid } }" :disabled="!reviewable" label="Next"
           trailing-icon="i-lucide-arrow-right" size="sm" />
+        </span>
       </div>
     </template>
 
@@ -176,7 +182,7 @@ const problems = computed(() => details.value?.problems ?? [])
                     </span>
                   </span>
                 </div>
-                <TextEditor :ref="(e) => { if (e) editors[f] = e as never }" v-model="edit[f]" :single-line="f === 'email_subject'"
+                <TextEditor :ref="(e) => { if (e) editors[f] = e as never }" v-model="edit[f]" :single-line="f === 'email_subject'" :marks="marks"
                   :disabled="approved" :class="{ 'max-h-44 overflow-auto': f === 'email_body' }" />
               </div>
               <template v-for="(p, i) in problems" :key="i">

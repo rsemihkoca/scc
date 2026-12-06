@@ -3,7 +3,8 @@
 import { computed, type Ref } from 'vue'
 import { fmt, type BriefView } from '@/api'
 import { useCampaign } from '@/queries'
-import type { Step } from '@/components/Steps.vue'
+
+export type Step = { id: string; title: string; icon: string; note: string }
 
 // The flow's pages, in order (a page further on slides in from the right) and the page of each step.
 export const pages = ['brief', 'message', 'approve', 'sending'] as const

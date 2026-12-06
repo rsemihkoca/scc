@@ -14,7 +14,7 @@ import MessageView from '@/components/MessageView.vue'
 import ApproveView from '@/components/ApproveView.vue'
 import SendingView from '@/components/SendingView.vue'
 import { pages, useFlowSteps, type Page } from '@/steps'
-import Steps from '@/components/Steps.vue'
+import Progress from '@/components/Progress.vue'
 
 const route = useRoute()
 
@@ -76,6 +76,10 @@ const nav = computed<NavigationMenuItem[]>(() => [
           <UNavigationMenu :items="nav" :collapsed="collapsed" orientation="vertical" />
           <BriefLibrary v-if="!collapsed" :open-id="openId" />
         </template>
+
+        <template #footer="{ collapsed }">
+          <Progress v-if="!collapsed && openUid" :steps="steps" :current="step" :viewing="viewing" :brief-uid="openUid" />
+        </template>
       </UDashboardSidebar>
 
       <UDashboardPanel id="main">
@@ -84,11 +88,7 @@ const nav = computed<NavigationMenuItem[]>(() => [
           <UDashboardNavbar :toggle="{ class: 'lg:hidden' }" :ui="{ root: 'gap-4', center: 'hidden md:flex flex-1 min-w-0 justify-center', left: 'shrink-0', right: 'shrink-0' }">
             <template #title>
               <span v-if="!openUid" class="font-semibold text-highlighted">New brief</span>
-            </template>
-            <template #default>
-              <div class="w-full max-w-3xl">
-                <Steps :steps="steps" :current="step" :viewing="viewing" :brief-uid="openUid" />
-              </div>
+              <span v-else class="truncate text-sm text-highlighted max-w-[60ch]" :title="brief.data.value?.brief.text">{{ brief.data.value?.brief.text }}</span>
             </template>
             <template v-if="openUid" #right>
               <UTooltip text="Copy the link to this brief">

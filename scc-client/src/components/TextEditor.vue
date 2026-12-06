@@ -2,13 +2,14 @@
 // A plain-text editor that shows what is invisible, like a word processor: spaces as ·, line ends
 // as ¶, and {{first_name}} as a chip. CodeMirror 6 does the editing; this only configures it.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { EditorState } from '@codemirror/state'
+import { Compartment, EditorState } from '@codemirror/state'
 import {
   Decoration, EditorView, MatchDecorator, ViewPlugin, WidgetType, highlightWhitespace,
   type DecorationSet, type ViewUpdate,
 } from '@codemirror/view'
 
-const props = defineProps<{ singleLine?: boolean; disabled?: boolean }>()
+// marks: show spaces (·) and line ends (¶); on unless turned off.
+const props = withDefaults(defineProps<{ singleLine?: boolean; disabled?: boolean; marks?: boolean }>(), { marks: true })
 const model = defineModel<string>({ required: true })
 const host = ref<HTMLElement>()
 let view: EditorView | undefined
@@ -43,14 +44,18 @@ const chips = ViewPlugin.fromClass(class {
   update(u: ViewUpdate) { this.decorations = placeholders.updateDeco(u, this.decorations) }
 }, { decorations: (p) => p.decorations })
 
+// The marks live in a compartment, so the switch turns them on and off without rebuilding the editor.
+const markers = new Compartment()
+const markExtensions = () => (props.marks ? [highlightWhitespace(), lineEnds] : [])
+watch(() => props.marks, () => view?.dispatch({ effects: markers.reconfigure(markExtensions()) }))
+
 onMounted(() => {
   view = new EditorView({
     parent: host.value,
     state: EditorState.create({
       doc: model.value,
       extensions: [
-        highlightWhitespace(),
-        lineEnds,
+        markers.of(markExtensions()),
         chips,
         EditorView.lineWrapping,
         EditorView.editable.of(!props.disabled),

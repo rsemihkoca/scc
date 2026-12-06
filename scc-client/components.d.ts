@@ -25,6 +25,7 @@ declare module 'vue' {
     MessageView: typeof import('./src/components/MessageView.vue')['default']
     NewBrief: typeof import('./src/components/NewBrief.vue')['default']
     PlanningProgress: typeof import('./src/components/PlanningProgress.vue')['default']
+    Progress: typeof import('./src/components/Progress.vue')['default']
     Questions: typeof import('./src/components/Questions.vue')['default']
     ReviewPanel: typeof import('./src/components/ReviewPanel.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
@@ -60,6 +61,7 @@ declare module 'vue' {
     USeparator: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Separator.vue')['default']
     USkeleton: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Skeleton.vue')['default']
     UStepper: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Stepper.vue')['default']
+    USwitch: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Switch.vue')['default']
     UTooltip: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Tooltip.vue')['default']
     Venn: typeof import('./src/components/Venn.vue')['default']
   }
