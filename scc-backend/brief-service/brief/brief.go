@@ -30,6 +30,7 @@ type Version struct {
 	Text      string    `json:"text" db:"text"`
 	Source    Source    `json:"source" db:"source" enum:"user,clarification,undo"`
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	Restated  string    `json:"restated" db:"restated" doc:"a clarified version as one brief, rewritten by the AI for reading; empty until written (the text is what is planned)"`
 }
 
 // Source says who wrote a version.

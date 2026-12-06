@@ -22,6 +22,7 @@ type briefVersionsTable struct {
 	Text      postgres.ColumnString
 	Source    postgres.ColumnString
 	CreatedAt postgres.ColumnTimestampz
+	Restated  postgres.ColumnString
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -68,9 +69,10 @@ func newBriefVersionsTableImpl(schemaName, tableName, alias string) briefVersion
 		TextColumn      = postgres.StringColumn("text")
 		SourceColumn    = postgres.StringColumn("source")
 		CreatedAtColumn = postgres.TimestampzColumn("created_at")
-		allColumns      = postgres.ColumnList{BriefIDColumn, VersionColumn, TextColumn, SourceColumn, CreatedAtColumn}
-		mutableColumns  = postgres.ColumnList{TextColumn, SourceColumn, CreatedAtColumn}
-		defaultColumns  = postgres.ColumnList{}
+		RestatedColumn  = postgres.StringColumn("restated")
+		allColumns      = postgres.ColumnList{BriefIDColumn, VersionColumn, TextColumn, SourceColumn, CreatedAtColumn, RestatedColumn}
+		mutableColumns  = postgres.ColumnList{TextColumn, SourceColumn, CreatedAtColumn, RestatedColumn}
+		defaultColumns  = postgres.ColumnList{RestatedColumn}
 	)
 
 	return briefVersionsTable{
@@ -82,6 +84,7 @@ func newBriefVersionsTableImpl(schemaName, tableName, alias string) briefVersion
 		Text:      TextColumn,
 		Source:    SourceColumn,
 		CreatedAt: CreatedAtColumn,
+		Restated:  RestatedColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

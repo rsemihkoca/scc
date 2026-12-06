@@ -6,7 +6,7 @@ import Questions from '@/components/Questions.vue'
 import AudiencePanel from '@/components/AudiencePanel.vue'
 import FlowPage from '@/components/FlowPage.vue'
 import { useLibrary } from '@/library'
-import { briefParts } from '@/brief'
+import { briefParts, diffWords, versionText, type Piece } from '@/brief'
 import PlanningProgress from '@/components/PlanningProgress.vue'
 
 const props = defineProps<{ view: BriefView }>()
@@ -14,6 +14,14 @@ const result = computed(() => props.view.plan.outcome)
 const action = useBriefAction() // answer, retry, undo
 const { copyId } = useLibrary()
 const parts = computed(() => briefParts(props.view.brief.text))
+// Version i as it reads, with what changed since the version before it marked (the first: none).
+const changes = (i: number): Piece[] => {
+  const vs = props.view.versions
+  const now = versionText(vs[i]!)
+  return i === 0 ? [{ text: now, added: false }] : diffWords(versionText(vs[i - 1]!), now)
+}
+// The questions the marked words answer (on hover).
+const answeredBy = computed(() => parts.value.clarified.map((c) => c.question).join(' · '))
 // Which channels the counted people must consent to.
 const consent = computed(() => {
   if (result.value.status !== 'ready') return ''
@@ -53,10 +61,8 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
       </template>
       <!-- The brief as it stands now: the marketer's words, and what clarification added in purple
            (the question it answered on hover). -->
-      <p class="whitespace-pre-wrap">
-        {{ parts.said }}<template v-for="(c, i) in parts.clarified" :key="i">
-          {{ ' ' }}<span class="text-primary font-semibold" :title="c.question">{{ c.answer }}</span></template>
-      </p>
+      <p class="whitespace-pre-wrap"><template v-for="(p, i) in changes(view.versions.length - 1)" :key="i"><span
+        :class="{ 'text-primary font-semibold': p.added }" :title="p.added ? answeredBy : undefined">{{ p.text }}</span></template></p>
       <p class="flex items-center gap-1.5 text-xs text-muted mt-2 min-w-0">
         <UTooltip :text="`Copy the brief id · v${view.brief.version} · ${view.plan.model} · counts as of ${when(view.plan.reference_at)}`">
           <button type="button" class="flex items-center gap-1 font-mono hover:text-primary transition-colors shrink-0" @click="copyId(view.brief.uid)">
@@ -81,14 +87,12 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
       <details v-if="view.versions.length > 1" class="mt-3 text-sm">
         <summary class="cursor-pointer text-muted outline-none">Versions ({{ view.versions.length }})</summary>
         <!-- Every version, oldest first, the current one last; what each clarification added in purple. -->
-        <div v-for="v in view.versions" :key="v.version" class="mt-2 border-s-2 ps-3"
+        <div v-for="(v, vi) in view.versions" :key="v.version" class="mt-2 border-s-2 ps-3"
           :class="v.version === view.brief.version ? 'border-primary' : 'border-default'">
           <div class="text-xs text-muted">v{{ v.version }} · {{ v.source === 'user' ? 'written' : v.source === 'clarification' ? 'clarified' : v.source }}
             <template v-if="v.version === view.brief.version"> · current</template></div>
-          <p class="whitespace-pre-wrap">
-            {{ briefParts(v.text).said }}<template v-for="(c, i) in briefParts(v.text).clarified" :key="i">
-              {{ ' ' }}<span class="text-primary font-semibold" :title="c.question">{{ c.answer }}</span></template>
-          </p>
+          <p class="whitespace-pre-wrap"><template v-for="(p, pi) in changes(vi)" :key="pi"><span
+            :class="{ 'text-primary font-semibold': p.added }">{{ p.text }}</span></template></p>
         </div>
       </details>
     </UCard>

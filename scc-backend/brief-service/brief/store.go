@@ -31,7 +31,7 @@ func (s *Store) DB() *pgxpool.Pool { return s.db }
 
 var (
 	briefColumns   = briefdb.Named(t.Briefs.ID, t.Briefs.UID, t.Briefs.Text, t.Briefs.Version, t.Briefs.Status, t.Briefs.CreatedAt)
-	versionColumns = briefdb.Named(t.BriefVersions.Version, t.BriefVersions.Text, t.BriefVersions.Source, t.BriefVersions.CreatedAt)
+	versionColumns = briefdb.Named(t.BriefVersions.Version, t.BriefVersions.Text, t.BriefVersions.Source, t.BriefVersions.CreatedAt, t.BriefVersions.Restated)
 	planColumns    = briefdb.Named(t.Plans.ID, t.Plans.BriefVersion, t.Plans.ReferenceAt, t.Plans.Status, t.Plans.Model,
 		t.Plans.PromptVersion, t.Plans.RawOutput, t.Plans.Result, t.Plans.DurationMs, t.Plans.CreatedAt, t.Plans.TraceID)
 )
@@ -198,6 +198,15 @@ func (s *Store) UIDOf(ctx context.Context, id int64) (string, error) {
 	var uid string
 	err := briefdb.Scan(ctx, s.db, pg.SELECT(t.Briefs.UID).FROM(t.Briefs).WHERE(t.Briefs.ID.EQ(pg.Int(id))), &uid)
 	return uid, err
+}
+
+// SetRestated keeps the AI's one-brief reading of a clarified version (the version's text is not
+// changed: it is what was planned, D15).
+func (s *Store) SetRestated(ctx context.Context, id int64, version int, restated string) error {
+	v := t.BriefVersions
+	_, err := briefdb.Exec(ctx, s.db, v.UPDATE(v.Restated).SET(restated).
+		WHERE(v.BriefID.EQ(pg.Int(id)).AND(v.Version.EQ(pg.Int(int64(version))))))
+	return err
 }
 
 // Versions returns every version of a brief, oldest first.

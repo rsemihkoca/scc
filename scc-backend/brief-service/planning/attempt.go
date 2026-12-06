@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"go.opentelemetry.io/otel/attribute"
+	"strings"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -108,7 +109,9 @@ func (s *Service) attempt(ctx context.Context, b brief.Brief, known []knownRule,
 			return s.record(ctx, b, Failed{Error: over.Msg}, planner.Answer[string]{}, now, start)
 		}
 	}
+	restated := s.restate(ctx, b, now) // alongside the planning: no extra wait
 	o, err := s.decide(ctx, b, now, known, audit)
+	<-restated
 	var f failure
 	if errors.As(err, &f) {
 		s.Log.Error("attempt failed", "brief", b.ID, "cause", causeText[f.cause], "err", f.err)
@@ -119,6 +122,28 @@ func (s *Service) attempt(ctx context.Context, b brief.Brief, known []knownRule,
 	observe.PlanAttempts.WithLabelValues(o.Status()).Inc()
 	observe.PlanSeconds.Observe(time.Since(start).Seconds())
 	return s.record(ctx, b, o, audit.answer(), now, start)
+}
+
+// restate writes a clarified version as one brief for the marketer to read (the wrong part replaced
+// by what the answer settled), in the background; the channel closes when it is stored or given up.
+// Planning does not use it: it plans the version's own text, with its "(Clarified: …)" lines.
+func (s *Service) restate(ctx context.Context, b brief.Brief, now time.Time) <-chan struct{} {
+	done := make(chan struct{})
+	if !strings.Contains(b.Text, "\n(Clarified: ") {
+		close(done)
+		return done
+	}
+	go func() {
+		defer close(done)
+		a, err := s.Planner.Restate(ctx, planner.Input{Brief: b.Text, TenantName: s.TenantName, Now: now, Location: s.Location, Problems: []string{}})
+		if err == nil {
+			err = s.Briefs.SetRestated(ctx, b.ID, b.Version, a.Value)
+		}
+		if err != nil {
+			s.Log.WarnContext(ctx, "brief not restated: shown with its answers instead", "brief", b.ID, "err", err)
+		}
+	}()
+	return done
 }
 
 // record stores the attempt and moves the brief, together. It runs even if the client has gone away.

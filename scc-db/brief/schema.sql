@@ -18,6 +18,7 @@ CREATE TABLE brief_versions (
   text       text NOT NULL,
   source     text NOT NULL CHECK (source IN ('user', 'clarification', 'undo')),
   created_at timestamptz NOT NULL,
+  restated   text NOT NULL DEFAULT '', -- a clarified version rewritten by the AI as one brief (shown; the text above is what is planned)
   PRIMARY KEY (brief_id, version)
 );
 

@@ -186,10 +186,15 @@ func TestClarifyThenAnswerMakesANewVersion(t *testing.T) {
 	require.Equal(t, int64(1140), r.Questions[0].Options[0].Counts.Total)
 	require.Equal(t, int64(782), r.Questions[0].Options[1].Counts.Total)
 
+	ai.Restates = []plannertest.Script{{WhenBriefContains: "Clarified", JSON: `{"brief":"Son 12 ayda 5.000 TL üzeri harcayanlara yeni parfüm koleksiyonunu duyur."}`}}
 	asked := v
 	v, err = svc.Answer(ctx, v.Brief.ID, answer(v, option(0, 0)))
 	require.NoError(t, err)
 	require.Equal(t, 2, v.Brief.Version)
+	// The clarified version is also kept as one brief to read (the answer in place of "VIP"); what
+	// is planned stays the text with its answer line.
+	require.Equal(t, "Son 12 ayda 5.000 TL üzeri harcayanlara yeni parfüm koleksiyonunu duyur.", v.Versions[1].Restated)
+	require.Empty(t, v.Versions[0].Restated)
 	require.Len(t, v.Versions, 2)
 	require.Equal(t, brief.FromUser, v.Versions[0].Source)
 	require.Equal(t, brief.FromClarification, v.Versions[1].Source)
