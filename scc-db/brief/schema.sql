@@ -35,7 +35,7 @@ CREATE TABLE plans (
   result         jsonb NOT NULL,         -- what the marketer sees: questions with counts, or audience
   duration_ms    int NOT NULL,
   created_at     timestamptz NOT NULL,
-  trace_id       text NOT NULL DEFAULT ''   -- the attempt's trace (Jaeger), to follow it end to end
+  trace_id       text NOT NULL DEFAULT ''   -- the attempt's trace (Grafana Tempo), to follow it end to end
 );
 CREATE INDEX plans_brief ON plans (brief_id, id);
 

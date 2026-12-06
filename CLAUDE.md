@@ -10,7 +10,7 @@ Tek istisna: kullanıcının isteğiyle mail kopyasından Insider/Lever linki ka
 Teslim: 6 Aralık 2026 dahil.
 
 ## Secret'lar
-Agent secret değerini görmez: `sops -d`, `sops exec-env` çalıştırmaz, `.env` içeriğini okumaz.
+Agent secret değerini görmez: `.env` içeriğini okumaz, yazdırmaz.
 
 ## Yapı
 - `scc-backend/brief-service/` Go servisi · `scc-db/` Postgres server'ları (crm, brief; init SQL) · `scc-db/crm/seed/` CRM verisini üreten araç · `scc-client/` Vue · `scc-docs/` case + `archive/` (eski kod, derlenmez).

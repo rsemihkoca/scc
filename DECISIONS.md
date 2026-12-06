@@ -33,7 +33,8 @@ Kullanıcının kararı.
 - Gerekçe:
   - Güvenlik: projenin en kritik problemi markalar arası izolasyon. Başka markanın verisini gönderme riski yapı gereği ortadan kalkar.
   - Hata izolasyonu: bir markada çıkan hata, yük ya da çökme diğer markaları etkilemez.
-- Sonuç: her markanın müşteri verisi kendi SQLite dosyasında ve kendi volume'unda durur. Hücreler birbirinin ağına erişemez. Uygulamada marka kimliği hücrenin konfigürasyonundan gelir, istekten asla.
+- Sonuç: her markanın müşteri verisi kendi PostgreSQL sunucusunda ve kendi volume'unda durur (D06). Hücreler birbirinin ağına erişemez. Uygulamada marka kimliği hücrenin konfigürasyonundan gelir, istekten asla.
+- Bu teslimde tek hücre var (L'Oréal). İzolasyon yapı gereği (bir hücrede başka markanın verisi yok); ikinci bir hücre çalıştırılarak gösterilmedi.
 - Alternatif: tek veritabanı ve her tabloda `tenant_id` sütunu. Elendi; izolasyon her sorgunun doğruluğuna bağlı kalıyordu ve hata izolasyonu yoktu.
 
 ## D04 · Kitle kuralı formatı: JSON DSL
@@ -91,8 +92,8 @@ Kullanıcının kararı (araştırma: 4 Aralık).
 - Rate limit: golang.org/x/time/rate.
 - Test: testify/require; LLM için elle yazılmış sahte adapter.
 - Client tipleri: openapi-typescript + openapi-fetch (OpenAPI'den üretilir).
-- Mimari: DDD + hexagonal (domain / app / adapters), main.go'da elle bağlama; DI container yok.
-- Açık: DB erişimi (Jet adayı, DSL araştırmasıyla birlikte karar), kuyruk (River / ayrı kuyruk / Restate tartışılıyor).
+- Mimari: özellik paketleri (D07: `planning`, `audience`, `campaign`, `sending`, `crm`…), dış dünya küçük arayüzlerin arkasında (ör. AI için tek `planner.Model` portu), main.go'da elle bağlama; DI container yok.
+- Kapandı: DB erişimi Jet (D34), kuyruk River (D27; Restate elendi, D21).
 
 ## D12 · DSL: aşamalı doğrulama hattı, sadece SELECT
 Kullanıcının kararı (araştırma: 4 Aralık).
@@ -118,7 +119,7 @@ Kullanıcının kararı.
 - Her soru seçeneklidir; her seçenek DSL'in ifade edebildiği bir yorumdur ve yanında kitle sayısı gösterilir. "Başka" ile serbest cevap da verilebilir; verisi olmayan bir cevap tekrar sorulur, asla uydurulmaz ya da sessizce düşürülmez.
 - Cevaplar AI destekli olarak brief'in yeni sürümünü oluşturur; eski sürümler saklanır. Kural her zaman son sürümden üretilir (SSOT).
 - Kim karar verir: makul varsayılan varsa sistem (varsayımı gösterir); varsayılan yoksa ve kitleyi ciddi değiştiriyorsa kullanıcıya sorulur; yapılamaz/yapılmamalı olan (izin aşma, veri değiştirme, gömülü talimat) reddedilir.
-- Kullanıcıya kitlenin nasıl daraldığı eşit yükseklikli bir sankey ile gösterilir.
+- Kullanıcıya kitlenin nasıl daraldığı her kanal için bir huniyle (funnel) gösterilir: herkes → izin → her koşul; çubuklar aynı ölçekte.
 
 ## D16 · 18 yaş altı: engel değil, uyarı
 Kullanıcının kararı (6 Aralık).
@@ -214,7 +215,7 @@ Kullanıcının kararı (6 Aralık), H28 expo uygulamasındaki düzenden.
 
 ## D30 · Gönderimin tasarımı
 Gönderim parçasında (ayrı fork) alındı; D17, D23, D27, D28 üzerine.
-- **İş = teslimat satırı:** onaylanan her (kişi, kanal) satırı tek bir River işi. İşler onayın transaction'ında (`campaign.Service.OnApproved` → `sending.EnqueueTx`) kuyruğa yazılır ve kampanya aynı transaction'da `approved → sending` olur. Geri alınan onay iş bırakmaz.
+- **İş = teslimat satırı:** onaylanan her (kişi, kanal) satırı tek bir River işi. Onay yalnızca mesajı ve alıcıları dondurur (D40); pazarlamacı gönderim sayfasında başlatınca (`POST /api/campaigns/{id}/start` → `sending.EnqueueTx`) işler kuyruğa yazılır ve kampanya aynı transaction'da `approved → sending` olur. Geri alınan bir başlatma iş bırakmaz.
 - **Kampanya başına bir kuyruk** (`campaign_<id>`): duraklatma River'ın kendi kuyruk duraklatmasıdır (iş çekilmez, bekleyen kampanya CPU harcamaz); duraklatma veritabanında durduğu için servis yeniden başlasa da sürer. Kanal başına kuyruk elendi: bir kampanyayı duraklatmak için her işin tek tek ertelenmesi gerekirdi.
 - **Kanal başına tek sınırlayıcı** (`x/time/rate`, burst 1, sınırın %5 altında: 95/s), bütün kampanyalar için ortak. Pay neden: tam 100/s'de gönderilen istekler provider'a ağ yüzünden birkaç milisaniye sıkışarak varıyor ve bir saniyelik pencerede 101 ölçüldü (test yakaladı); sınır provider'ın saydığıdır; tek gönderici süreç varsayımı (birden fazla süreçte paylaşılan bir sınırlayıcı gerekir). Ölçüm provider tarafında yapılır: iki kampanya aynı anda, SMS tepe değeri ≤ 100/s.
 - **Asla iki kez (D27):** `UNIQUE(campaign, contact, channel)`; provider'a idempotency anahtarı olarak teslimat id'si; "gönderildi" ile işin tamamlanması tek transaction (`JobCompleteTx`); satırı zaten sonuçlanmış bir iş hiçbir şey yapmaz; River'ın tekil işleri aynı teslimat için ikinci işi kuyruğa bile almaz.
@@ -267,3 +268,13 @@ Kullanıcının isteği (6 Aralık), H28'deki gözlemlenebilirlik sözleşmesi �
 - AI seçenekleri CRM'i görmeden yazar (D24); kaç kişinin eşleşeceği, seçenek yazıldıktan sonra kuralı sayılınca belli olur. 0 çıkabilir ve AI bunu önceden bilemez.
 - **Karar (kullanıcı, 6 Aralık):** 0 kişilik seçenek gösterilir ama seçilemez; kartında "bugün bu okumayla kimse eşleşmiyor; aşağıya başka bir okuma yazabilirsin" yazar. Bilgi saklanmaz (D22), ek AI çağrısı yok.
 - **Alternatifler:** sunucuda atmak (pazarlamacı nedenini bilmez); AI'a "0 kişi, başka okuma öner" diye geri göndermek (her 0 için ek çağrı, günlük kotada pahalı).
+
+## D40 · Onay dondurur, gönderimi pazarlamacı başlatır
+Kullanıcının kararı (6 Aralık).
+- Onay mesajı ve alıcıları tek transaction'da dondurur (D17), gönderimi başlatmaz. Gönderim sayfasında "Start sending" ile başlar; o ana kadar hiçbir şey gitmez.
+- Gerekçe: onaylamak ile göndermek ayrı kararlar; pazarlamacı onaydan sonra sonucu görüp zamanı kendisi seçer (zamanlanmış gönderim için de doğal başlangıç noktası).
+- Elle tekrar deneme yok: tekrar denemeler sistemindir (provider hatasında artan bekleme, 429'da kanalın beklemesi, bizim tarafımız çökerse bekleme; D27, D30). Pazarlamacı boş yere tekrar denemez.
+
+## D41 · Gönderim sayfası saniyede bir sorgular (SSE değil)
+- Canlı ilerleme ve teslimat listesi saniyede bir (liste iki saniyede bir) sorgulanır; mesaj üretimi SSE ile akar.
+- Gerekçe: ilerleme veritabanındaki sayımlardan gelir ve bir saniyelik gecikme pazarlamacı için fark etmez; sorgulama, bağlantı kopması ve yeniden bağlanma durumlarını ayrıca ele almayı gerektirmez. Binlerce eşzamanlı izleyicide SSE (ya da Postgres LISTEN/NOTIFY) daha verimli olur.
