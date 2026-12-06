@@ -6,7 +6,7 @@ import ui from '@nuxt/ui/vue-plugin'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 import App from '@/App.vue'
 
-// Three screens: a new brief (/), one brief (/briefs/:id) and its live sending (/briefs/:id/sending). App.vue reads the route; the URL is
+// Screens: a new brief (/), then one page per part of a brief's flow (steps.ts: pages). App.vue reads the route; the URL is
 // the single source of what is open, so a refresh keeps it.
 const empty = { render: () => null }
 export const router = createRouter({
@@ -19,6 +19,8 @@ export const router = createRouter({
   routes: [
     { path: '/', name: 'new', component: empty },
     { path: '/briefs/:id(\\d+)', name: 'brief', component: empty },
+    { path: '/briefs/:id(\\d+)/message', name: 'message', component: empty },
+    { path: '/briefs/:id(\\d+)/approve', name: 'approve', component: empty },
     { path: '/briefs/:id(\\d+)/sending', name: 'sending', component: empty },
     { path: '/:rest(.*)*', redirect: '/' },
   ],

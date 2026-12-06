@@ -13,19 +13,21 @@ import (
 
 // Spec is a text's limit and the placeholders it may use.
 type Spec struct {
-	Field        string   `json:"field" enum:"sms,email_subject,email_body"`
-	MaxChars     int      `json:"max_chars" doc:"after {{first_name}} is filled in; 0: no limit"`
-	GSMOnly      bool     `json:"gsm_only" doc:"standard SMS characters only (Turkish letters are written without accents)"`
-	Placeholders []string `json:"placeholders"`
+	Field        string            `json:"field" enum:"sms,email_subject,email_body"`
+	MaxChars     int               `json:"max_chars" doc:"after {{first_name}} is filled in; 0: no limit"`
+	GSMOnly      bool              `json:"gsm_only" doc:"standard SMS characters only (Turkish letters are written without accents)"`
+	Alphabet     string            `json:"alphabet" doc:"the characters allowed when gsm_only; empty: any"`
+	Fold         map[string]string `json:"fold" doc:"how a character outside the alphabet is written (ş→s); the editor's Fix applies it"`
+	Placeholders []string          `json:"placeholders"`
 }
 
 // Placeholder is the only variable a text may use.
 const Placeholder = "first_name"
 
 var Specs = []Spec{
-	{Field: "sms", MaxChars: 160, GSMOnly: true, Placeholders: []string{Placeholder}},
-	{Field: "email_subject", MaxChars: 80, Placeholders: []string{Placeholder}},
-	{Field: "email_body", MaxChars: 0, Placeholders: []string{Placeholder}},
+	{Field: "sms", MaxChars: 160, GSMOnly: true, Alphabet: gsm7 + gsm7Extended, Fold: gsmPairs, Placeholders: []string{Placeholder}},
+	{Field: "email_subject", MaxChars: 80, Fold: map[string]string{}, Placeholders: []string{Placeholder}},
+	{Field: "email_body", MaxChars: 0, Fold: map[string]string{}, Placeholders: []string{Placeholder}},
 }
 
 // Message is a campaign's texts.
@@ -125,8 +127,17 @@ func Personalize(text, name string, max int) (out string, shortened, fits bool) 
 // the SMS text and to the names filled into it.
 func ToGSM(s string) string { return gsmFold.Replace(s) }
 
-var gsmFold = strings.NewReplacer("ş", "s", "Ş", "S", "ğ", "g", "Ğ", "G", "ı", "i", "İ", "I", "ç", "c",
-	"â", "a", "Â", "A", "î", "i", "Î", "I", "û", "u", "Û", "U", "’", "'", "‘", "'", "“", "\"", "”", "\"", "–", "-", "—", "-", "…", "...")
+// gsmPairs is the one table of what becomes what (the client's Fix uses it too, through Spec.Fold).
+var gsmPairs = map[string]string{"ş": "s", "Ş": "S", "ğ": "g", "Ğ": "G", "ı": "i", "İ": "I", "ç": "c",
+	"â": "a", "Â": "A", "î": "i", "Î": "I", "û": "u", "Û": "U", "’": "'", "‘": "'", "“": "\"", "”": "\"", "–": "-", "—": "-", "…": "..."}
+
+var gsmFold = func() *strings.Replacer {
+	var oldnew []string
+	for k, v := range gsmPairs {
+		oldnew = append(oldnew, k, v)
+	}
+	return strings.NewReplacer(oldnew...)
+}()
 
 // nonGSM lists the characters of s outside the GSM-7 alphabet (default and extension tables).
 func nonGSM(s string) string {

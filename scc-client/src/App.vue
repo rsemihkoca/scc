@@ -1,18 +1,28 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
 import { errorText } from '@/api'
 import { useBrief, useBriefList, useOverview } from '@/queries'
 import NewBrief from '@/components/NewBrief.vue'
 import BriefView from '@/components/BriefView.vue'
+import MessageView from '@/components/MessageView.vue'
+import ApproveView from '@/components/ApproveView.vue'
 import SendingView from '@/components/SendingView.vue'
+import { pages, type Page } from '@/steps'
 
 const route = useRoute()
 
 // The open brief comes from the URL; 0 means the "new brief" screen.
-const openId = computed<number>(() => (route.name === 'brief' || route.name === 'sending' ? Number(route.params['id']) : 0))
-const sending = computed(() => route.name === 'sending')
+const page = computed<Page | undefined>(() => pages.find((p) => p === route.name))
+const openId = computed<number>(() => (page.value ? Number(route.params['id']) : 0))
+const views = { brief: BriefView, message: MessageView, approve: ApproveView, sending: SendingView } as const
+
+// A page further along the flow slides in from the right; going back, from the left.
+const slide = ref<'slide-left' | 'slide-right'>('slide-left')
+watch(page, (to, from) => {
+  if (to && from) slide.value = pages.indexOf(to) >= pages.indexOf(from) ? 'slide-left' : 'slide-right'
+})
 
 const overview = useOverview()
 const briefs = useBriefList()
@@ -68,10 +78,8 @@ const history = computed<NavigationMenuItem[]>(() => [
             <UAlert v-if="brief.isError.value" color="error" variant="subtle" :title="errorText(brief.error.value)">
               <template #actions><UButton size="sm" variant="outline" label="New brief" to="/" /></template>
             </UAlert>
-            <!-- The sending page slides in from the right; going back slides it out. -->
-            <Transition v-else-if="brief.data.value" :name="sending ? 'slide-left' : 'slide-right'" mode="out-in">
-              <SendingView v-if="sending" :key="`s${openId}`" :view="brief.data.value" />
-              <BriefView v-else :key="`b${openId}`" :view="brief.data.value" />
+            <Transition v-else-if="brief.data.value && page" :name="slide" mode="out-in">
+              <component :is="views[page]" :key="`${page}${openId}`" :view="brief.data.value" />
             </Transition>
             <p v-else class="text-sm text-muted">Loading…</p>
           </template>

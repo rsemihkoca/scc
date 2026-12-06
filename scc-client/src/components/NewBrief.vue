@@ -13,6 +13,7 @@ const create = useBriefAction()
 
 function submit(): void {
   if (create.isPending.value || !text.value.trim()) return // one brief at a time
+
   create.mutate(() => api.createBrief(text.value), {
     onSuccess: (v) => {
       text.value = ''
@@ -21,7 +22,7 @@ function submit(): void {
   })
 }
 
-// Starting points; each shows a different kind of filter the data supports.
+// Starting points; each shows a different kind of filter the data supports. A click sends it.
 const examples = [
   "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun.",
   "Ankara ve İzmir'deki 35 yaş ve üzeri kadınlara yeni serumu e-postayla duyur.",
@@ -56,7 +57,7 @@ const examples = [
     <div v-if="!create.isPending.value && !text" class="flex flex-col gap-2">
       <span class="text-xs text-muted">Try one of these</span>
       <button v-for="(e, i) in examples" :key="i" type="button"
-        class="text-start text-sm rounded-md px-3 py-2 ring ring-default hover:bg-elevated" @click="text = e">
+        class="text-start text-sm rounded-md px-3 py-2 ring ring-default hover:bg-elevated" @click="text = e; submit()">
         {{ e }}
       </button>
       <p class="text-xs text-muted truncate">Data: city, country, gender, language, age, sign-up, views, cart adds, purchases, spend.</p>

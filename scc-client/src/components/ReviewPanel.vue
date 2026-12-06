@@ -3,12 +3,14 @@
 // (D22, D28). Approval freezes the messages and the recipients (D17).
 import { computed, ref, toRef } from 'vue'
 import { api, errorText, fmt, type CampaignDetails } from '@/api'
+import { useRouter } from 'vue-router'
 import { useCampaignAction, useReview } from '@/queries'
 
 const props = defineProps<{ details: CampaignDetails; briefId: number }>()
 const review = useReview(toRef(props, 'details'))
 const action = useCampaignAction(toRef(props, 'briefId'))
 const accepted = ref<string[]>([])
+const router = useRouter()
 
 const r = computed(() => review.data.value)
 const ready = computed(() => !!r.value && r.value.warnings.every((w) => accepted.value.includes(w.id)))
@@ -18,7 +20,10 @@ function approve(): void {
   if (!r.value || action.isPending.value) return // once (the server also answers a repeat as done)
   const id = props.details.campaign.id
   const version = r.value.message_version
-  action.mutate(() => api.approve(id, version, accepted.value))
+  // Approved: the sending page takes over.
+  action.mutate(() => api.approve(id, version, accepted.value), {
+    onSuccess: () => router.push({ name: 'sending', params: { id: props.briefId } }),
+  })
 }
 </script>
 

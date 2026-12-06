@@ -1,9 +1,16 @@
 // The whole flow of one brief, with each step's state in a word: the brief's plan, then its
-// campaign. Shared by the brief page and its sending page (one source).
+// campaign. Shared by every page of the flow (one source), and which page each step lives on.
 import { computed, type Ref } from 'vue'
 import { fmt, type BriefView } from '@/api'
 import { useCampaign } from '@/queries'
 import type { Step } from '@/components/Steps.vue'
+
+// The flow's pages, in order (a page further on slides in from the right) and the page of each step.
+export const pages = ['brief', 'message', 'approve', 'sending'] as const
+export type Page = (typeof pages)[number]
+export const pageOf: Record<string, Page> = {
+  brief: 'brief', clarify: 'brief', audience: 'brief', message: 'message', approve: 'approve', send: 'sending',
+}
 
 export function useFlowSteps(view: Ref<BriefView>) {
   const campaign = useCampaign(computed(() => view.value.brief.id))

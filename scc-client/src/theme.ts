@@ -4,7 +4,7 @@
 //
 // s()/vs(): fluid sizes for inline styles (charts, bars), the CSS twin of theme.css: s(n) grows
 // with the viewport's width, vs(n) with its height, between a phone and a wide screen.
-import type { BriefView, CampaignDetails, DeliveryRow } from '@/api'
+import type { CampaignDetails, DeliveryRow } from '@/api'
 
 export type Tone = 'primary' | 'success' | 'warning' | 'error' | 'neutral'
 
@@ -14,10 +14,6 @@ export const toneText: Record<Tone, string> = {
 }
 export const toneBg: Record<Tone, string> = {
   primary: 'bg-primary', success: 'bg-success', warning: 'bg-warning', error: 'bg-error', neutral: 'bg-accented',
-}
-
-export const briefTone: Record<BriefView['brief']['status'], Tone> = {
-  draft: 'neutral', clarifying: 'warning', audience_ready: 'success', rejected: 'error',
 }
 
 export const campaignTone: Record<CampaignDetails['campaign']['status'], Tone> = {

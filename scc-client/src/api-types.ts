@@ -817,8 +817,14 @@ export interface components {
             updated_at: string;
         };
         Spec: {
+            /** @description the characters allowed when gsm_only; empty: any */
+            alphabet: string;
             /** @enum {string} */
             field: "sms" | "email_subject" | "email_body";
+            /** @description how a character outside the alphabet is written (ş→s); the editor's Fix applies it */
+            fold: {
+                [key: string]: string;
+            };
             /** @description standard SMS characters only (Turkish letters are written without accents) */
             gsm_only: boolean;
             /**

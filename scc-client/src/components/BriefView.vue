@@ -4,11 +4,7 @@ import { api, errorText, type AnswerInput, type BriefView } from '@/api'
 import { useBriefAction } from '@/queries'
 import Questions from '@/components/Questions.vue'
 import AudiencePanel from '@/components/AudiencePanel.vue'
-import FeedbackPanel from '@/components/FeedbackPanel.vue'
-import Steps from '@/components/Steps.vue'
-import { useFlowSteps } from '@/steps'
-import { briefTone } from '@/theme'
-import CampaignPanel from '@/components/CampaignPanel.vue'
+import FlowPage from '@/components/FlowPage.vue'
 import PlanningProgress from '@/components/PlanningProgress.vue'
 
 const props = defineProps<{ view: BriefView }>()
@@ -16,10 +12,8 @@ const result = computed(() => props.view.plan.outcome)
 const action = useBriefAction() // answer, retry, undo
 const busy = computed(() => action.isPending.value)
 
-const { steps, step } = useFlowSteps(computed(() => props.view))
-
-// Unmapped audience filters are shown at the top: the count below does not include them.
-const unmapped = computed(() => (result.value.status === 'ready' ? result.value.feedback.unmapped : []))
+// Filters that could not be applied are shown at the top: the count below does not include them.
+const unmapped = computed(() => ('feedback' in result.value ? result.value.feedback.unmapped : []))
 
 const when = (iso: string): string =>
   new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/Istanbul', dateStyle: 'medium', timeStyle: 'short' })
@@ -33,12 +27,7 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <Steps :steps="steps" :current="step" :brief-id="view.brief.id" />
-    <div id="step-brief" class="flex items-center justify-between scroll-mt-24">
-      <h1 class="text-xl font-bold text-highlighted">Brief #{{ view.brief.id }}</h1>
-      <UBadge :label="view.brief.status.replace('_', ' ')" variant="subtle" :color="briefTone[view.brief.status]" />
-    </div>
+  <FlowPage :view="view" :title="`Brief #${view.brief.id}`">
 
     <UCard>
       <p class="whitespace-pre-wrap">{{ view.brief.text }}</p>
@@ -74,7 +63,9 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
     <Transition name="swap" appear>
       <AudiencePanel v-if="result.status === 'ready'" id="step-audience" :audience="result.audience" />
     </Transition>
-    <CampaignPanel v-if="result.status === 'ready'" :brief-id="view.brief.id" />
+    <div v-if="result.status === 'ready'" class="flex justify-end">
+      <UButton :to="{ name: 'message', params: { id: view.brief.id } }" label="Continue to the message" trailing-icon="i-lucide-arrow-right" />
+    </div>
 
     <UAlert v-if="result.status === 'reject'" color="error" variant="subtle" icon="i-lucide-ban"
       :title="view.brief.version > 1 ? 'Your last answer cannot be used' : 'This brief cannot be run'">
@@ -92,8 +83,5 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
     <UAlert v-if="result.status === 'error'" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :title="result.error">
       <template #actions><UButton :loading="busy" size="sm" label="Try again" @click="replan" /></template>
     </UAlert>
-
-    <FeedbackPanel v-if="result.status === 'ready' || result.status === 'clarify' || result.status === 'reject'"
-      :feedback="result.feedback" :hide-unmapped="result.status === 'ready'" />
-  </div>
+  </FlowPage>
 </template>

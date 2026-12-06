@@ -74,6 +74,9 @@ onBeforeUnmount(() => view?.destroy())
 
 <style>
 .scc-editor .cm-editor { padding: 0.5rem 0.75rem; }
+/* The caret in the theme's text color (CodeMirror's default is black: invisible on dark). */
+.scc-editor .cm-content { caret-color: var(--ui-text-highlighted); }
+.scc-editor .cm-cursor, .scc-editor .cm-dropCursor { border-left: 2px solid var(--ui-primary); }
 .scc-editor .cm-editor.cm-focused { outline: 2px solid var(--ui-primary); border-radius: 0.375rem; }
 .scc-editor .cm-highlightSpace { background-image: radial-gradient(circle at 50% 55%, var(--ui-text-dimmed) 15%, transparent 20%); }
 .scc-editor .cm-pilcrow { color: var(--ui-text-dimmed); padding-left: 1px; }

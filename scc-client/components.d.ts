@@ -11,13 +11,15 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    ApproveView: typeof import('./src/components/ApproveView.vue')['default']
     AudiencePanel: typeof import('./src/components/AudiencePanel.vue')['default']
     BriefView: typeof import('./src/components/BriefView.vue')['default']
     CampaignPanel: typeof import('./src/components/CampaignPanel.vue')['default']
     DeliveryList: typeof import('./src/components/DeliveryList.vue')['default']
     EmailPreview: typeof import('./src/components/EmailPreview.vue')['default']
-    FeedbackPanel: typeof import('./src/components/FeedbackPanel.vue')['default']
+    FlowPage: typeof import('./src/components/FlowPage.vue')['default']
     Funnel: typeof import('./src/components/Funnel.vue')['default']
+    MessageView: typeof import('./src/components/MessageView.vue')['default']
     NewBrief: typeof import('./src/components/NewBrief.vue')['default']
     PlanningProgress: typeof import('./src/components/PlanningProgress.vue')['default']
     Questions: typeof import('./src/components/Questions.vue')['default']
@@ -44,6 +46,7 @@ declare module 'vue' {
     UDashboardSidebarToggle: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/DashboardSidebarToggle.vue')['default']
     UIcon: typeof import('./node_modules/@nuxt/ui/dist/runtime/vue/components/Icon.vue')['default']
     UInput: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Input.vue')['default']
+    ULink: typeof import('./node_modules/@nuxt/ui/dist/runtime/vue/overrides/vue-router/Link.vue')['default']
     UNavigationMenu: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/NavigationMenu.vue')['default']
     USelect: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Select.vue')['default']
     USeparator: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Separator.vue')['default']
