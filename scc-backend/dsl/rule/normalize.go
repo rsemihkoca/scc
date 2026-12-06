@@ -43,7 +43,7 @@ func normalizeCondition(c Condition) Condition {
 
 // Canonical is a condition's canonical text: two conditions that mean the same give the same text.
 func Canonical(c Condition) string {
-	return mustJSON(normalizeCondition(c)) // the JSON carries the kind
+	return mustJSON(Encode(normalizeCondition(c))) // the wire form carries the kind
 }
 
 // Hash identifies a normalised rule.
@@ -62,7 +62,7 @@ func Wire(r Rule) map[string]any {
 	if ch == nil {
 		ch = []Channel{}
 	}
-	return map[string]any{"conditions": conds, "channels": ch}
+	return map[string]any{"conditions": Encode(conds), "channels": ch}
 }
 
 func mustJSON(v any) string {

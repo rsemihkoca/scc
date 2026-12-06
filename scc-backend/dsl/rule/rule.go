@@ -29,7 +29,6 @@ const (
 	KindSpend     Kind = "spend"
 )
 
-var Kinds = []Kind{KindAttribute, KindAge, KindSignedUp, KindEvent, KindSpend}
 
 // Attribute: a contact field is (or is not) one of the values.
 type Attribute struct {
@@ -74,19 +73,6 @@ func (Age) isCondition()       {}
 func (SignedUp) isCondition()  {}
 func (Event) isCondition()     {}
 func (Spend) isCondition()     {}
-
-// MarshalJSON writes the condition with its kind, the same shape the decoder reads.
-func (c Attribute) MarshalJSON() ([]byte, error) {
-	type t Attribute
-	return withKind(string(c.Kind()), t(c))
-}
-func (c Age) MarshalJSON() ([]byte, error) { type t Age; return withKind(string(c.Kind()), t(c)) }
-func (c SignedUp) MarshalJSON() ([]byte, error) {
-	type t SignedUp
-	return withKind(string(c.Kind()), t(c))
-}
-func (c Event) MarshalJSON() ([]byte, error) { type t Event; return withKind(string(c.Kind()), t(c)) }
-func (c Spend) MarshalJSON() ([]byte, error) { type t Spend; return withKind(string(c.Kind()), t(c)) }
 
 // Value types. Which values exist is the tenant catalog's business, not the model's.
 type (

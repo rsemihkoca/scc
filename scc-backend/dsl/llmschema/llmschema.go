@@ -7,6 +7,8 @@ package llmschema
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"reflect"
 	"slices"
 
 	"github.com/rsemihkoca/scc/scc-backend/dsl/catalog"
@@ -14,43 +16,54 @@ import (
 )
 
 // Defs returns the rule schema and the unions it uses, as $defs entries. The rule is "#/$defs/rule".
+// Every union and its members come from the tables in rule/union.go; a member's properties come
+// from its struct fields, each field's schema from its type (fieldSchema).
 func Defs(c catalog.Catalog) map[string]any {
-	ref := func(name string) map[string]any { return map[string]any{"$ref": "#/$defs/" + name} }
-	category := enum(append([]rule.Category{rule.AnyCategory}, c.Categories...))
-
-	return map[string]any{
-		"window": anyOf(
-			kind("ever", nil),
-			kind("last_days", props{"days": integer()}),
-			kind("calendar", props{"period": enum(rule.Periods)}),
-			kind("between", props{"from": date(), "to": date()}),
-		),
-		"times": anyOf(
-			kind("at_least", props{"count": integer()}),
-			kind("fewer_than", props{"count": integer()}),
-			kind("never", nil),
-		),
-		"amount": anyOf(
-			kind("more_than", props{"value": integer()}),
-			kind("at_least", props{"value": integer()}),
-			kind("less_than", props{"value": integer()}),
-			kind("at_most", props{"value": integer()}),
-		),
-		"age_range": anyOf(
-			kind("at_least", props{"years": integer()}),
-			kind("at_most", props{"years": integer()}),
-			kind("between", props{"min": integer(), "max": integer()}),
-		),
-		"condition": anyOf(
-			kind(string(rule.KindAttribute), props{"field": enum(c.FieldNames()), "op": enum(rule.Ops), "values": array(str())}),
-			kind(string(rule.KindAge), props{"range": ref("age_range")}),
-			kind(string(rule.KindSignedUp), props{"window": ref("window")}),
-			kind(string(rule.KindEvent), props{"event": enum(c.Events), "category": category, "window": ref("window"), "times": ref("times")}),
-			kind(string(rule.KindSpend), props{"category": category, "window": ref("window"), "amount": ref("amount")}),
-		),
-		"rule": object(props{"conditions": array(ref("condition")), "channels": array(enum(rule.Channels))}),
+	defs := map[string]any{
+		"rule": object(props{"conditions": array(ref(rule.Conditions.Def)), "channels": array(enum(rule.Channels))}),
 	}
+	for _, u := range rule.Unions {
+		alts := make([]map[string]any, len(u.Members))
+		for i, m := range u.Members {
+			p := props{}
+			for f := range m.Type.Fields() {
+				p[rule.JSONName(f)] = fieldSchema(f.Type, c)
+			}
+			alts[i] = kind(m.Kind, p)
+		}
+		defs[u.Def] = anyOf(alts...)
+	}
+	return defs
 }
+
+// fieldSchema is the schema of one field type: closed sets from the language or the tenant's
+// catalog, a $ref for a union.
+func fieldSchema(t reflect.Type, c catalog.Catalog) any {
+	if u, ok := rule.UnionOf(t); ok {
+		return ref(u.Def)
+	}
+	switch t {
+	case reflect.TypeFor[rule.Field]():
+		return enum(c.FieldNames())
+	case reflect.TypeFor[rule.Op]():
+		return enum(rule.Ops)
+	case reflect.TypeFor[rule.EventType]():
+		return enum(c.Events)
+	case reflect.TypeFor[rule.Category]():
+		return enum(append([]rule.Category{rule.AnyCategory}, c.Categories...))
+	case reflect.TypeFor[rule.Period]():
+		return enum(rule.Periods)
+	case reflect.TypeFor[rule.Date]():
+		return date()
+	case reflect.TypeFor[[]string]():
+		return array(str())
+	case reflect.TypeFor[int]():
+		return integer()
+	}
+	panic(fmt.Sprintf("llmschema: no schema for field type %s", t)) // a new field type needs a line here
+}
+
+func ref(name string) map[string]any { return map[string]any{"$ref": "#/$defs/" + name} }
 
 // For returns a standalone schema for one rule.
 func For(c catalog.Catalog) map[string]any {
