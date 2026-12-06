@@ -28,7 +28,7 @@ type Brief struct {
 type Version struct {
 	Version   int       `json:"version"`
 	Text      string    `json:"text"`
-	Source    Source    `json:"source" enum:"user,clarification"`
+	Source    Source    `json:"source" enum:"user,clarification,undo"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -38,6 +38,7 @@ type Source string
 const (
 	FromUser          Source = "user"          // typed by the marketer
 	FromClarification Source = "clarification" // the marketer's answers, merged into the text
+	FromUndo          Source = "undo"          // an answer taken back: the version before it, again
 )
 
 // Status is where a brief is in its lifecycle.

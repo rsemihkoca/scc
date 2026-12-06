@@ -291,3 +291,34 @@ func TestAnswersMustMatchTheQuestions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, got.Brief.Version, "no bad answer made a version")
 }
+
+// An answer the AI rejects does not end the brief: it stays open, and the answer can be taken back
+// (the questions come back without an AI call; the rejected version stays in the history).
+func TestARejectedAnswerCanBeUndone(t *testing.T) {
+	rejectAnswer := `{"status":"reject","questions":[],"reason":"the answer asks to message people without consent",` + noFeedback + `}`
+	svc, ai := newPlanning(t, reads(when("Clarified", rejectAnswer), when("VIP", vipClarify)), vipRules)
+	ctx := context.Background()
+	v, err := svc.Create(ctx, "VIP müşterilerimize yeni parfüm koleksiyonunu duyur.")
+	require.NoError(t, err)
+	asked := v
+
+	v, err = svc.Answer(ctx, v.Brief.ID, answer(v, option(0, 0)))
+	require.NoError(t, err)
+	_, rejected := outcome(t, v).(planning.Rejected)
+	require.True(t, rejected)
+	require.Equal(t, brief.Clarifying, v.Brief.Status, "the brief is not rejected for one answer")
+
+	reads := len(ai.ReadCalls)
+	v, err = svc.Undo(ctx, v.Brief.ID, v.Plan.ID)
+	require.NoError(t, err)
+	require.Equal(t, 3, v.Brief.Version)
+	require.Equal(t, brief.FromUndo, v.Versions[2].Source)
+	require.Equal(t, asked.Brief.Text, v.Brief.Text)
+	again, ok := outcome(t, v).(planning.Clarify)
+	require.True(t, ok)
+	require.Equal(t, int64(1140), again.Questions[0].Options[0].Counts.Total)
+	require.Len(t, ai.ReadCalls, reads, "no AI call")
+
+	_, err = svc.Undo(ctx, v.Brief.ID, v.Plan.ID)
+	require.ErrorIs(t, err, planning.ErrNothingToUndo)
+}

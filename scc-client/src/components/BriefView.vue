@@ -73,6 +73,7 @@ async function run(f: () => Promise<BriefView>): Promise<void> {
 
 const answer = (answers: AnswerInput[]) => run(() => api.answer(props.view.brief.id, props.view.plan.id, answers))
 const replan = () => run(() => api.replan(props.view.brief.id))
+const undo = () => run(() => api.undo(props.view.brief.id, props.view.plan.id))
 </script>
 
 <template>
@@ -116,7 +117,11 @@ const replan = () => run(() => api.replan(props.view.brief.id))
 
     <AudiencePanel v-if="result.status === 'ready'" :audience="result.audience" />
 
-    <UAlert v-if="result.status === 'reject'" color="error" variant="subtle" icon="i-lucide-ban" title="This brief cannot be run">
+    <UAlert v-if="result.status === 'reject'" color="error" variant="subtle" icon="i-lucide-ban"
+      :title="view.brief.version > 1 ? 'Your last answer cannot be used' : 'This brief cannot be run'">
+      <template v-if="view.brief.version > 1" #actions>
+        <UButton :loading="busy" size="sm" label="Undo the answer" icon="i-lucide-undo-2" @click="undo" />
+      </template>
       <template #description>
         <p>{{ result.reason }}</p>
         <ul v-if="result.findings.length" class="list-disc ps-5 mt-2">

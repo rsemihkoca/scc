@@ -13,7 +13,7 @@ CREATE TABLE brief_versions (
   brief_id   bigint NOT NULL REFERENCES briefs (id),
   version    int NOT NULL,
   text       text NOT NULL,
-  source     text NOT NULL CHECK (source IN ('user', 'clarification')),
+  source     text NOT NULL CHECK (source IN ('user', 'clarification', 'undo')),
   created_at timestamptz NOT NULL,
   PRIMARY KEY (brief_id, version)
 );

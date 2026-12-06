@@ -41,14 +41,20 @@ function submit(): void {
           <UBadge :label="q.topic" variant="subtle" size="sm" class="me-2" />{{ q.question }}
         </legend>
         <label v-for="(o, oi) in q.options" :key="oi"
-          class="flex items-center justify-between gap-3 rounded-md border border-default px-3 py-2 cursor-pointer"
+          class="flex flex-col gap-1 rounded-md border border-default px-3 py-2 cursor-pointer"
           :class="{ 'ring-2 ring-primary': pick[qi] === oi }">
-          <span class="flex items-center gap-2">
-            <input v-model="pick[qi]" type="radio" :value="oi" :name="'q' + qi" />
-            <span>{{ o.label }}</span>
+          <span class="flex items-center justify-between gap-3">
+            <span class="flex items-center gap-2">
+              <input v-model="pick[qi]" type="radio" :value="oi" :name="'q' + qi" />
+              <span>{{ o.label }}</span>
+            </span>
+            <span class="text-xs text-muted whitespace-nowrap">
+              {{ fmt(o.counts.total) }} people · SMS {{ fmt(o.counts.sms) }} · email {{ fmt(o.counts.email) }}
+            </span>
           </span>
-          <span class="text-xs text-muted whitespace-nowrap">
-            {{ fmt(o.counts.total) }} people · SMS {{ fmt(o.counts.sms) }} · email {{ fmt(o.counts.email) }}
+          <!-- what this option counts, written by code from its rule (D22) -->
+          <span class="ps-6 text-xs text-muted">
+            {{ (o.conditions ?? []).length ? o.conditions.join(' · ') : o.conditions ? 'everyone, no filter' : '' }}
           </span>
         </label>
         <label class="flex items-center gap-2 rounded-md border border-dashed border-default px-3 py-2"

@@ -50,6 +50,7 @@ func NewHandler(d Deps) http.Handler {
 	huma.Get(api, "/api/briefs/{id}", h.getBrief, op("get-brief", "A brief, its versions and its latest plan"))
 	huma.Post(api, "/api/briefs/{id}/answers", h.answerBrief, op("answer-brief", "Answer the open questions: a new version, planned again"))
 	huma.Post(api, "/api/briefs/{id}/replan", h.replanBrief, op("replan-brief", "Plan the latest version again"))
+	huma.Post(api, "/api/briefs/{id}/undo", h.undoAnswer, op("undo-answer", "Take back an answer the AI rejected"))
 	return limitSpend(d.Spend, mux)
 }
 

@@ -29,6 +29,12 @@ type (
 		ID   int64 `path:"id" minimum:"1"`
 		Body AnswerRequest
 	}
+	undoInput struct {
+		ID   int64 `path:"id" minimum:"1"`
+		Body struct {
+			PlanID int64 `json:"plan_id" minimum:"1" doc:"the rejected plan being undone (stale check)"`
+		}
+	}
 	viewOutput     struct{ Body View }
 	listOutput     struct{ Body []brief.Brief }
 	overviewOutput struct{ Body crm.Overview }
@@ -70,6 +76,10 @@ func (h handlers) replanBrief(ctx context.Context, in *briefID) (*viewOutput, er
 	return h.view(h.d.Planning.Replan(ctx, in.ID))
 }
 
+func (h handlers) undoAnswer(ctx context.Context, in *undoInput) (*viewOutput, error) {
+	return h.view(h.d.Planning.Undo(ctx, in.ID, in.Body.PlanID))
+}
+
 func (h handlers) view(v planning.View, err error) (*viewOutput, error) {
 	if err != nil {
 		return nil, h.fail(err)
@@ -86,7 +96,7 @@ func (h handlers) fail(err error) error {
 	case errors.Is(err, brief.ErrNotFound):
 		return huma.Error404NotFound(err.Error())
 	case errors.Is(err, planning.ErrNoQuestions), errors.Is(err, planning.ErrStale), errors.Is(err, brief.ErrBadTransition),
-		errors.Is(err, planning.ErrBusy), errors.Is(err, planning.ErrNotRetryable), errors.Is(err, brief.ErrStaleVersion):
+		errors.Is(err, planning.ErrBusy), errors.Is(err, planning.ErrNothingToUndo), errors.Is(err, planning.ErrNotRetryable), errors.Is(err, brief.ErrStaleVersion):
 		return huma.Error409Conflict(err.Error())
 	}
 	h.d.Log.Error("request", "err", err)

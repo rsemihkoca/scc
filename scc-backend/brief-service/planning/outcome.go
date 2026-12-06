@@ -9,6 +9,7 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/guard"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
 	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
+	"github.com/rsemihkoca/scc/scc-backend/dsl/rule"
 )
 
 // Outcome is what the marketer sees for a brief version: exactly one of Planning, Ready, Clarify,
@@ -79,6 +80,8 @@ type OptionView struct {
 	Label         string          `json:"label"`
 	BriefAddition string          `json:"brief_addition"`
 	Counts        compile.Counts  `json:"counts"`
+	Conditions    []string        `json:"conditions" doc:"what the option counts, written by code from its rule (D22)"`
+	Channels      []rule.Channel  `json:"channels" enum:"sms,email" doc:"empty means both"`
 	Rule          json.RawMessage `json:"rule" doc:"the option's validated rule; reused when it is chosen"`
 }
 

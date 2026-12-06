@@ -218,6 +218,53 @@ func (s *Service) Replan(ctx context.Context, id int64) (View, error) {
 	return s.plan(ctx, b, nil)
 }
 
+// ErrNothingToUndo: only a rejected answer can be undone.
+var ErrNothingToUndo = errors.New("only an answer the AI rejected can be undone")
+
+// Undo takes back the answer whose version the AI rejected: the version before it comes back as a
+// new version, with the questions it had (copied, no AI call). The rejected version stays in the
+// history.
+func (s *Service) Undo(ctx context.Context, id, planID int64) (View, error) {
+	if !s.claim(id) {
+		return View{}, ErrBusy
+	}
+	defer s.release(id)
+	b, err := s.Briefs.Get(ctx, id)
+	if err != nil {
+		return View{}, err
+	}
+	last, err := s.Briefs.LatestPlan(ctx, id)
+	if err != nil {
+		return View{}, err
+	}
+	if last.ID != planID || last.BriefVersion != b.Version {
+		return View{}, ErrStale
+	}
+	if last.Status != StatusReject || b.Version < 2 {
+		return View{}, ErrNothingToUndo
+	}
+	vs, err := s.Briefs.Versions(ctx, id)
+	if err != nil {
+		return View{}, err
+	}
+	before := vs[len(vs)-2]
+	questions, err := s.Briefs.PlanFor(ctx, id, before.Version)
+	if err != nil || questions.Status != StatusClarify {
+		return View{}, ErrNothingToUndo
+	}
+	now := s.Clock()
+	again := questions
+	again.Model, again.RawOutput, again.DurationMS, again.CreatedAt = "undo", "", 0, now.UTC()
+	b, err = s.Briefs.AddVersion(ctx, id, b.Version, before.Text, brief.FromUndo, now, again)
+	if errors.Is(err, brief.ErrStaleVersion) {
+		return View{}, ErrStale
+	}
+	if err != nil {
+		return View{}, err
+	}
+	return s.view(ctx, b)
+}
+
 // Get returns a brief with its versions and latest plan.
 func (s *Service) Get(ctx context.Context, id int64) (View, error) {
 	b, err := s.Briefs.Get(ctx, id)
@@ -273,6 +320,10 @@ func (s *Service) record(ctx context.Context, b brief.Brief, o Outcome, ans plan
 		PromptVersion: planner.PromptVersion, RawOutput: ans.Raw, Result: raw,
 		DurationMS: int(time.Since(start).Milliseconds()), CreatedAt: time.Now().UTC()}
 	next, move := nextStatus(o)
+	if _, rejected := o.(Rejected); rejected && b.Version > 1 {
+		// An answer was rejected, not the brief: the brief stays open and the answer can be undone.
+		next = brief.Clarifying
+	}
 	b, err = s.Briefs.Record(ctx, b.ID, rec, next, move)
 	if err != nil {
 		return View{}, err
@@ -429,7 +480,8 @@ func (s *Service) countOptions(ctx context.Context, in planner.Input, text strin
 				if err != nil {
 					return err
 				}
-				found[qi][oi] = &OptionView{Label: o.Label, BriefAddition: o.BriefAddition, Counts: a.Counts, Rule: a.Rule}
+				found[qi][oi] = &OptionView{Label: o.Label, BriefAddition: o.BriefAddition, Counts: a.Counts,
+					Conditions: a.Conditions, Channels: a.Channels, Rule: a.Rule}
 				return nil
 			})
 		}

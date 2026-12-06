@@ -191,6 +191,20 @@ func (s *Store) LatestPlan(ctx context.Context, briefID int64) (PlanRecord, erro
 	return p, err
 }
 
+// PlanFor returns the newest planning attempt of one version.
+func (s *Store) PlanFor(ctx context.Context, briefID int64, version int) (PlanRecord, error) {
+	var p PlanRecord
+	err := s.db.QueryRow(ctx, `SELECT id, brief_version, reference_at, status, model, prompt_version,
+		raw_output, result, duration_ms, created_at FROM plans WHERE brief_id = $1 AND brief_version = $2
+		ORDER BY id DESC LIMIT 1`, briefID, version).
+		Scan(&p.ID, &p.BriefVersion, &p.ReferenceAt, &p.Status, &p.Model, &p.PromptVersion,
+			&p.RawOutput, &p.Result, &p.DurationMS, &p.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PlanRecord{}, ErrNotFound
+	}
+	return p, err
+}
+
 // BudgetError: the AI budget for the day or the month is used up (D25).
 type BudgetError struct{ Msg string }
 

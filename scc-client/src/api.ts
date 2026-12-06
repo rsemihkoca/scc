@@ -35,6 +35,8 @@ export const api = {
   answer: (id: number, planId: number, answers: AnswerInput[]) =>
     unwrap(client.POST('/api/briefs/{id}/answers', { params: { path: { id } }, body: { plan_id: planId, answers } })),
   replan: (id: number) => unwrap(client.POST('/api/briefs/{id}/replan', { params: { path: { id } } })),
+  undo: (id: number, planId: number) =>
+    unwrap(client.POST('/api/briefs/{id}/undo', { params: { path: { id } }, body: { plan_id: planId } })),
 }
 
 // Something that is loading, loaded or failed: one value, never a null placeholder.

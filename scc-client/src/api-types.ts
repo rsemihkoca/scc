@@ -73,6 +73,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/briefs/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back an answer the AI rejected */
+        post: operations["undo-answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/overview": {
         parameters: {
             query?: never;
@@ -248,6 +265,10 @@ export interface components {
         };
         OptionView: {
             brief_addition: string;
+            /** @description empty means both */
+            channels: ("sms" | "email")[];
+            /** @description what the option counts, written by code from its rule (D22) */
+            conditions: string[];
             counts: components["schemas"]["Counts"];
             label: string;
             /** @description the option's validated rule; reused when it is chosen */
@@ -273,7 +294,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             model: string;
-            outcome: components["schemas"]["ClarifyOutcome"] | components["schemas"]["RejectedOutcome"] | components["schemas"]["FailedOutcome"] | components["schemas"]["PlanningOutcome"] | components["schemas"]["ReadyOutcome"];
+            outcome: components["schemas"]["PlanningOutcome"] | components["schemas"]["ReadyOutcome"] | components["schemas"]["ClarifyOutcome"] | components["schemas"]["RejectedOutcome"] | components["schemas"]["FailedOutcome"];
             prompt_version: string;
             /**
              * Format: date-time
@@ -333,6 +354,13 @@ export interface components {
             kind: "text";
             text: string;
         };
+        UndoInputBody: {
+            /**
+             * Format: int64
+             * @description the rejected plan being undone (stale check)
+             */
+            plan_id: number;
+        };
         Unmapped: {
             phrase: string;
             reason: string;
@@ -341,7 +369,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             /** @enum {string} */
-            source: "user" | "clarification";
+            source: "user" | "clarification" | "undo";
             text: string;
             /** Format: int64 */
             version: number;
@@ -498,6 +526,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["View"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "undo-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoInputBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

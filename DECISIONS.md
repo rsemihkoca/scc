@@ -147,6 +147,8 @@ Kullanıcının kararı (6 Aralık). Mimari ilke.
 ## D23 · Rıza gönderim anında yeniden kontrol edilir (TOCTOU)
 Kullanıcının kararı (6 Aralık).
 - Sorun: Kontrol anı ile kullanım anı farklıdır (time-of-check to time-of-use). Kitle onayda dondurulur (D17), gönderim dakikalar ya da (duraklatılırsa) günler sonra olur; bu arada kişi iznini geri çekebilir. Onaydaki kontrole güvenmek, izni olmayan birine mesaj göndermek demektir.
+- Örnek: 10:00'da kampanya onaylanır, Ayşe'nin SMS izni var ve dondurulan listeye girer. Kampanya 10:05'te duraklatılır. 14:00'te Ayşe SMS iznini geri çeker (CRM güncellenir). 16:00'da kampanya devam ettirilir. Onaydaki kontrole güvenilirse Ayşe'ye 16:00'da izinsiz SMS gider; kontrol doğru yapılmıştır ama artık doğru değildir.
+- Neden onayda yetmez: onaydaki kontrol "o an"ın gerçeğidir; gönderim başka bir andır. Duraklatma, yeniden deneme (429, hata) ve kuyruk beklemesi bu iki anı istediğimiz kadar uzaklaştırır.
 - Karar: Her gönderimden hemen önce kişinin o kanaldaki izni CRM'den yeniden okunur; izin yoksa ya da bilinmiyorsa gönderilmez (fail closed) ve "rıza yok" olarak işaretlenir. Kontrol ile gönderim arasında kalan milisaniyelik pencere kabul edilir ve belgelenir.
 - Gerekçe: İzinsiz ticari ileti yasal bir yükümlülük ihlalidir (Türkiye'de İYS / 6563 sayılı kanun, AB'de GDPR/ePrivacy); bu yüzden kural koddadır, AI'a ya da önceki bir kontrole bırakılmaz.
 
