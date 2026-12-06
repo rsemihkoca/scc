@@ -7,6 +7,7 @@ import { api, ApiError, type BriefView, type CampaignDetails } from '@/api'
 export const keys = {
   overview: ['overview'] as const,
   briefs: ['briefs'] as const,
+  folders: ['folders'] as const,
   brief: (id: number) => ['brief', id] as const,
   campaign: (briefId: number) => ['campaign', briefId] as const,
   review: (campaignId: number, version: number) => ['review', campaignId, version] as const,
@@ -57,6 +58,16 @@ export function useCampaignAction(briefId: Ref<number>) {
 export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: api.overview, staleTime: Infinity })
 
 export const useBriefList = () => useQuery({ queryKey: keys.briefs, queryFn: api.briefs })
+export const useFolders = () => useQuery({ queryKey: keys.folders, queryFn: api.folders })
+
+// Folders, moves and deletes: one at a time; the list and the folders are read again after each.
+export function useLibraryAction() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (action: () => Promise<unknown>) => action(),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: keys.briefs }), qc.invalidateQueries({ queryKey: keys.folders })]),
+  })
+}
 
 // One brief. While a version is being planned (here, in another tab, by another marketer) it is
 // polled every 2 s; a failed poll is retried with backoff (the service may be restarting).

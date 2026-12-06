@@ -7,6 +7,8 @@ type S = components['schemas']
 
 export type Overview = S['Overview']
 export type Brief = S['Brief']
+export type Entry = S['Entry']
+export type Folder = S['Folder']
 export type BriefView = S['View']
 export type Version = S['Version']
 export type Outcome = S['View']['plan']['outcome']
@@ -46,11 +48,26 @@ async function unwrap<T>(p: Promise<{ data?: T; error?: { detail?: string; title
   return data
 }
 
+// done: an answer with no body (204); only an error is read.
+async function done(p: Promise<{ error?: { detail?: string; title?: string }; response: Response }>): Promise<void> {
+  const { error, response } = await p
+  if (error !== undefined || !response.ok) {
+    throw new ApiError(response.status, error?.detail || error?.title || `HTTP ${response.status}`)
+  }
+}
+
 export const api = {
   overview: () => unwrap(client.GET('/api/overview')),
   briefs: () => unwrap(client.GET('/api/briefs')),
   brief: (id: number) => unwrap(client.GET('/api/briefs/{id}', { params: { path: { id } } })),
   createBrief: (text: string) => unwrap(client.POST('/api/briefs', { body: { text } })),
+  deleteBrief: (id: number) => done(client.DELETE('/api/briefs/{id}', { params: { path: { id } } })),
+  moveBrief: (id: number, folderId: number) =>
+    done(client.PUT('/api/briefs/{id}/folder', { params: { path: { id } }, body: { folder_id: folderId } })),
+  folders: () => unwrap(client.GET('/api/folders')),
+  createFolder: (name: string) => unwrap(client.POST('/api/folders', { body: { name } })),
+  renameFolder: (id: number, name: string) => unwrap(client.PATCH('/api/folders/{id}', { params: { path: { id } }, body: { name } })),
+  deleteFolder: (id: number) => done(client.DELETE('/api/folders/{id}', { params: { path: { id } } })),
   answer: (id: number, planId: number, answers: AnswerInput[]) =>
     unwrap(client.POST('/api/briefs/{id}/answers', { params: { path: { id } }, body: { plan_id: planId, answers } })),
   replan: (id: number) => unwrap(client.POST('/api/briefs/{id}/replan', { params: { path: { id } } })),

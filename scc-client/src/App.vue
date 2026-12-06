@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
 import { errorText } from '@/api'
-import { useBrief, useBriefList, useOverview } from '@/queries'
+import { useBrief, useOverview } from '@/queries'
+import BriefLibrary from '@/components/BriefLibrary.vue'
 import NewBrief from '@/components/NewBrief.vue'
 import BriefView from '@/components/BriefView.vue'
 import MessageView from '@/components/MessageView.vue'
@@ -25,25 +26,13 @@ watch(page, (to, from) => {
 })
 
 const overview = useOverview()
-const briefs = useBriefList()
 const brief = useBrief(openId)
 
-const short = (text: string): string => (text.length > 44 ? text.slice(0, 44) + '…' : text)
-const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audience_ready: 'i-lucide-users', rejected: 'i-lucide-ban' } as const
 
 const nav = computed<NavigationMenuItem[]>(() => [
   { label: 'New brief', icon: 'i-lucide-circle-plus', to: '/', active: openId.value === 0 },
 ])
 
-const history = computed<NavigationMenuItem[]>(() => [
-  { label: 'Briefs', type: 'label' },
-  ...(briefs.data.value ?? []).map((b) => ({
-    label: short(b.text),
-    icon: icon[b.status],
-    to: `/briefs/${b.id}`,
-    active: b.id === openId.value,
-  })),
-])
 </script>
 
 <template>
@@ -60,8 +49,7 @@ const history = computed<NavigationMenuItem[]>(() => [
 
         <template #default="{ collapsed }">
           <UNavigationMenu :items="nav" :collapsed="collapsed" orientation="vertical" />
-          <UNavigationMenu v-if="!collapsed" :items="history" orientation="vertical" />
-          <p v-if="!collapsed && briefs.data.value?.length === 0" class="px-2.5 text-sm text-muted">No briefs yet.</p>
+          <BriefLibrary v-if="!collapsed" :open-id="openId" />
         </template>
       </UDashboardSidebar>
 
