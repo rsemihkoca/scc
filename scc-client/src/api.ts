@@ -20,6 +20,8 @@ export type Message = S['Message']
 export type Review = S['Review']
 export type Problem = S['Problem']
 export type Spec = S['Spec']
+export type Progress = S['Progress']
+export type ChannelCounts = S['ChannelCounts']
 
 const client = createClient<paths>({ baseUrl: '' })
 
@@ -56,6 +58,10 @@ export const api = {
   review: (id: number) => unwrap(client.GET('/api/campaigns/{id}/review', { params: { path: { id } } })),
   approve: (id: number, version: number, acknowledged: string[]) =>
     unwrap(client.POST('/api/campaigns/{id}/approve', { params: { path: { id } }, body: { message_version: version, acknowledged } })),
+  progress: (id: number) => unwrap(client.GET('/api/campaigns/{id}/progress', { params: { path: { id } } })),
+  pause: (id: number) => unwrap(client.POST('/api/campaigns/{id}/pause', { params: { path: { id } } })),
+  resume: (id: number) => unwrap(client.POST('/api/campaigns/{id}/resume', { params: { path: { id } } })),
+  stop: (id: number) => unwrap(client.POST('/api/campaigns/{id}/stop', { params: { path: { id } } })),
   undo: (id: number, planId: number) =>
     unwrap(client.POST('/api/briefs/{id}/undo', { params: { path: { id } }, body: { plan_id: planId } })),
 }

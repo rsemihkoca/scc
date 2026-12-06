@@ -11,6 +11,7 @@ import TextEditor from '@/components/TextEditor.vue'
 import SmsPreview from '@/components/SmsPreview.vue'
 import EmailPreview from '@/components/EmailPreview.vue'
 import ReviewPanel from '@/components/ReviewPanel.vue'
+import SendPanel from '@/components/SendPanel.vue'
 
 const props = defineProps<{ briefId: number }>()
 const briefId = toRef(props, 'briefId')
@@ -20,7 +21,7 @@ const qc = useQueryClient()
 
 const details = computed<CampaignDetails | undefined>(() => (state.data.value?.kind === 'some' ? state.data.value.value : undefined))
 const latest = computed<Message | undefined>(() => details.value?.versions.at(-1)?.message)
-const approved = computed(() => details.value?.campaign.status === 'approved')
+const approved = computed(() => !!details.value && details.value.campaign.status !== 'draft')
 
 // The text being edited: the latest version, until the marketer changes it.
 const edit = reactive<Message>({ sms: '', email_subject: '', email_body: '' })
@@ -74,7 +75,7 @@ const problems = computed(() => details.value?.problems ?? [])
 </script>
 
 <template>
-  <UCard>
+  <UCard id="step-message">
     <template #header>
       <div class="flex items-center justify-between gap-3">
         <span class="font-semibold">Messages</span>
@@ -124,5 +125,7 @@ const problems = computed(() => details.value?.problems ?? [])
     </div>
   </UCard>
 
-  <ReviewPanel v-if="details && latest && writing.kind !== 'writing' && !changed" :details="details" :brief-id="briefId" />
+  <ReviewPanel v-if="details && latest && writing.kind !== 'writing' && !changed && !approved" id="step-approve"
+    :details="details" :brief-id="briefId" />
+  <SendPanel v-if="details && approved" id="step-send" :campaign-id="details.campaign.id" :brief-id="briefId" />
 </template>

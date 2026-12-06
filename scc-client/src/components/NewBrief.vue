@@ -32,7 +32,14 @@ const examples = [
 
 <template>
   <div class="flex flex-col gap-6">
-    <Steps :current="0" />
+    <Steps :current="0" :steps="[
+      { id: 'brief', title: 'Brief', icon: 'i-lucide-pencil-line', note: 'write' },
+      { id: 'clarify', title: 'Clarify', icon: 'i-lucide-circle-help', note: '—' },
+      { id: 'audience', title: 'Audience', icon: 'i-lucide-users', note: '—' },
+      { id: 'message', title: 'Message', icon: 'i-lucide-message-square-text', note: '—' },
+      { id: 'approve', title: 'Approve', icon: 'i-lucide-badge-check', note: '—' },
+      { id: 'send', title: 'Send', icon: 'i-lucide-send', note: '—' },
+    ]" />
     <div>
       <h1 class="text-2xl font-bold text-highlighted">What would you like to send?</h1>
       <p v-if="overview" class="text-sm text-muted mt-1">

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { api, errorText, type AnswerInput, type BriefView } from '@/api'
+import { api, errorText, fmt, type AnswerInput, type BriefView } from '@/api'
 import { useBriefAction, useCampaign } from '@/queries'
 import Questions from '@/components/Questions.vue'
 import AudiencePanel from '@/components/AudiencePanel.vue'
 import FeedbackPanel from '@/components/FeedbackPanel.vue'
-import Steps from '@/components/Steps.vue'
+import Steps, { type Step } from '@/components/Steps.vue'
 import CampaignPanel from '@/components/CampaignPanel.vue'
 import PlanningProgress from '@/components/PlanningProgress.vue'
 
@@ -14,18 +14,31 @@ const result = computed(() => props.view.plan.outcome)
 const action = useBriefAction() // answer, retry, undo
 const busy = computed(() => action.isPending.value)
 
-// The step of the whole flow this brief is at: the brief's plan, then its campaign.
+// The whole flow, with each step's state in a word: the brief's plan, then its campaign.
 const campaign = useCampaign(computed(() => props.view.brief.id))
+const answered = computed(() => props.view.versions.filter((v) => v.source === 'clarification').length)
+const steps = computed<Step[]>(() => {
+  const r = result.value
+  const c = campaign.data.value?.kind === 'some' ? campaign.data.value.value.campaign : undefined
+  return [
+    { id: 'brief', title: 'Brief', icon: 'i-lucide-pencil-line', note: `v${props.view.brief.version}` },
+    { id: 'clarify', title: 'Clarify', icon: 'i-lucide-circle-help',
+      note: r.status === 'clarify' ? `${r.questions.length} to answer` : answered.value ? `${answered.value} answered` : 'not needed' },
+    { id: 'audience', title: 'Audience', icon: 'i-lucide-users',
+      note: r.status === 'ready' ? fmt(r.audience.counts.total) : r.status === 'planning' ? 'planning…' : '—' },
+    { id: 'message', title: 'Message', icon: 'i-lucide-message-square-text',
+      note: c && c.message_version > 0 ? `v${c.message_version}` : '—' },
+    { id: 'approve', title: 'Approve', icon: 'i-lucide-badge-check', note: c && c.status !== 'draft' ? 'done' : '—' },
+    { id: 'send', title: 'Send', icon: 'i-lucide-send', note: c && c.status !== 'draft' && c.status !== 'approved' ? c.status : '—' },
+  ]
+})
 const step = computed<number>(() => {
-  switch (result.value.status) {
-    case 'ready': {
-      const c = campaign.data.value
-      if (c?.kind !== 'some' || c.value.campaign.message_version === 0) return 3
-      return c.value.campaign.status === 'approved' ? 5 : 4
-    }
-    case 'clarify': return 1
-    default: return props.view.brief.version > 1 ? 1 : 0
-  }
+  const r = result.value
+  const c = campaign.data.value?.kind === 'some' ? campaign.data.value.value.campaign : undefined
+  if (r.status === 'clarify') return 1
+  if (r.status !== 'ready') return props.view.brief.version > 1 ? 1 : 0
+  if (!c || c.message_version === 0) return 3
+  return c.status === 'draft' ? 4 : 5
 })
 
 // Unmapped audience filters are shown at the top: the count below does not include them.
@@ -45,8 +58,8 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
 
 <template>
   <div class="flex flex-col gap-4">
-    <Steps :current="step" />
-    <div class="flex items-center justify-between">
+    <Steps :steps="steps" :current="step" />
+    <div id="step-brief" class="flex items-center justify-between scroll-mt-24">
       <h1 class="text-xl font-bold text-highlighted">Brief #{{ view.brief.id }}</h1>
       <UBadge :label="view.brief.status.replace('_', ' ')" variant="subtle" :color="statusColor[view.brief.status]" />
     </div>
@@ -79,11 +92,11 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
       :description="unmapped.map((u) => u.reason).join(' · ')" />
 
     <Transition name="swap" appear>
-      <Questions v-if="result.status === 'clarify'" :key="view.plan.id" :questions="result.questions" :busy="busy" @answer="answer" />
+      <Questions v-if="result.status === 'clarify'" id="step-clarify" :key="view.plan.id" :questions="result.questions" :busy="busy" @answer="answer" />
     </Transition>
 
     <Transition name="swap" appear>
-      <AudiencePanel v-if="result.status === 'ready'" :audience="result.audience" />
+      <AudiencePanel v-if="result.status === 'ready'" id="step-audience" :audience="result.audience" />
     </Transition>
     <CampaignPanel v-if="result.status === 'ready'" :brief-id="view.brief.id" />
 

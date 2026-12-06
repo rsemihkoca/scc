@@ -23,6 +23,7 @@ declare module 'vue' {
     ReviewPanel: typeof import('./src/components/ReviewPanel.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    SendPanel: typeof import('./src/components/SendPanel.vue')['default']
     SmsPreview: typeof import('./src/components/SmsPreview.vue')['default']
     Steps: typeof import('./src/components/Steps.vue')['default']
     TextEditor: typeof import('./src/components/TextEditor.vue')['default']
