@@ -34,6 +34,17 @@ const overview = useOverview()
 const brief = useBrief(openUid)
 const openId = computed<number>(() => (openUid.value ? (brief.data.value?.brief.id ?? 0) : 0))
 const { steps, step } = useFlowSteps(computed(() => (openUid.value ? brief.data.value : undefined)))
+// The step on screen: the page, and on the brief page how far its plan is.
+const viewing = computed<number>(() => {
+  const status = brief.data.value?.plan.outcome.status
+  switch (page.value) {
+    case 'message': return 3
+    case 'approve': return 4
+    case 'sending': return 5
+    case 'brief': return status === 'ready' ? 2 : status === 'clarify' ? 1 : 0
+    default: return 0
+  }
+})
 const briefs = useBriefList()
 const { briefMenu, share } = useLibrary()
 // The open brief as the menu needs it (its folder from the list; outside any until the list is in).
@@ -76,7 +87,7 @@ const nav = computed<NavigationMenuItem[]>(() => [
             </template>
             <template #default>
               <div class="w-full max-w-3xl">
-                <Steps :steps="steps" :current="step" :brief-uid="openUid" />
+                <Steps :steps="steps" :current="step" :viewing="viewing" :brief-uid="openUid" />
               </div>
             </template>
             <template v-if="openUid" #right>
@@ -94,17 +105,17 @@ const nav = computed<NavigationMenuItem[]>(() => [
           <UContainer class="max-w-6xl flex flex-col gap-4 px-0 sm:px-0 lg:px-0">
             <UAlert v-if="overview.isError.value" color="error" variant="subtle" :title="errorText(overview.error.value)" />
 
-            <Transition name="fade" mode="out-in">
-              <NewBrief v-if="openUid === ''" :overview="overview.data.value" />
-              <UAlert v-else-if="brief.isError.value" color="error" variant="subtle" :title="errorText(brief.error.value)">
+            <!-- One transition for whatever is on screen, keyed by it: a refetch of the same page
+                 changes nothing, a new page slides in once (no nested transitions, no flicker). -->
+            <Transition :name="slide" mode="out-in">
+              <NewBrief v-if="openUid === ''" key="new" :overview="overview.data.value" />
+              <UAlert v-else-if="brief.isError.value" key="error" color="error" variant="subtle" :title="errorText(brief.error.value)">
                 <template #actions><UButton size="sm" variant="outline" label="New brief" to="/" /></template>
               </UAlert>
-              <div v-else-if="!brief.data.value || !page" class="flex flex-col gap-4">
+              <div v-else-if="!brief.data.value || !page" key="loading" class="flex flex-col gap-4">
                 <USkeleton class="h-14 w-full" /><USkeleton class="h-28 w-full" /><USkeleton class="h-48 w-full" />
               </div>
-              <Transition v-else :name="slide" mode="out-in">
-                <component :is="views[page]" :key="`${page}${openUid}`" :view="brief.data.value" />
-              </Transition>
+              <component :is="views[page]" v-else :key="`${page}${openUid}`" :view="brief.data.value" />
             </Transition>
           </UContainer>
         </template>

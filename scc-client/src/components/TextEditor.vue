@@ -66,6 +66,16 @@ watch(model, (v) => {
   if (view && v !== view.state.doc.toString()) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: v } })
 })
 onBeforeUnmount(() => view?.destroy())
+
+// insert puts text where the cursor is (or at the end) and keeps the focus in the editor.
+defineExpose({
+  insert(text: string): void {
+    if (!view) return
+    const at = view.state.selection.main
+    view.dispatch({ changes: { from: at.from, to: at.to, insert: text }, selection: { anchor: at.from + text.length } })
+    view.focus()
+  },
+})
 </script>
 
 <template>

@@ -11,14 +11,14 @@ const body = computed(() => fill(props.body))
 </script>
 
 <template>
-  <div class="rounded-lg ring ring-default bg-default overflow-hidden">
+  <div class="rounded-lg ring ring-default bg-default overflow-hidden flex flex-col">
     <div class="px-4 py-3 border-b border-default bg-elevated">
       <div class="text-xs text-muted">From: L'Oréal · To: Ayşe</div>
       <div class="font-semibold text-highlighted">
         <template v-for="(part, i) in subject" :key="i"><span :class="{ 'text-primary': part.name }">{{ part.text }}</span></template>
       </div>
     </div>
-    <div class="px-4 py-3 text-sm whitespace-pre-wrap min-h-32 max-h-80 overflow-auto">
+    <div class="flex-1 min-h-0 px-4 py-3 text-sm whitespace-pre-wrap overflow-auto">
       <template v-for="(part, i) in body" :key="i"><span :class="{ 'text-primary font-medium': part.name }">{{ part.text }}</span></template>
       <span v-if="writing" class="animate-pulse">▍</span>
       <span v-else class="text-muted">{{ footerShown }}</span>

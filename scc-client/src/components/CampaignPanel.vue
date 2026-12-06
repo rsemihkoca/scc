@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The campaign of a brief whose audience is ready: write the messages (the AI streams them into
-// the previews) and edit them. Review and approval are on the next page.
+// the previews) and edit them, one row per channel: how it looks on the left, its text on the
+// right. Every change is saved by itself a moment after typing stops. Next opens the review.
 import { computed, reactive, ref, toRef, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { api, errorText, type CampaignDetails, type Message } from '@/api'
@@ -8,7 +9,6 @@ import { generate } from '@/generate'
 import { length } from '@/message'
 import { keys, useCampaign, useCampaignAction, type CampaignState } from '@/queries'
 import TextEditor from '@/components/TextEditor.vue'
-import AiOrb from '@/components/AiOrb.vue'
 import SmsPreview from '@/components/SmsPreview.vue'
 import EmailPreview from '@/components/EmailPreview.vue'
 
@@ -22,9 +22,15 @@ const details = computed<CampaignDetails | undefined>(() => (state.data.value?.k
 const latest = computed<Message | undefined>(() => details.value?.versions.at(-1)?.message)
 const approved = computed(() => !!details.value && details.value.campaign.status !== 'draft')
 
-// The text being edited: the latest version, until the marketer changes it.
+// The text being edited: the latest version, until the marketer changes it. A saved version
+// replaces the text only if nothing was typed since it was sent (typing is never overwritten).
 const edit = reactive<Message>({ sms: '', email_subject: '', email_body: '' })
-watch(latest, (m) => { if (m) Object.assign(edit, m) }, { immediate: true })
+let sent: Message | undefined
+const same = (a: Message, b: Message) => a.sms === b.sms && a.email_subject === b.email_subject && a.email_body === b.email_body
+watch(latest, (m) => {
+  if (m && (!sent || same(edit, sent))) Object.assign(edit, m)
+  sent = undefined
+}, { immediate: true })
 const changed = computed(() => !!latest.value && (edit.sms !== latest.value.sms ||
   edit.email_subject !== latest.value.email_subject || edit.email_body !== latest.value.email_body))
 
@@ -57,11 +63,23 @@ const shown = computed<Message>(() => {
   return edit
 })
 
+// Autosave: a second after the last keystroke, one save at a time; a save that the server refuses
+// (an unknown placeholder half typed) is shown and the next keystroke tries again.
+let timer: ReturnType<typeof setTimeout> | undefined
 function save(): void {
   const c = details.value
-  if (!c || action.isPending.value) return // once
+  if (!c || approved.value || !changed.value) return
+  if (action.isPending.value) { timer = setTimeout(save, 400); return }
+  sent = { ...edit }
   action.mutate(() => api.editMessages(c.campaign.id, c.campaign.message_version, { ...edit }))
 }
+watch(edit, () => { clearTimeout(timer); timer = setTimeout(save, 1000) })
+const saveState = computed(() => action.isPending.value ? 'Saving…' : changed.value ? 'Not saved yet' : 'Saved')
+
+// Placeholders the text may use, inserted where the cursor is (the spec lists them; today only
+// first_name, filled per person and shortened if the SMS would not fit).
+const editors = reactive<Partial<Record<keyof Message, { insert: (t: string) => void }>>>({})
+const placeholderLabel: Record<string, string> = { first_name: 'First name' }
 
 const spec = (field: string) => details.value?.specs.find((s) => s.field === field)
 const counter = (field: keyof Message) => {
@@ -71,7 +89,6 @@ const counter = (field: keyof Message) => {
   const n = length(edit[field]) + twice + [...(sp?.footer ?? '')].length // the opt-out line counts too
   return { n, max, over: max > 0 && n > max }
 }
-const placeholderText = '{{first_name}}'
 
 // Characters a field cannot carry (an SMS: outside the GSM alphabet), seen while typing. The server
 // sends the alphabet and how to write each such character (Spec.fold): Fix applies it, one source.
@@ -86,9 +103,13 @@ function fix(field: keyof Message): void {
   const fold = spec(field)?.fold ?? {}
   edit[field] = [...edit[field]].map((ch) => fold[ch] ?? ch).join('')
 }
-const labels: Record<keyof Message, string> = { sms: 'SMS', email_subject: 'Email subject', email_body: 'Email body' }
+const labels: Record<keyof Message, string> = { sms: 'Text', email_subject: 'Subject', email_body: 'Body' }
+const channels = [
+  { id: 'sms', label: 'SMS', icon: 'i-lucide-message-square', fields: ['sms'] as (keyof Message)[] },
+  { id: 'email', label: 'Email', icon: 'i-lucide-mail', fields: ['email_subject', 'email_body'] as (keyof Message)[] },
+] as const
 // Ready for review: saved, written, and nothing the server would block.
-const reviewable = computed(() => !!latest.value && !changed.value && !approved.value && problems.value.length === 0)
+const reviewable = computed(() => !!latest.value && !changed.value && !action.isPending.value && !approved.value && problems.value.length === 0)
 const problems = computed(() => details.value?.problems ?? [])
 </script>
 
@@ -96,74 +117,79 @@ const problems = computed(() => details.value?.problems ?? [])
   <UCard id="step-message" :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
     <template #header>
       <div class="flex items-center justify-between gap-3">
-        <span class="font-semibold">Messages</span>
-        <UBadge v-if="approved" label="approved" color="success" variant="subtle" />
-        <span v-else-if="details?.versions.length" class="text-xs text-muted">
-          v{{ details.campaign.message_version }} · {{ details.versions.at(-1)?.source === 'ai' ? 'AI' : 'edited' }}
+        <span class="flex items-center gap-3">
+          <span class="font-semibold">Messages</span>
+          <span v-if="details?.versions.length" class="text-xs text-muted">
+            v{{ details.campaign.message_version }} · {{ details.versions.at(-1)?.source === 'ai' ? 'AI' : 'edited' }}
+            <template v-if="!approved"> · {{ saveState }}</template>
+          </span>
         </span>
+        <UBadge v-if="approved" label="approved" color="primary" variant="subtle" />
+        <UButton v-else :to="{ name: 'approve', params: { uid: briefUid } }" :disabled="!reviewable" label="Next"
+          trailing-icon="i-lucide-arrow-right" size="sm" />
       </div>
     </template>
 
-    <div class="flex flex-col gap-5">
+    <div class="flex flex-col gap-4">
       <p v-if="notes.length" class="text-sm text-muted">
         <span class="font-medium text-default">From the brief:</span> {{ notes.join(' · ') }}
       </p>
       <div v-if="!latest && writing.kind !== 'writing'" class="flex flex-col items-start gap-2">
         <p class="text-sm text-muted">One SMS (≤160) and one email, editable before approval.</p>
-        <UButton icon="i-lucide-sparkles" label="Write the messages" class="transition-transform active:scale-95" :loading="state.isPending.value" @click="write" />
+        <UButton icon="i-lucide-sparkles" label="Write the messages" :loading="state.isPending.value" @click="write" />
       </div>
 
       <UAlert v-if="writing.kind === 'failed'" color="error" variant="subtle" :title="writing.error" />
-      <Transition name="fade">
-        <div v-if="writing.kind === 'writing'" class="flex items-center gap-3 text-sm text-highlighted">
-          <AiOrb busy :size="32" /> Writing the SMS and the email…
-        </div>
-      </Transition>
+      <div v-if="writing.kind === 'writing'" class="flex items-center gap-2 text-sm text-highlighted">
+        <UIcon name="i-lucide-loader-circle" class="size-4 text-primary animate-spin" /> Writing the SMS and the email…
+      </div>
       <UAlert v-if="writing.kind === 'writing' && writing.notes.length" color="warning" variant="subtle" icon="i-lucide-rotate-ccw"
         title="The first draft went back to the AI" :description="writing.notes.join(' · ')" />
 
-      <!-- Side by side, one screen: how it looks on the left, the text to edit on the right. -->
-      <div v-if="latest || writing.kind === 'writing'" class="grid gap-5 lg:grid-cols-2 items-start">
-      <div class="grid gap-4 sm:grid-cols-[14rem_1fr] lg:grid-cols-1 xl:grid-cols-[14rem_1fr] items-start">
-        <SmsPreview :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'" />
-        <EmailPreview :subject="shown.email_subject" :body="shown.email_body" :footer="spec('email_body')?.footer ?? ''" :writing="writing.kind === 'writing'" />
-      </div>
+      <template v-if="latest || writing.kind === 'writing'">
+        <section v-for="ch in channels" :key="ch.id" class="flex flex-col gap-4">
+          <USeparator :icon="ch.icon" :label="ch.label" />
+          <div class="grid gap-5 lg:grid-cols-[22rem_1fr] items-start">
+            <SmsPreview v-if="ch.id === 'sms'" class="h-72" :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'" />
+            <EmailPreview v-else class="h-72" :subject="shown.email_subject" :body="shown.email_body"
+              :footer="spec('email_body')?.footer ?? ''" :writing="writing.kind === 'writing'" />
 
-      <Transition name="fade">
-        <div v-if="latest && writing.kind !== 'writing'" class="flex flex-col gap-3">
-          <div v-for="f in (['sms', 'email_subject', 'email_body'] as const)" :key="f" class="flex flex-col gap-1">
-            <UAlert v-if="unsupported(f).length && !approved" color="info" variant="subtle" icon="i-lucide-info" class="mb-1"
-              :title="`${labels[f]}: ${unsupported(f).join(' ')} cannot be sent in one SMS`"
-              :description="fixable(f) ? 'Fix writes them as standard letters (ş→s, ı→i, ç→c), as every SMS goes out (D28).' : 'Remove them: they have no standard SMS form.'">
-              <template v-if="fixable(f)" #actions>
-                <UButton size="xs" label="Fix" icon="i-lucide-wand-sparkles" @click="fix(f)" />
+            <div v-if="latest && writing.kind !== 'writing'" class="flex flex-col gap-3">
+              <div v-for="f in ch.fields" :key="f" class="flex flex-col gap-1">
+                <UAlert v-if="unsupported(f).length && !approved" color="info" variant="subtle" icon="i-lucide-info" class="mb-1"
+                  :title="`${unsupported(f).join(' ')} cannot be sent in one SMS`"
+                  :description="fixable(f) ? 'Fix writes them as standard letters (ş→s, ı→i, ç→c), as every SMS goes out.' : 'Remove them: they have no standard SMS form.'">
+                  <template v-if="fixable(f)" #actions>
+                    <UButton size="xs" label="Fix" icon="i-lucide-wand-sparkles" @click="fix(f)" />
+                  </template>
+                </UAlert>
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="font-medium text-highlighted">{{ labels[f] }}</span>
+                  <span class="flex items-center gap-2">
+                    <UTooltip v-for="ph in spec(f)?.placeholders ?? []" :key="ph"
+                      :text="`Insert {{${ph}}}: filled per person${f === 'sms' ? ', shortened if the SMS would not fit' : ''}`">
+                      <UButton size="xs" variant="soft" icon="i-lucide-plus" :label="placeholderLabel[ph] ?? ph" :disabled="approved"
+                        @click="editors[f]?.insert(`{{${ph}}}`)" />
+                    </UTooltip>
+                    <span :class="counter(f).over ? 'text-warning font-medium' : 'text-muted'" class="tabular-nums">
+                      {{ counter(f).n }}<template v-if="counter(f).max">/{{ counter(f).max }}</template>
+                    </span>
+                  </span>
+                </div>
+                <TextEditor :ref="(e) => { if (e) editors[f] = e as never }" v-model="edit[f]" :single-line="f === 'email_subject'"
+                  :disabled="approved" :class="{ 'max-h-44 overflow-auto': f === 'email_body' }" />
+              </div>
+              <template v-for="(p, i) in problems" :key="i">
+                <UAlert v-if="ch.fields.includes(p.field)" :color="p.kind === 'too_long' ? 'warning' : 'error'" variant="subtle" :title="p.message" />
               </template>
-            </UAlert>
-            <div class="flex justify-between text-xs">
-              <span class="font-medium text-highlighted">{{ labels[f] }}</span>
-              <span :class="counter(f).over ? 'text-warning font-medium' : 'text-muted'">
-                {{ counter(f).n }}<template v-if="counter(f).max">/{{ counter(f).max }}</template>
-              </span>
             </div>
-            <TextEditor v-model="edit[f]" :single-line="f === 'email_subject'" :disabled="approved"
-              :class="{ 'max-h-56 overflow-auto': f === 'email_body' }" />
           </div>
-          <p class="text-xs text-muted">· space · ¶ new line · <code v-text="placeholderText" /> filled per person, shortened if needed · the opt-out line is added by law and counted</p>
-          <UAlert v-for="(p, i) in problems" :key="i" :color="p.kind === 'too_long' ? 'warning' : 'error'" variant="subtle" :title="p.message" />
-          <UAlert v-if="action.isError.value" color="error" variant="subtle" :title="errorText(action.error.value)" />
-          <div v-if="!approved" class="flex flex-wrap gap-2">
-            <UButton label="Save changes" :disabled="!changed" :loading="action.isPending.value" @click="save" />
-            <UButton label="Write again" variant="outline" icon="i-lucide-sparkles" :disabled="changed || action.isPending.value" @click="write" />
-            <UButton v-if="reviewable" class="ms-auto" :to="{ name: 'approve', params: { uid: briefUid } }"
-              label="Review and approve" trailing-icon="i-lucide-arrow-right" />
-          </div>
-          <div v-else class="flex justify-end">
-            <UButton :to="{ name: 'sending', params: { uid: briefUid } }" :label="`Sending: ${details?.campaign.status}`" trailing-icon="i-lucide-arrow-right" />
-          </div>
+        </section>
+        <UAlert v-if="action.isError.value" color="error" variant="subtle" :title="errorText(action.error.value)" />
+        <div v-if="latest && !approved && writing.kind !== 'writing'">
+          <UButton label="Write again" variant="ghost" icon="i-lucide-sparkles" :disabled="changed || action.isPending.value" @click="write" />
         </div>
-      </Transition>
-      </div>
+      </template>
     </div>
   </UCard>
-
 </template>

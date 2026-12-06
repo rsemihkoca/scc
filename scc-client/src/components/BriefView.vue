@@ -12,6 +12,12 @@ const props = defineProps<{ view: BriefView }>()
 const result = computed(() => props.view.plan.outcome)
 const action = useBriefAction() // answer, retry, undo
 const { copyId } = useLibrary()
+// Which channels the counted people must consent to.
+const consent = computed(() => {
+  if (result.value.status !== 'ready') return ''
+  const ch = result.value.audience.channels
+  return ch.length === 1 ? (ch[0] === 'sms' ? 'SMS' : 'email') : 'SMS or email'
+})
 const busy = computed(() => action.isPending.value)
 
 // Filters that could not be applied are shown at the top: the count below does not include them.
@@ -31,7 +37,16 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
 <template>
   <FlowPage :view="view">
 
-    <UCard :ui="{ body: 'p-3 sm:p-4' }">
+    <!-- The brief: what was asked and, once planned, exactly who is counted (written by code from
+         the rule, D22). Next opens the message. -->
+    <UCard :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
+      <template #header>
+        <div class="flex items-center justify-between gap-3">
+          <span class="font-semibold">Brief</span>
+          <UButton v-if="result.status === 'ready'" :to="{ name: 'message', params: { uid: view.brief.uid } }" label="Next"
+            trailing-icon="i-lucide-arrow-right" size="sm" />
+        </div>
+      </template>
       <p class="whitespace-pre-wrap line-clamp-2" :title="view.brief.text">{{ view.brief.text }}</p>
       <p class="flex items-center gap-1.5 text-xs text-muted mt-2 min-w-0">
         <UTooltip text="Copy the brief id">
@@ -42,6 +57,18 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
         <span class="truncate">· v{{ view.brief.version }} · {{ when(view.brief.created_at) }} · {{ view.plan.model }} · {{ (view.plan.duration_ms / 1000).toFixed(1) }}s
           · counts as of {{ when(view.plan.reference_at) }}</span>
       </p>
+      <template v-if="result.status === 'ready'">
+        <USeparator class="my-3" />
+        <ul class="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-highlighted">
+          <li v-if="!result.audience.conditions.length" class="font-medium text-warning">Everyone: the rule has no filter.</li>
+          <li v-for="(c, i) in result.audience.conditions" :key="i" class="flex items-center gap-2">
+            <UBadge v-if="result.audience.kinds?.[i]" :label="result.audience.kinds[i]" variant="soft" color="neutral" size="sm" />{{ c }}
+          </li>
+          <li class="flex items-center gap-2 text-muted">
+            <UBadge label="Consent" variant="soft" color="primary" size="sm" />{{ consent }}
+          </li>
+        </ul>
+      </template>
       <details v-if="view.versions.length > 1" class="mt-3 text-sm">
         <summary class="cursor-pointer text-muted">Earlier versions ({{ view.versions.length - 1 }})</summary>
         <div v-for="v in view.versions.slice(0, -1)" :key="v.version" class="mt-2 border-s-2 border-default ps-3">
@@ -62,16 +89,13 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
       :title="`Not applied: ${unmapped.map((u) => `“${u.phrase}”`).join(', ')}`"
       :description="unmapped.map((u) => u.reason).join(' · ')" />
 
-    <Transition name="swap" appear>
+    <Transition name="swap">
       <Questions v-if="result.status === 'clarify'" id="step-clarify" :key="view.plan.id" :questions="result.questions" :busy="busy" @answer="answer" />
     </Transition>
 
-    <Transition name="swap" appear>
+    <Transition name="swap">
       <AudiencePanel v-if="result.status === 'ready'" id="step-audience" :audience="result.audience" />
     </Transition>
-    <div v-if="result.status === 'ready'" class="flex justify-end -mt-1">
-      <UButton :to="{ name: 'message', params: { uid: view.brief.uid } }" label="Continue to the message" trailing-icon="i-lucide-arrow-right" />
-    </div>
 
     <UAlert v-if="result.status === 'reject'" color="error" variant="subtle" icon="i-lucide-ban"
       :title="view.brief.version > 1 ? 'Your last answer cannot be used' : 'This brief cannot be run'">

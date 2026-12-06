@@ -28,8 +28,14 @@ function approve(): void {
 </script>
 
 <template>
-  <UCard>
-    <template #header><span class="font-semibold">{{ approved ? 'Approved' : 'Review and approve' }}</span></template>
+  <UCard :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
+    <template #header>
+      <div class="flex items-center justify-between gap-3">
+        <span class="font-semibold">{{ approved ? 'Approved' : 'Review and approve' }}</span>
+        <UButton v-if="!approved" icon="i-lucide-badge-check" label="Approve" size="sm" :disabled="!ready || action.isPending.value"
+          :loading="action.isPending.value" @click="approve" />
+      </div>
+    </template>
     <p v-if="approved" class="text-sm">
       v{{ details.campaign.message_version }} and its recipients are frozen; sending: {{ details.campaign.status }}.
     </p>
@@ -37,11 +43,10 @@ function approve(): void {
       <p v-if="review.isPending.value" class="text-sm text-muted">Counting the audience now…</p>
       <UAlert v-else-if="review.isError.value" color="error" variant="subtle" :title="errorText(review.error.value)" />
       <div v-else-if="r" class="flex flex-col gap-4">
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+        <div class="grid grid-cols-3 gap-3 text-sm">
           <div><div class="text-xs text-muted">Matching now</div><div class="text-lg font-semibold">{{ fmt(r.matching) }}</div></div>
           <div><div class="text-xs text-muted">SMS recipients</div><div class="text-lg font-semibold">{{ fmt(r.sms_recipients) }}</div></div>
           <div><div class="text-xs text-muted">Email recipients</div><div class="text-lg font-semibold">{{ fmt(r.email_recipients) }}</div></div>
-          <div><div class="text-xs text-muted">Shortened names</div><div class="text-lg font-semibold">{{ fmt(r.shortened_names) }}</div></div>
         </div>
         <div v-if="r.warnings.length" class="flex flex-col gap-2">
           <span class="text-sm font-medium">Accept to approve</span>
@@ -50,9 +55,6 @@ function approve(): void {
             @update:model-value="(v: boolean | 'indeterminate') => (accepted = v ? [...accepted, w.id] : accepted.filter((a) => a !== w.id))" />
         </div>
         <UAlert v-if="action.isError.value" color="error" variant="subtle" :title="errorText(action.error.value)" />
-        <div>
-          <UButton icon="i-lucide-badge-check" label="Approve" :disabled="!ready || action.isPending.value" :loading="action.isPending.value" @click="approve" />
-        </div>
       </div>
     </template>
   </UCard>

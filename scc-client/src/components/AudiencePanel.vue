@@ -15,9 +15,6 @@ const reachable = computed(() => {
   if (channels.value.length === 2) return c.sms + c.email - c.both
   return channels.value[0] === 'sms' ? c.sms : c.email
 })
-// Plans written before kinds existed have none: those rows show no badge.
-const kind = (i: number): string => props.audience.kinds?.[i] ?? ''
-const consentText = computed(() => (channels.value.length === 2 ? 'SMS or email' : channels.value[0] === 'sms' ? 'SMS' : 'email'))
 // The four parts: a channel the brief did not ask for is dimmed (its people are not messaged on it).
 const cards = computed(() => {
   const c = props.audience.counts
@@ -57,24 +54,9 @@ const cards = computed(() => {
 
     <UAlert v-for="(w, i) in audience.warnings" :key="i" color="warning" variant="subtle" :title="w" />
 
-    <div class="grid gap-3 lg:grid-cols-3 items-start">
-    <!-- The rule in words, written by code from the rule itself: what is counted, exactly (D22). -->
-    <UCard :ui="{ header: 'px-3 py-2 sm:px-4', body: 'p-3 sm:p-4' }" :class="{ 'lg:col-span-2': (audience.funnels ?? []).length < 2 }">
-      <template #header><span class="font-semibold">Who is counted</span></template>
-      <p v-if="!audience.conditions.length" class="text-sm font-medium text-warning">Everyone: the rule has no filter.</p>
-      <ul v-else class="flex flex-col gap-1.5 text-sm text-highlighted">
-        <li v-for="(c, i) in audience.conditions" :key="i" class="flex items-center gap-2 min-w-0">
-          <UBadge v-if="kind(i)" :label="kind(i)" variant="soft" color="neutral" size="sm" class="w-20 justify-center shrink-0" />
-          <span :title="c">{{ c }}</span>
-        </li>
-      </ul>
-      <div class="flex items-center gap-2 mt-1.5 text-sm text-muted">
-        <UBadge label="Consent" variant="soft" color="primary" size="sm" class="w-20 justify-center shrink-0" />
-        <span>{{ consentText }}</span>
-      </div>
-    </UCard>
-
-      <UCard v-for="f in audience.funnels ?? []" :key="f.channel" :ui="{ header: 'px-3 py-2 sm:px-4', body: 'p-3 sm:p-4' }">
+    <!-- Both channels share one row, each a funnel from everyone down to who is reached. -->
+    <div class="grid gap-3" :class="(audience.funnels ?? []).length > 1 ? 'md:grid-cols-2' : ''">
+      <UCard v-for="f in audience.funnels ?? []" :key="f.channel" :ui="{ header: 'px-4 py-2', body: 'p-4' }">
         <template #header>
           <UTooltip :text="`How the audience narrows on ${f.channel === 'sms' ? 'SMS' : 'email'}`">
             <UIcon :name="f.channel === 'sms' ? 'i-lucide-message-square' : 'i-lucide-mail'" class="size-5 text-highlighted" />
