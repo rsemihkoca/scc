@@ -3,6 +3,7 @@ import './assets/main.css'
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import ui from '@nuxt/ui/vue-plugin'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import App from './App.vue'
 
 // Two screens: a new brief (/) and one brief (/briefs/:id). App.vue reads the route; the URL is
@@ -17,4 +18,4 @@ export const router = createRouter({
   ],
 })
 
-createApp(App).use(router).use(ui).mount('#app')
+createApp(App).use(router).use(ui).use(VueQueryPlugin).mount('#app')

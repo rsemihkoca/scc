@@ -1,27 +1,24 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { api, errorText, fmt, type BriefView, type Load, type Overview } from '../api'
+import { useRouter } from 'vue-router'
+import { api, errorText, fmt, type Overview } from '../api'
+import { useBriefAction } from '../queries'
 import Steps from './Steps.vue'
 
-defineProps<{ overview: Load<Overview> }>()
-const emit = defineEmits<{ created: [view: BriefView] }>()
+defineProps<{ overview: Overview | undefined }>() // undefined while it loads
 
+const router = useRouter()
 const text = ref('')
-const saving = ref(false)
-const error = ref<string[]>([]) // the last attempt's error, if any
+const create = useBriefAction()
 
-async function submit(): Promise<void> {
-  if (saving.value || !text.value.trim()) return // one brief at a time
-  saving.value = true
-  error.value = []
-  try {
-    emit('created', await api.createBrief(text.value))
-    text.value = ''
-  } catch (e) {
-    error.value = [errorText(e)]
-  } finally {
-    saving.value = false
-  }
+function submit(): void {
+  if (create.isPending.value || !text.value.trim()) return // one brief at a time
+  create.mutate(() => api.createBrief(text.value), {
+    onSuccess: (v) => {
+      text.value = ''
+      router.push({ name: 'brief', params: { id: v.brief.id } })
+    },
+  })
 }
 
 // Starting points; each shows a different kind of filter the data supports.
@@ -38,18 +35,18 @@ const examples = [
     <Steps :current="0" />
     <div>
       <h1 class="text-2xl font-bold text-highlighted">What would you like to send?</h1>
-      <p v-if="overview.kind === 'ready'" class="text-sm text-muted mt-1">
-        {{ overview.value.tenant.name }} · {{ fmt(overview.value.contacts) }} contacts ·
-        SMS opt-in {{ fmt(overview.value.sms_granted) }} · email opt-in {{ fmt(overview.value.email_granted) }}
+      <p v-if="overview" class="text-sm text-muted mt-1">
+        {{ overview.tenant.name }} · {{ fmt(overview.contacts) }} contacts ·
+        SMS opt-in {{ fmt(overview.sms_granted) }} · email opt-in {{ fmt(overview.email_granted) }}
       </p>
     </div>
 
     <UChatPrompt v-model="text" :maxlength="2000" placeholder="Describe who you want to reach and what to send…"
       variant="subtle" @submit="submit">
-      <UChatPromptSubmit :status="saving ? 'submitted' : 'ready'" />
+      <UChatPromptSubmit :status="create.isPending.value ? 'submitted' : 'ready'" />
     </UChatPrompt>
 
-    <div v-if="!saving && !text" class="flex flex-col gap-2">
+    <div v-if="!create.isPending.value && !text" class="flex flex-col gap-2">
       <span class="text-xs text-muted">Try one of these</span>
       <button v-for="(e, i) in examples" :key="i" type="button"
         class="text-start text-sm rounded-md px-3 py-2 ring ring-default hover:bg-elevated" @click="text = e">
@@ -61,7 +58,7 @@ const examples = [
       </p>
     </div>
 
-    <p v-if="saving" class="text-sm text-muted">Reading your brief and counting the audience… (about 10 seconds)</p>
-    <UAlert v-for="(e, i) in error" :key="i" color="error" variant="subtle" :title="e" />
+    <p v-if="create.isPending.value" class="text-sm text-muted">Reading your brief and counting the audience… (about 10 seconds)</p>
+    <UAlert v-if="create.isError.value" color="error" variant="subtle" :title="errorText(create.error.value)" />
   </div>
 </template>

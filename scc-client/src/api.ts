@@ -18,11 +18,20 @@ export type AnswerInput = S['AnswerRequest']['answers'][number]
 
 const client = createClient<paths>({ baseUrl: '' })
 
-// unwrap returns the body, or throws the problem's detail (RFC 9457) as the error message.
+// ApiError is a failed call: its HTTP status (decisions use it, e.g. 409 = someone acted first) and
+// the problem's detail (RFC 9457) as the message people read.
+export class ApiError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function unwrap<T>(p: Promise<{ data?: T; error?: { detail?: string; title?: string }; response: Response }>): Promise<T> {
   const { data, error, response } = await p
   if (error !== undefined || data === undefined) {
-    throw new Error(error?.detail || error?.title || `HTTP ${response.status}`)
+    throw new ApiError(response.status, error?.detail || error?.title || `HTTP ${response.status}`)
   }
   return data
 }
@@ -38,9 +47,6 @@ export const api = {
   undo: (id: number, planId: number) =>
     unwrap(client.POST('/api/briefs/{id}/undo', { params: { path: { id } }, body: { plan_id: planId } })),
 }
-
-// Something that is loading, loaded or failed: one value, never a null placeholder.
-export type Load<T> = { kind: 'loading' } | { kind: 'ready'; value: T } | { kind: 'failed'; error: string }
 
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
