@@ -17,11 +17,11 @@ export const toneBg: Record<Tone, string> = {
 }
 
 export const campaignTone: Record<CampaignDetails['campaign']['status'], Tone> = {
-  draft: 'neutral', approved: 'neutral', sending: 'primary', paused: 'warning', completed: 'success', stopped: 'error',
+  draft: 'neutral', approved: 'neutral', sending: 'primary', paused: 'warning', completed: 'primary', stopped: 'error',
 }
 
 export const deliveryTone: Record<DeliveryRow['status'], Tone> = {
-  pending: 'neutral', sent: 'success', failed: 'error', skipped_no_consent: 'warning',
+  pending: 'neutral', sent: 'primary', failed: 'error', skipped_no_consent: 'neutral',
   skipped_invalid_address: 'warning', cancelled: 'neutral',
 }
 

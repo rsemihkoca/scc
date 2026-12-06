@@ -60,7 +60,7 @@ const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.v
 </script>
 
 <template>
-  <UCard v-if="p">
+  <UCard v-if="p" :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
     <template #header>
       <div class="flex items-center justify-between gap-3">
         <span class="font-semibold">Sending</span>
@@ -98,7 +98,7 @@ const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.v
       </div>
     </div>
   </UCard>
-  <UCard v-if="p">
+  <UCard v-if="p" :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
     <template #header><span class="font-semibold">Deliveries</span></template>
     <DeliveryList :campaign-id="campaignId" :live="live(p.status)" />
   </UCard>

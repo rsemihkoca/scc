@@ -9,7 +9,7 @@ const shown = computed(() => fill(props.text))
 </script>
 
 <template>
-  <div class="mx-auto w-64 rounded-[2rem] ring-4 ring-accented bg-elevated p-3">
+  <div class="mx-auto w-full max-w-56 rounded-[2rem] ring-4 ring-accented bg-elevated p-3">
     <div class="text-center text-xs text-muted mb-3">L'Oréal · SMS</div>
     <div class="min-h-24 flex flex-col justify-end">
       <div class="self-start max-w-[90%] rounded-2xl rounded-bl-sm bg-accented px-3 py-2 text-sm whitespace-pre-wrap text-highlighted">

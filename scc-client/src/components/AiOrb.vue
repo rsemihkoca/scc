@@ -15,14 +15,14 @@ withDefaults(defineProps<{ busy?: boolean; size?: number }>(), { busy: false, si
 <style scoped>
 .ai-orb {
   position: relative; display: inline-block; flex-shrink: 0; border-radius: 9999px;
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, white 18%, transparent), 0 0 18px -6px #f4482b;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, white 18%, transparent), 0 0 18px -6px #8b5cf6;
 }
 .core {
   position: absolute; inset: 8%; border-radius: 46% 54% 52% 48% / 50% 46% 54% 50%;
   background:
-    radial-gradient(circle at 30% 30%, #ff8a65 0%, transparent 55%),
-    radial-gradient(circle at 70% 75%, #4edcce 0%, transparent 50%),
-    radial-gradient(circle at 50% 50%, #e92e2f 0%, #8e1b2c 70%);
+    radial-gradient(circle at 30% 30%, #c4b5fd 0%, transparent 55%),
+    radial-gradient(circle at 70% 75%, #e879f9 0%, transparent 50%),
+    radial-gradient(circle at 50% 50%, #8b5cf6 0%, #3b0764 70%);
   filter: blur(0.5px) saturate(1.1);
 }
 .glint {
@@ -38,8 +38,8 @@ withDefaults(defineProps<{ busy?: boolean; size?: number }>(), { busy: false, si
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes breathe {
-  0%, 100% { box-shadow: inset 0 0 0 1px color-mix(in oklab, white 18%, transparent), 0 0 14px -6px #f4482b; }
-  50% { box-shadow: inset 0 0 0 1px color-mix(in oklab, white 28%, transparent), 0 0 26px -4px #4edcce; }
+  0%, 100% { box-shadow: inset 0 0 0 1px color-mix(in oklab, white 18%, transparent), 0 0 14px -6px #8b5cf6; }
+  50% { box-shadow: inset 0 0 0 1px color-mix(in oklab, white 28%, transparent), 0 0 26px -4px #e879f9; }
 }
 @media (prefers-reduced-motion: reduce) { .busy, .busy .core { animation: none; } }
 </style>

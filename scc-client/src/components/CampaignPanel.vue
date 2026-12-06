@@ -93,7 +93,7 @@ const problems = computed(() => details.value?.problems ?? [])
 </script>
 
 <template>
-  <UCard id="step-message">
+  <UCard id="step-message" :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
     <template #header>
       <div class="flex items-center justify-between gap-3">
         <span class="font-semibold">Messages</span>
@@ -122,14 +122,15 @@ const problems = computed(() => details.value?.problems ?? [])
       <UAlert v-if="writing.kind === 'writing' && writing.notes.length" color="warning" variant="subtle" icon="i-lucide-rotate-ccw"
         title="The first draft went back to the AI" :description="writing.notes.join(' · ')" />
 
-      <div v-if="latest || writing.kind === 'writing'" class="grid gap-6 md:grid-cols-[16rem_1fr] items-start">
+      <!-- Side by side, one screen: how it looks on the left, the text to edit on the right. -->
+      <div v-if="latest || writing.kind === 'writing'" class="grid gap-5 lg:grid-cols-2 items-start">
+      <div class="grid gap-4 sm:grid-cols-[14rem_1fr] lg:grid-cols-1 xl:grid-cols-[14rem_1fr] items-start">
         <SmsPreview :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'" />
         <EmailPreview :subject="shown.email_subject" :body="shown.email_body" :footer="spec('email_body')?.footer ?? ''" :writing="writing.kind === 'writing'" />
       </div>
 
-      <template v-if="latest && writing.kind !== 'writing'">
-        <USeparator label="Edit" />
-        <div class="flex flex-col gap-4">
+      <Transition name="fade">
+        <div v-if="latest && writing.kind !== 'writing'" class="flex flex-col gap-3">
           <div v-for="f in (['sms', 'email_subject', 'email_body'] as const)" :key="f" class="flex flex-col gap-1">
             <UAlert v-if="unsupported(f).length && !approved" color="info" variant="subtle" icon="i-lucide-info" class="mb-1"
               :title="`${labels[f]}: ${unsupported(f).join(' ')} cannot be sent in one SMS`"
@@ -144,9 +145,10 @@ const problems = computed(() => details.value?.problems ?? [])
                 {{ counter(f).n }}<template v-if="counter(f).max">/{{ counter(f).max }}</template>
               </span>
             </div>
-            <TextEditor v-model="edit[f]" :single-line="f === 'email_subject'" :disabled="approved" />
+            <TextEditor v-model="edit[f]" :single-line="f === 'email_subject'" :disabled="approved"
+              :class="{ 'max-h-56 overflow-auto': f === 'email_body' }" />
           </div>
-          <p class="text-xs text-muted truncate">· space · ¶ new line · <code v-text="placeholderText" /> filled per person, shortened if needed · the opt-out line is added by law and counted</p>
+          <p class="text-xs text-muted">· space · ¶ new line · <code v-text="placeholderText" /> filled per person, shortened if needed · the opt-out line is added by law and counted</p>
           <UAlert v-for="(p, i) in problems" :key="i" :color="p.kind === 'too_long' ? 'warning' : 'error'" variant="subtle" :title="p.message" />
           <UAlert v-if="action.isError.value" color="error" variant="subtle" :title="errorText(action.error.value)" />
           <div v-if="!approved" class="flex flex-wrap gap-2">
@@ -159,7 +161,8 @@ const problems = computed(() => details.value?.problems ?? [])
             <UButton :to="{ name: 'sending', params: { uid: briefUid } }" :label="`Sending: ${details?.campaign.status}`" trailing-icon="i-lucide-arrow-right" />
           </div>
         </div>
-      </template>
+      </Transition>
+      </div>
     </div>
   </UCard>
 

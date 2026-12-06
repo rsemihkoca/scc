@@ -27,29 +27,27 @@ const pct = (n: number, of: number): string => (of === 0 ? '0%' : `${Math.round(
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 text-sm">
+  <div class="flex flex-col gap-2 text-xs">
     <div class="flex flex-col gap-1">
       <div class="flex justify-between"><span class="text-muted">Everyone</span><span class="font-semibold tabular-nums">{{ fmt(funnel.everyone) }}</span></div>
-      <div class="h-3 rounded-sm bg-primary" />
+      <div class="h-1.5 rounded-sm bg-primary" />
     </div>
 
-    <div v-for="(s, i) in rows" :key="i" class="flex flex-col gap-1">
+    <div v-for="(s, i) in rows" :key="i" class="flex flex-col gap-0.5">
       <div class="flex justify-between gap-3">
         <span class="flex items-center gap-2 min-w-0">
           <UBadge :label="i === 0 ? 'Consent' : (kinds[i - 1] ?? '')" v-if="i === 0 || kinds[i - 1]" variant="soft"
-            :color="i === 0 ? 'primary' : 'neutral'" size="sm" class="w-20 justify-center shrink-0" />
+            :color="i === 0 ? 'primary' : 'neutral'" size="sm" class="w-16 justify-center shrink-0" />
           <span class="truncate text-highlighted" :title="s.label">{{ s.label }}</span>
         </span>
         <span class="shrink-0 font-semibold tabular-nums">{{ fmt(s.count) }}</span>
       </div>
-      <div class="relative h-3" role="img"
+      <div class="relative h-1.5" role="img"
         :aria-label="`${fmt(s.count)} remain, ${fmt(s.before - s.count)} removed`">
         <div class="absolute inset-y-0 start-0 rounded-sm bg-accented" :style="{ width: w(s.before, funnel.everyone) }" />
         <div class="absolute inset-y-0 start-0 rounded-sm bg-primary transition-[width] duration-500 ease-out" :style="{ width: w(s.count, funnel.everyone) }" />
       </div>
-      <div class="text-xs text-muted">
-        keeps {{ pct(s.count, s.before) }} · removes {{ fmt(s.before - s.count) }}
-      </div>
+      <div class="text-[11px] text-muted">keeps {{ pct(s.count, s.before) }} · removes {{ fmt(s.before - s.count) }}</div>
     </div>
   </div>
 </template>

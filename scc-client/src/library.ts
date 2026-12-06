@@ -30,8 +30,15 @@ export function useLibrary() {
     toast.add({ title: 'Link to the brief copied', description: url, icon: 'i-lucide-link', color: 'success' })
   }
 
+  // Copy id: the brief's public id, to find it anywhere (Grafana, logs, the dossier).
+  async function copyId(uid: string): Promise<void> {
+    await navigator.clipboard.writeText(uid)
+    toast.add({ title: 'Brief id copied', description: uid, icon: 'i-lucide-copy', color: 'success' })
+  }
+
   const briefMenu = (b: Pick<Entry, 'id' | 'uid' | 'text' | 'folder_id'>): ContextMenuItem[][] => [
-    [{ label: 'Share', icon: 'i-lucide-share', onSelect: () => share(b) }],
+    [{ label: 'Share', icon: 'i-lucide-share', onSelect: () => share(b) },
+      { label: 'Copy id', icon: 'i-lucide-copy', onSelect: () => copyId(b.uid) }],
     [{
       label: 'Move to', icon: 'i-lucide-folder-input',
       children: [
@@ -69,5 +76,5 @@ export function useLibrary() {
     }
   }
 
-  return { folders, action, deleting, naming, briefMenu, folderMenu, commitName, confirmDelete, share }
+  return { folders, action, deleting, naming, briefMenu, folderMenu, commitName, confirmDelete, share, copyId }
 }

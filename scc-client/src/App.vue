@@ -40,12 +40,6 @@ const { briefMenu, share } = useLibrary()
 const openEntry = computed(() => briefs.data.value?.find((b) => b.uid === openUid.value)
   ?? { id: openId.value, uid: openUid.value, text: brief.data.value?.brief.text ?? '', folder_id: 0 })
 
-// The brief's id on the bar: a click copies it.
-const toast = useToast()
-async function copyId(): Promise<void> {
-  await navigator.clipboard.writeText(openUid.value)
-  toast.add({ title: 'Brief id copied', description: openUid.value, icon: 'i-lucide-copy', color: 'success' })
-}
 
 
 const nav = computed<NavigationMenuItem[]>(() => [
@@ -76,15 +70,9 @@ const nav = computed<NavigationMenuItem[]>(() => [
       <UDashboardPanel id="main">
         <template #header>
           <!-- The open brief by its id, top left; its actions top right (share, move, delete). -->
-          <UDashboardNavbar :toggle="{ class: 'lg:hidden' }" :ui="{ root: 'h-auto min-h-(--ui-header-height) py-2 gap-4', center: 'hidden md:flex flex-1 min-w-0 justify-center', left: 'shrink-0', right: 'shrink-0' }">
+          <UDashboardNavbar :toggle="{ class: 'lg:hidden' }" :ui="{ root: 'gap-4', center: 'hidden md:flex flex-1 min-w-0 justify-center', left: 'shrink-0', right: 'shrink-0' }">
             <template #title>
-              <UTooltip v-if="openUid" text="Copy the brief id">
-                <button type="button" class="flex items-center gap-1.5 font-mono text-sm text-highlighted hover:text-primary transition-colors"
-                  @click="copyId">
-                  {{ openUid }} <UIcon name="i-lucide-copy" class="size-3.5 text-muted" />
-                </button>
-              </UTooltip>
-              <span v-else class="font-semibold text-highlighted">New brief</span>
+              <span v-if="!openUid" class="font-semibold text-highlighted">New brief</span>
             </template>
             <template #default>
               <div class="w-full max-w-3xl">
@@ -103,7 +91,7 @@ const nav = computed<NavigationMenuItem[]>(() => [
         </template>
 
         <template #body>
-          <UContainer class="max-w-4xl flex flex-col gap-6 px-0 sm:px-0 lg:px-0">
+          <UContainer class="max-w-6xl flex flex-col gap-4 px-0 sm:px-0 lg:px-0">
             <UAlert v-if="overview.isError.value" color="error" variant="subtle" :title="errorText(overview.error.value)" />
 
             <Transition name="fade" mode="out-in">

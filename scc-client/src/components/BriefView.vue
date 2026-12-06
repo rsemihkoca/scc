@@ -5,11 +5,13 @@ import { useBriefAction } from '@/queries'
 import Questions from '@/components/Questions.vue'
 import AudiencePanel from '@/components/AudiencePanel.vue'
 import FlowPage from '@/components/FlowPage.vue'
+import { useLibrary } from '@/library'
 import PlanningProgress from '@/components/PlanningProgress.vue'
 
 const props = defineProps<{ view: BriefView }>()
 const result = computed(() => props.view.plan.outcome)
 const action = useBriefAction() // answer, retry, undo
+const { copyId } = useLibrary()
 const busy = computed(() => action.isPending.value)
 
 // Filters that could not be applied are shown at the top: the count below does not include them.
@@ -29,12 +31,16 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
 <template>
   <FlowPage :view="view">
 
-    <UCard>
-      <p class="whitespace-pre-wrap">{{ view.brief.text }}</p>
-      <p class="text-xs text-muted mt-3">
-        Version {{ view.brief.version }} · {{ when(view.brief.created_at) }}
- · {{ view.plan.model }} · {{ view.plan.prompt_version }} · {{ (view.plan.duration_ms / 1000).toFixed(1) }}s
-        · counts as of {{ when(view.plan.reference_at) }}
+    <UCard :ui="{ body: 'p-3 sm:p-4' }">
+      <p class="whitespace-pre-wrap line-clamp-2" :title="view.brief.text">{{ view.brief.text }}</p>
+      <p class="flex items-center gap-1.5 text-xs text-muted mt-2 min-w-0">
+        <UTooltip text="Copy the brief id">
+          <button type="button" class="flex items-center gap-1 font-mono hover:text-primary transition-colors shrink-0" @click="copyId(view.brief.uid)">
+            {{ view.brief.uid.slice(0, 8) }}<UIcon name="i-lucide-copy" class="size-3" />
+          </button>
+        </UTooltip>
+        <span class="truncate">· v{{ view.brief.version }} · {{ when(view.brief.created_at) }} · {{ view.plan.model }} · {{ (view.plan.duration_ms / 1000).toFixed(1) }}s
+          · counts as of {{ when(view.plan.reference_at) }}</span>
       </p>
       <details v-if="view.versions.length > 1" class="mt-3 text-sm">
         <summary class="cursor-pointer text-muted">Earlier versions ({{ view.versions.length - 1 }})</summary>
@@ -63,7 +69,7 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
     <Transition name="swap" appear>
       <AudiencePanel v-if="result.status === 'ready'" id="step-audience" :audience="result.audience" />
     </Transition>
-    <div v-if="result.status === 'ready'" class="flex justify-end">
+    <div v-if="result.status === 'ready'" class="flex justify-end -mt-1">
       <UButton :to="{ name: 'message', params: { uid: view.brief.uid } }" label="Continue to the message" trailing-icon="i-lucide-arrow-right" />
     </div>
 

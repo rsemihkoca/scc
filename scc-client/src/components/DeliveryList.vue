@@ -44,10 +44,11 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB')
     <div class="flex flex-wrap gap-2">
       <USelect v-model="filter.status" :items="statuses" value-key="value" size="sm" class="w-40" />
       <USelect v-model="filter.channel" :items="channels" value-key="value" size="sm" class="w-36" />
-      <UInput v-model="person" icon="i-lucide-search" placeholder="Name or #id" size="sm" class="w-48" />
+      <UInput v-model="person" icon="i-lucide-search" placeholder="Name or contact #id" size="sm" class="w-48" />
     </div>
-    <div class="rounded-md ring ring-default overflow-hidden text-sm">
-      <div class="grid grid-cols-[minmax(8rem,1.4fr)_3.5rem_7rem_minmax(5rem,1fr)_2.5rem_4.5rem] gap-2 px-3 py-1.5 bg-elevated text-xs text-muted">
+    <!-- The list scrolls inside itself, the page does not (header row stays). -->
+    <div class="rounded-md ring ring-default overflow-auto max-h-[calc(100dvh-24rem)] min-h-48 text-sm">
+      <div class="sticky top-0 z-10 grid grid-cols-[minmax(8rem,1.4fr)_3.5rem_7rem_minmax(5rem,1fr)_2.5rem_4.5rem] gap-2 px-3 py-1.5 bg-elevated text-xs text-muted">
         <span>Person</span><span>Channel</span><span>Status</span><span>Detail</span><span>Calls</span><span>At</span>
       </div>
       <template v-for="r in rows" :key="r.id">

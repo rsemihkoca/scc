@@ -18,7 +18,7 @@ const body = computed(() => fill(props.body))
         <template v-for="(part, i) in subject" :key="i"><span :class="{ 'text-primary': part.name }">{{ part.text }}</span></template>
       </div>
     </div>
-    <div class="px-4 py-4 text-sm whitespace-pre-wrap min-h-32">
+    <div class="px-4 py-3 text-sm whitespace-pre-wrap min-h-32 max-h-80 overflow-auto">
       <template v-for="(part, i) in body" :key="i"><span :class="{ 'text-primary font-medium': part.name }">{{ part.text }}</span></template>
       <span v-if="writing" class="animate-pulse">▍</span>
       <span v-else class="text-muted">{{ footerShown }}</span>
