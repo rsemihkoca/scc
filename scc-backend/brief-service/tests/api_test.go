@@ -18,6 +18,7 @@ import (
 	"scc/brief-service/api"
 	"scc/brief-service/audience"
 	"scc/brief-service/brief"
+	"scc/brief-service/campaign"
 	"scc/brief-service/crm"
 	"scc/brief-service/planner"
 	"scc/brief-service/planner/plannertest"
@@ -56,9 +57,10 @@ func newServer(t *testing.T) *httptest.Server {
 	reader := crm.NewReader(tinyCRM(t))
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := api.NewHandler(api.Deps{
-		Briefs: briefs,
-		CRM:    reader,
-		Log:    log,
+		Briefs:    briefs,
+		CRM:       reader,
+		Log:       log,
+		Campaigns: &campaign.Service{Store: campaign.NewStore(briefs.DB()), Briefs: briefs, Log: log},
 		Planning: &planning.Service{
 			Briefs: briefs, Planner: planner.Planner{Model: istanbul()},
 			Audience: audience.Service{Counter: reader}, Catalog: reader, TenantName: "L'Oréal",
@@ -115,7 +117,7 @@ func TestCreateThenReadBrief(t *testing.T) {
 	if code := call(t, srv, "GET", "/api/briefs/"+strconv.FormatInt(created.Brief.ID, 10), "", &got); code != 200 || got.Brief.Text != created.Brief.Text {
 		t.Fatalf("get: %d %+v", code, got)
 	}
-	var list []brief.Brief
+	var list []brief.Entry
 	if code := call(t, srv, "GET", "/api/briefs", "", &list); code != 200 || len(list) != 1 {
 		t.Fatalf("list: %d %+v", code, list)
 	}
@@ -132,7 +134,7 @@ func TestBadRequestsAreRejected(t *testing.T) {
 		{"not JSON", "POST", "/api/briefs", `text=hi`, 400},
 		{"unknown id", "GET", "/api/briefs/999", "", 404},
 		{"non-numeric id", "GET", "/api/briefs/abc", "", 422},
-		{"wrong method", "DELETE", "/api/briefs/1", "", 405},
+		{"wrong method", "PATCH", "/api/briefs/1", "", 405},
 		{"answers for an unknown brief", "POST", "/api/briefs/999/answers", `{"plan_id":1,"answers":[{"question":0,"choice":{"kind":"option","index":0}}]}`, 404},
 		{"answer with an unknown choice kind", "POST", "/api/briefs/1/answers", `{"plan_id":1,"answers":[{"question":0,"choice":{"kind":"maybe"}}]}`, 422},
 	}

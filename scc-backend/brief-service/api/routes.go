@@ -51,7 +51,7 @@ func NewHandler(d Deps) http.Handler {
 	huma.Get(api, "/healthz", h.health, op("health", "Liveness: the process answers"))
 	huma.Get(api, "/readyz", h.readiness, op("readiness", "Readiness: both databases answer"))
 	huma.Get(api, "/api/overview", h.overview, op("overview", "The tenant's CRM at a glance"))
-	huma.Get(api, "/api/briefs", h.listBriefs, op("list-briefs", "Briefs, newest first"))
+	huma.Get(api, "/api/briefs", h.listBriefs, op("list-briefs", "Briefs not deleted, newest first, each with its folder"))
 	huma.Register(api, huma.Operation{OperationID: "create-brief", Method: http.MethodPost, Path: "/api/briefs",
 		Summary: "Store a brief and plan it", DefaultStatus: http.StatusCreated, Middlewares: ai}, h.createBrief)
 	huma.Get(api, "/api/briefs/{id}", h.getBrief, op("get-brief", "A brief, its versions and its latest plan"))
@@ -61,6 +61,7 @@ func NewHandler(d Deps) http.Handler {
 	huma.Get(api, "/api/briefs/{id}/dossier", h.dossier, op("brief-dossier", "Everything about a brief, end to end, with trace links (for people and for AI debugging)"))
 	mux.Handle("GET /metrics", observe.Metrics()) // Prometheus
 	registerSending(api, h)
+	registerLibrary(api, h)
 	huma.Post(api, "/api/briefs/{id}/undo", h.undoAnswer, op("undo-answer", "Take back an answer the AI rejected (no AI call)"))
 	return observe.Requests(d.Log, mux)
 }

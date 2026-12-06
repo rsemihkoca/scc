@@ -114,3 +114,22 @@ CREATE TABLE delivery_attempts (
   trace_id    text NOT NULL DEFAULT ''   -- the delivery's trace (continued from the approval)
 );
 CREATE INDEX delivery_attempts_delivery ON delivery_attempts (delivery_id);
+
+-- The marketer's own order of briefs: folders, which folder a brief is in (none: not in this
+-- table) and briefs taken off the list. A deleted brief is kept (its plans, campaign and sends
+-- account for what happened, D22); it only leaves the list.
+CREATE TABLE folders (
+  id         bigserial PRIMARY KEY,
+  name       text NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+  created_at timestamptz NOT NULL
+);
+
+CREATE TABLE brief_folders (
+  brief_id  bigint PRIMARY KEY REFERENCES briefs (id),
+  folder_id bigint NOT NULL REFERENCES folders (id) ON DELETE CASCADE
+);
+
+CREATE TABLE deleted_briefs (
+  brief_id   bigint PRIMARY KEY REFERENCES briefs (id),
+  deleted_at timestamptz NOT NULL
+);

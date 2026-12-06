@@ -37,7 +37,7 @@ type (
 		}
 	}
 	viewOutput     struct{ Body View }
-	listOutput     struct{ Body []brief.Brief }
+	listOutput     struct{ Body []brief.Entry }
 	overviewOutput struct{ Body crm.Overview }
 )
 
@@ -50,7 +50,7 @@ func (h handlers) overview(ctx context.Context, _ *struct{}) (*overviewOutput, e
 }
 
 func (h handlers) listBriefs(ctx context.Context, _ *struct{}) (*listOutput, error) {
-	list, err := h.d.Briefs.List(ctx, 100)
+	list, err := h.d.Briefs.Entries(ctx, 200)
 	if err != nil {
 		return nil, h.fail(err)
 	}
@@ -62,6 +62,13 @@ func (h handlers) createBrief(ctx context.Context, in *createInput) (*viewOutput
 }
 
 func (h handlers) getBrief(ctx context.Context, in *briefID) (*viewOutput, error) {
+	gone, err := h.d.Briefs.Deleted(ctx, in.ID)
+	if err != nil {
+		return nil, h.fail(err)
+	}
+	if gone { // deleted: off the list and closed, kept only for the record
+		return nil, h.fail(brief.ErrNotFound)
+	}
 	return h.view(h.d.Planning.Get(ctx, in.ID))
 }
 
@@ -90,12 +97,15 @@ func (h handlers) view(v planning.View, err error) (*viewOutput, error) {
 
 // fail maps domain errors to HTTP errors, in one place. Errors use RFC 9457 problem details.
 func (h handlers) fail(err error) error {
+	if err == nil {
+		return nil
+	}
 	var bad *planning.BadAnswerError
 	var invalid *campaign.InvalidError
 	switch {
-	case errors.Is(err, brief.ErrInvalidText), errors.As(err, &bad), errors.As(err, &invalid):
+	case errors.Is(err, brief.ErrInvalidText), errors.Is(err, brief.ErrFolderName), errors.As(err, &bad), errors.As(err, &invalid):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, brief.ErrNotFound), errors.Is(err, campaign.ErrNotFound):
+	case errors.Is(err, brief.ErrNotFound), errors.Is(err, campaign.ErrNotFound), errors.Is(err, brief.ErrFolderNotFound):
 		return huma.Error404NotFound(err.Error())
 	case campaign.IsBudget(err):
 		return huma.Error429TooManyRequests(err.Error())
