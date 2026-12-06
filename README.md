@@ -71,3 +71,18 @@ brief ──guard──▶ Claude: read ──▶ ready ──▶ Claude: rule (
 - [`DECISIONS.md`](DECISIONS.md) — every important decision, with the reason and the alternatives.
 - [`scc-docs/journal/rounds.md`](scc-docs/journal/rounds.md) — the work log, including decisions taken without asking.
 - [`scc-docs/reviews/`](scc-docs/reviews/) — independent QA rounds and case evaluations, with what was fixed.
+
+## AI sessions: redaction and use
+
+- **Redacted.** The exports in `ai-sessions/` cover the work on this case. Parts that belong to other
+  projects and to my personal infrastructure (servers, deployment, tunnels, secret management, accounts)
+  are redacted, as are API keys, credentials and personal data. Nothing about how this case was solved
+  is removed: the prompts, the AI's proposals, what I rejected and why, and how I verified results stay as
+  they were.
+- **Use.** The exports are shared only to evaluate this application. I do not consent to their use for any
+  other purpose, including training or evaluating models or building internal prompts, skills or
+  playbooks. See [`LICENSE`](LICENSE).
+
+## License
+
+All rights reserved; viewing and running for evaluating this application only. See [`LICENSE`](LICENSE).

@@ -1,0 +1,21 @@
+Copyright (c) 2026 Rıza Semih Koca. All rights reserved.
+
+This repository (source code, documentation, and the contents of `ai-sessions/`) is
+published so that it can be evaluated as part of the author's job application to
+Insider One (Software Engineer – AI Native, "Smart Campaign Composer" case).
+
+Permission is granted to view, clone, build, and run this repository solely for the
+purpose of evaluating the author's application. No other right is granted. In particular,
+without the author's prior written consent you may not:
+
+  1. use, copy, modify, or incorporate any part of it in a product, service, or internal tool;
+  2. use any part of it, including the `ai-sessions/` exports, to train, fine-tune, or
+     evaluate machine-learning models, or to build prompts, skills, agent configurations,
+     playbooks, or other know-how for use outside this evaluation;
+  3. share it with third parties for any purpose other than this evaluation.
+
+The `ai-sessions/` exports are personal work records. The author provides them only for
+assessing this application and does not consent to their processing for any other purpose.
+Copies made for the evaluation should be deleted when the hiring process ends.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
