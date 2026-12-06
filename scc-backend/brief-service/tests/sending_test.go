@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -90,7 +91,8 @@ func newSendEnv(t *testing.T, p providerConfig, tune func(*sending.Config)) *sen
 
 	e.cfg = sending.Config{SMSProviderURL: sms, EmailProviderURL: email, RatePerSecond: 1000, RequestTimeout: 300 * time.Millisecond, MaxAttempts: 6,
 		Backoff: 50 * time.Millisecond, MaxBackoff: 200 * time.Millisecond, MaxSnoozes: 20, PausePoll: 200 * time.Millisecond,
-		WorkersPerCampaign: 20, JobTimeout: 2 * time.Second, RescueAfter: 3 * time.Second}
+		WorkersPerCampaign: 20, JobTimeout: 2 * time.Second, RescueAfter: 3 * time.Second,
+		HoldSchedule: []time.Duration{time.Second, time.Second, time.Second}, HoldQuiet: 2 * time.Second}
 	if tune != nil {
 		tune(&e.cfg)
 	}
@@ -303,7 +305,8 @@ func TestDuplicateJobsNeverSendTwice(t *testing.T) {
 func TestThrottledSendsWaitForRetryAfter(t *testing.T) {
 	cfg := reliable
 	cfg.ThrottleRate, cfg.RetryAfter = 0.4, time.Second
-	e := newSendEnv(t, cfg, nil)
+	// 40% throttled is a saturated channel (D44): enough waits here that it never pauses by itself.
+	e := newSendEnv(t, cfg, func(c *sending.Config) { c.HoldSchedule = slices.Repeat([]time.Duration{time.Second}, 20) })
 	s := e.start()
 	began := time.Now()
 	id := e.campaign(s, []string{"sms"}, people(20)...)
@@ -348,7 +351,10 @@ func TestRateStaysWithinTheLimitAcrossCampaigns(t *testing.T) {
 func TestA429HoldsTheWholeChannel(t *testing.T) {
 	cfg := reliable
 	cfg.RateLimit, cfg.RetryAfter = 20, time.Second // the provider takes 20 a second
-	e := newSendEnv(t, cfg, func(c *sending.Config) { c.RatePerSecond = 1000 })
+	e := newSendEnv(t, cfg, func(c *sending.Config) {
+		c.RatePerSecond = 1000
+		c.HoldSchedule = []time.Duration{time.Second, time.Second, time.Second, time.Second, time.Second, time.Second} // never runs out here
+	})
 	s := e.start()
 	id := e.campaign(s, []string{"sms"}, people(60)...)
 	p := e.waitFinal(s, id, 20*time.Second)
@@ -581,4 +587,47 @@ func TestConsentWithdrawnAfterAPossibleSendIsNotSkipped(t *testing.T) {
 	p := e.waitFinal(s, id, 15*time.Second)
 	require.Zero(t, p.SMS.SkippedNoConsent, "it may have gone out: never recorded as skipped")
 	require.Equal(t, 1, e.stats().MaxPerKey, "and never delivered twice")
+}
+
+// A provider that throttles a few calls at random does not stop the channel: only those messages
+// wait (the hold had cut the rate to ~20/s, evaluation 3). 200 SMS at 95/s with 5% random 429s
+// take about as long as without them.
+func TestRandom429sDoNotStopTheChannel(t *testing.T) {
+	cfg := reliable
+	cfg.ThrottleRate = 0.05
+	e := newSendEnv(t, cfg, func(c *sending.Config) { c.RatePerSecond = 100 })
+	s := e.start()
+	began := time.Now()
+	id := e.campaign(s, []string{"sms"}, people(200)...)
+	p := e.waitFinal(s, id, 20*time.Second)
+	require.Equal(t, 200, p.SMS.Sent)
+	require.Positive(t, e.stats().Totals.Throttled, "the provider did throttle")
+	require.Less(t, time.Since(began), 5*time.Second, "200 at 95/s is ~2.1 s; a hold per random 429 would take ~10 s")
+}
+
+// A channel that stays saturated (429s as a pattern) waits, again and again per HoldSchedule; still
+// saturated after the last wait, sending pauses by itself and says why, until the marketer resumes.
+func TestASaturatedChannelPausesSendingAfterTheLastWait(t *testing.T) {
+	cfg := reliable
+	cfg.RateLimit = 1 // the provider takes one a second: saturated whatever we do
+	e := newSendEnv(t, cfg, func(c *sending.Config) {
+		c.RatePerSecond = 1000
+		c.HoldSchedule, c.HoldQuiet = []time.Duration{100 * time.Millisecond, 100 * time.Millisecond}, 10*time.Second
+	})
+	s := e.start()
+	id := e.campaign(s, []string{"sms"}, people(200)...)
+	var p sending.Progress
+	require.Eventually(t, func() bool {
+		var err error
+		p, err = s.Progress(context.Background(), id)
+		require.NoError(t, err)
+		return p.Status == campaign.Paused
+	}, 20*time.Second, 100*time.Millisecond, "paused by itself")
+	require.Contains(t, p.PausedBecause, "kept refusing")
+	require.Positive(t, p.SMS.Pending, "the rest waits for the marketer")
+
+	p, err := s.Resume(context.Background(), id)
+	require.NoError(t, err)
+	require.Equal(t, campaign.Sending, p.Status)
+	require.Empty(t, p.PausedBecause)
 }

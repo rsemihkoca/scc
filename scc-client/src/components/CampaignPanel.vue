@@ -24,15 +24,27 @@ const details = computed<CampaignDetails | undefined>(() => (state.data.value?.k
 const latest = computed<Message | undefined>(() => details.value?.versions.at(-1)?.message)
 const approved = computed(() => !!details.value && details.value.campaign.status !== 'draft')
 
-// The text being edited: the latest version, until the marketer changes it. A saved version
-// replaces the text only if nothing was typed since it was sent (typing is never overwritten).
+// The text being edited: the latest version, until the marketer changes it. Two marketers on the
+// same campaign: a version someone else saved replaces the text here when nothing was typed since
+// the version it started from; with typing not saved yet, it is a conflict, and the marketer picks
+// (keep mine: saved as the next version, theirs stays in the history; or take theirs). Typing is
+// never overwritten without asking.
 const edit = reactive<Message>({ sms: '', email_subject: '', email_body: '' })
-let sent: Message | undefined
+let sent: Message | undefined // what our save in flight sends
+let base: Message | undefined // the version the text here started from
+const conflict = ref(false)
 const same = (a: Message, b: Message) => a.sms === b.sms && a.email_subject === b.email_subject && a.email_body === b.email_body
 watch(latest, (m) => {
-  if (m && (!sent || same(edit, sent))) Object.assign(edit, m)
+  if (!m) return
+  const ours = !!sent && same(m, sent) // our own save came back
+  const untouched = !base || same(edit, base)
+  if (!ours && untouched) Object.assign(edit, m) // theirs (or the first load), nothing typed here: shown
+  else if (!ours && !same(edit, m)) conflict.value = true // theirs, and typing here not saved: ask
+  base = { ...m }
   sent = undefined
 }, { immediate: true })
+function keepMine(): void { conflict.value = false; save() }
+function takeTheirs(): void { if (latest.value) Object.assign(edit, latest.value); conflict.value = false }
 const changed = computed(() => !!latest.value && (edit.sms !== latest.value.sms ||
   edit.email_subject !== latest.value.email_subject || edit.email_body !== latest.value.email_body))
 
@@ -83,7 +95,7 @@ const fieldName = (f: keyof Message) => ({ sms: 'The SMS', email_subject: 'The e
 
 function save(): void {
   const c = details.value
-  if (!c || approved.value || !changed.value || unsaved.value) return
+  if (!c || approved.value || !changed.value || unsaved.value || conflict.value) return
   if (action.isPending.value) { timer = setTimeout(save, 400); return }
   sent = { ...edit }
   action.mutate(() => api.editMessages(c.campaign.id, c.campaign.message_version, { ...edit }))
@@ -283,6 +295,11 @@ watch(() => (['sms', 'email_subject', 'email_body'] as const).map((f) => unsuppo
           <span v-if="details?.versions.length" class="text-xs text-muted">
             v{{ details.campaign.message_version }} · {{ details.versions.at(-1)?.source === 'ai' ? 'AI' : 'edited' }}
             <template v-if="!approved"> · {{ saveState }}</template>
+          </span>
+          <span v-if="conflict" class="flex items-center gap-2 rounded-md bg-warning/10 px-2 py-1 text-xs text-warning" role="alert">
+            Someone else saved a newer version while you were editing.
+            <UButton size="xs" variant="soft" color="warning" label="Keep mine" @click="keepMine" />
+            <UButton size="xs" variant="ghost" color="neutral" label="Take theirs" @click="takeTheirs" />
           </span>
         </span>
         <span class="flex items-center gap-3">

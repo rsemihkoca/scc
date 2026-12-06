@@ -25,6 +25,7 @@ import (
 	"scc/brief-service/briefdb"
 	t "scc/brief-service/briefdb/table"
 	"scc/brief-service/observe"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,10 +54,12 @@ type Config struct {
 	PausePoll          time.Duration // a job of a paused campaign that was already fetched waits this long
 	WorkersPerCampaign int
 	JobTimeout         time.Duration
-	RescueAfter        time.Duration // a job "running" this long (its worker died) is run again
+	RescueAfter        time.Duration   // a job "running" this long (its worker died) is run again
+	HoldSchedule       []time.Duration // a saturated channel's waits in a row; after the last, sending pauses (D44)
+	HoldQuiet          time.Duration   // this long without saturation after a hold starts the count again
 }
 
-var Default = Config{RatePerSecond: 100, RequestTimeout: 5 * time.Second, MaxAttempts: 8, Backoff: time.Second,
+var Default = Config{HoldSchedule: []time.Duration{time.Minute, 5 * time.Minute, 10 * time.Minute}, HoldQuiet: 2 * time.Minute, RatePerSecond: 100, RequestTimeout: 5 * time.Second, MaxAttempts: 8, Backoff: time.Second,
 	MaxBackoff: time.Minute, MaxSnoozes: 20, PausePoll: time.Second, WorkersPerCampaign: 20,
 	JobTimeout: 30 * time.Second, RescueAfter: 2 * time.Minute}
 
@@ -70,17 +73,18 @@ type Contacts interface {
 
 // Sender runs the sending of every campaign.
 type Sender struct {
-	db       *pgxpool.Pool
-	rows     deliveries
-	river    *river.Client[pgx.Tx]
-	contacts Contacts
-	provider Providers
-	limiters map[string]*rate.Limiter
-	holds    *holds // a channel the provider throttled waits until its Retry-After has passed
-	cfg      Config
-	clock    func() time.Time
-	log      *slog.Logger
-	queues   sync.Map // queue name -> added to this client
+	db         *pgxpool.Pool
+	rows       deliveries
+	river      *river.Client[pgx.Tx]
+	contacts   Contacts
+	provider   Providers
+	limiters   map[string]*rate.Limiter
+	holds      *holds   // a channel the provider throttled waits until its Retry-After has passed
+	autoPaused sync.Map // campaign id → why sending paused by itself (until the marketer resumes)
+	cfg        Config
+	clock      func() time.Time
+	log        *slog.Logger
+	queues     sync.Map // queue name -> added to this client
 }
 
 // Migrate creates or updates River's tables. It needs the database owner (the app role cannot change
@@ -127,21 +131,25 @@ func New(db *pgxpool.Pool, contacts Contacts, cfg Config, clock func() time.Time
 }
 
 // While a channel is held, the jobs that come up are put back in the queue (snoozed) until it
-// opens, without a provider call.
-// holds is each channel's pause after the provider said it is over its limit. A 429 alone only
-// sends its own message back to the queue: a provider throttling a few calls at random is not a
-// reason to stop the channel (it cut the measured rate to a fifth, evaluation 3). The whole channel
-// waits for Retry-After when the 429s are a pattern: at least 3 in the last second and at least a
-// tenth of the calls made in it (a random 3% never is).
+// opens, without a provider call: what is already on its way finishes, nothing new is sent.
+//
+// A 429 alone only sends its own message back to the queue: a provider throttling a few calls at
+// random is not a reason to stop the channel (it cut the measured rate to a fifth, evaluation 3).
+// When the 429s are a pattern (at least 3 in the last second and at least a tenth of the calls made
+// in it) the channel is saturated: it is held for the next wait of HoldSchedule (1, 5, 10 minutes;
+// at least the provider's Retry-After). If it is still saturated after the last wait, sending
+// stops by itself: the campaigns with messages waiting on that channel are paused until the
+// marketer resumes them (D44). A quiet HoldQuiet after a hold starts the count again.
 type holds struct {
 	mu        sync.Mutex
 	until     map[string]time.Time
+	done      map[string]int         // holds in this episode
 	calls     map[string][]time.Time // the channel's calls in the last second
 	throttles map[string][]time.Time // and its 429s
 }
 
 func newHolds() *holds {
-	return &holds{until: map[string]time.Time{}, calls: map[string][]time.Time{}, throttles: map[string][]time.Time{}}
+	return &holds{until: map[string]time.Time{}, done: map[string]int{}, calls: map[string][]time.Time{}, throttles: map[string][]time.Time{}}
 }
 
 const holdWindow, holdMinThrottles, holdShare = time.Second, 3, 10 // 3 in a second, ≥ 1 in 10 calls
@@ -161,20 +169,59 @@ func (h *holds) called(channel string, now time.Time) {
 	h.calls[channel] = append(recent(h.calls[channel], now), now)
 }
 
-// throttled notes a 429 and holds the channel when 429s are a pattern; true when it does.
-func (h *holds) throttled(channel string, now time.Time, retryAfter time.Duration) bool {
+// saturation is what a 429 means for its channel.
+type saturation int
+
+const (
+	notSaturated saturation = iota // a random 429: only its message waits
+	held                           // the channel waits (a new hold, or one already running)
+	exhausted                      // still saturated after the last wait: stop sending
+)
+
+// throttled notes a 429 and says what it means for the channel.
+func (h *holds) throttled(channel string, now time.Time, retryAfter time.Duration, schedule []time.Duration, quiet time.Duration) saturation {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	t := append(recent(h.throttles[channel], now), now)
 	h.throttles[channel] = t
 	calls := len(recent(h.calls[channel], now))
 	if len(t) < holdMinThrottles || len(t)*holdShare < calls {
-		return false
+		return notSaturated
 	}
-	if until := now.Add(retryAfter); until.After(h.until[channel]) {
-		h.until[channel] = until
+	if h.until[channel].After(now) {
+		return held // the 429s of calls that were on their way when it started
 	}
-	return true
+	if last := h.until[channel]; last.IsZero() || now.Sub(last) > quiet {
+		h.done[channel] = 0 // a new episode
+	}
+	n := h.done[channel]
+	if n >= len(schedule) {
+		h.throttles[channel] = nil
+		return exhausted
+	}
+	h.done[channel] = n + 1
+	h.until[channel] = now.Add(max(schedule[n], retryAfter))
+	return held
+}
+
+// reset forgets a channel's holds (the marketer resumed: the count starts again).
+func (h *holds) reset() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	clear(h.until)
+	clear(h.done)
+	clear(h.throttles)
+}
+
+// state is a channel's hold for the sending page: held until when (zero: open) and which hold of
+// the schedule it is (1-based).
+func (h *holds) state(channel string, now time.Time) (time.Time, int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if u := h.until[channel]; u.After(now) {
+		return u, h.done[channel]
+	}
+	return time.Time{}, h.done[channel]
 }
 
 // wait is how long the channel is still held, 0 when it is open.
@@ -354,6 +401,8 @@ func (s *Sender) Pause(ctx context.Context, campaignID int64) (Progress, error) 
 
 // Resume: sending continues where it stopped.
 func (s *Sender) Resume(ctx context.Context, campaignID int64) (Progress, error) {
+	s.autoPaused.Delete(campaignID)
+	s.holds.reset()                                         // the marketer says the provider is ready: the waits start from the first again
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { // the status and the queue change together
 		if err := campaign.MoveTx(ctx, tx, campaignID, campaign.Resume); err != nil {
 			return err
@@ -395,8 +444,50 @@ func (s *Sender) StopCampaign(ctx context.Context, campaignID int64) (Progress, 
 
 // Progress counts a campaign's deliveries per channel and status.
 func (s *Sender) Progress(ctx context.Context, campaignID int64) (Progress, error) {
-	return s.rows.progress(ctx, campaignID)
+	p, err := s.rows.progress(ctx, campaignID)
+	p.Holds = []ChannelHold{}
+	for _, ch := range []string{"sms", "email"} {
+		if until, n := s.holds.state(ch, time.Now()); !until.IsZero() {
+			p.Holds = append(p.Holds, ChannelHold{Channel: ch, Until: until, Wait: n, Of: len(s.cfg.HoldSchedule)})
+		}
+	}
+	if why, ok := s.autoPaused.Load(campaignID); ok && p.Status == campaign.Paused {
+		p.PausedBecause = why.(string)
+	}
+	return p, err
 }
 
 // errStopped: the campaign was stopped while this job waited.
 var errStopped = errors.New("the campaign was stopped")
+
+// pauseSaturated pauses every sending campaign with messages waiting on a channel the provider
+// kept refusing after the last wait (D44): nothing more is tried until the marketer resumes.
+func (s *Sender) pauseSaturated(ctx context.Context, channel string) {
+	c, dl := t.Campaigns, t.Deliveries
+	waiting := pg.SELECT(dl.ID).FROM(dl).WHERE(dl.CampaignID.EQ(c.ID).AND(dl.Channel.EQ(pg.String(channel))).AND(dl.Status.EQ(pg.String(string(Pending)))))
+	sql, args := pg.SELECT(c.ID).FROM(c).WHERE(c.Status.EQ(pg.String(string(campaign.Sending))).AND(pg.EXISTS(waiting))).Sql()
+	rows, _ := s.db.Query(ctx, sql, args...)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		s.log.ErrorContext(ctx, "pausing campaigns on a saturated channel", "channel", channel, "err", err)
+		return
+	}
+	why := fmt.Sprintf("The %s provider kept refusing messages (429) after %d waits (%s). Sending paused by itself; resume when the provider is ready.",
+		map[string]string{"sms": "SMS", "email": "email"}[channel], len(s.cfg.HoldSchedule), waits(s.cfg.HoldSchedule))
+	for _, id := range ids {
+		if _, err := s.Pause(ctx, id); err != nil {
+			s.log.ErrorContext(ctx, "pausing a campaign on a saturated channel", "campaign_id", id, "err", err)
+			continue
+		}
+		s.autoPaused.Store(id, why)
+		s.log.WarnContext(ctx, "sending paused by itself: the provider stays saturated", "campaign_id", id, "channel", channel)
+	}
+}
+
+func waits(schedule []time.Duration) string {
+	out := make([]string, len(schedule))
+	for i, d := range schedule {
+		out[i] = d.String()
+	}
+	return strings.Join(out, ", ")
+}

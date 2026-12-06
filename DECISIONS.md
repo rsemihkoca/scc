@@ -287,3 +287,16 @@ Güvenlik incelemesinin bulgusu (6 Aralık).
 
 ## D43 · İzin, gönderimden hemen önce; bir istisnayla
 - İzin her gönderimden hemen önce yeniden okunur (D23). İstisna: aynı teslimatın önceki bir denemesi provider'a ulaşmış olabilir (kabul edildi ya da cevabı yolda kayboldu). O zaman teslimat "izin yok, atlandı" diye yazılmaz: aynı idempotency anahtarıyla provider'a yeniden sorulur, provider ilk sonucu döner, yeni bir mesaj gitmez. Kayıt gerçekte olanı söyler.
+
+## D44 · 429: mesaj bekler; kanal tıkanınca 1, 5, 10 dakika bekler; sonra gönderim kendiliğinden durur
+Kullanıcının kararı (6 Aralık), değerlendirme 3'ün bulgusu üstüne.
+- Tek bir 429 yalnızca kendi mesajını `Retry-After` kadar kuyruğa geri koyar. Rastgele birkaç 429 kanalı durdurmaz (her 429'da kanalı durdurmak ölçülen hızı ~20/s'ye düşürmüştü).
+- 429'lar bir örüntüyse (son bir saniyede en az 3 ve yapılan çağrıların en az onda biri) kanal tıkanmıştır: yeni gönderim yapılmaz, yalnızca yolda olanlar biter; sırası gelen işler provider'a gitmeden kuyruğa döner. Bekleyişler sırayla 1, 5, 10 dakikadır (en az provider'ın `Retry-After`'ı).
+- Üçüncü bekleyişten sonra kanal hâlâ tıkalıysa gönderim kendiliğinden durur: o kanalda bekleyen mesajı olan kampanyalar duraklatılır ve gönderim sayfası nedenini söyler. Pazarlamacı "Resume" diyene kadar hiçbir şey denenmez; Resume sayacı sıfırlar. Boşuna yeniden deneme yapılmaz.
+- Bekleyişten sonra 2 dakika tıkanma olmazsa sayaç baştan başlar.
+- Sınır: bekleyiş süreç içindedir (tek gönderici süreci, README "Known limits"); servis yeniden başlarsa sayaç sıfırlanır, duraklatılmış kampanyalar duraklatılmış kalır.
+
+## D45 · İki pazarlamacı aynı brief'te
+- Planlama: bir brief'i aynı anda tek deneme planlar; ikinci istek 409 alır, ekran ilerlemeyi gösterir (D15, tur 1).
+- Mesaj: her kayıt beklenen sürümle gider (eski sürüme yazılan 409). Taslak 5 sn'de bir yeniden okunur: diğerinin kaydettiği sürüm, burada yazılmış ama kaydedilmemiş bir şey yoksa ekrana kendiliğinden gelir; varsa çakışma gösterilir ve pazarlamacı seçer ("Keep mine": benimki sonraki sürüm olur, onunki geçmişte kalır; "Take theirs"). Yazılan hiçbir şey sormadan silinmez.
+- Onay: ekranda görülen sürüme verilir; inceleme başka bir sürümünse sayfa yenilenir. Aynı sürümün ikinci onayı "zaten onaylandı" döner; başlatma tek kez olur (ikincisi 409).

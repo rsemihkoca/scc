@@ -170,6 +170,17 @@ type Progress struct {
 	Status     campaign.Status `json:"status" enum:"draft,approved,sending,paused,completed,stopped"`
 	SMS        ChannelCounts   `json:"sms"`
 	Email      ChannelCounts   `json:"email"`
+	Holds      []ChannelHold   `json:"holds" doc:"channels the provider is holding now (over its limit); empty when none"`
+	// Why sending paused by itself (the provider stayed saturated after every wait); empty otherwise.
+	PausedBecause string `json:"paused_because"`
+}
+
+// ChannelHold: the provider said this channel is over its limit; nothing is sent to it until then.
+type ChannelHold struct {
+	Channel string    `json:"channel" enum:"sms,email"`
+	Until   time.Time `json:"until"`
+	Wait    int       `json:"wait" doc:"which wait of the schedule this is (1-based)"`
+	Of      int       `json:"of" doc:"how many waits before sending pauses by itself"`
 }
 
 func (d deliveries) progress(ctx context.Context, campaignID int64) (Progress, error) {

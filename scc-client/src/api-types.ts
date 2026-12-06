@@ -600,6 +600,22 @@ export interface components {
             /** Format: int64 */
             skipped_no_consent: number;
         };
+        ChannelHold: {
+            /** @enum {string} */
+            channel: "sms" | "email";
+            /**
+             * Format: int64
+             * @description how many waits before sending pauses by itself
+             */
+            of: number;
+            /** Format: date-time */
+            until: string;
+            /**
+             * Format: int64
+             * @description which wait of the schedule this is (1-based)
+             */
+            wait: number;
+        };
         Clarify: {
             feedback: components["schemas"]["Feedback"];
             questions: components["schemas"]["QuestionView"][];
@@ -889,6 +905,9 @@ export interface components {
             /** Format: int64 */
             campaign_id: number;
             email: components["schemas"]["ChannelCounts"];
+            /** @description channels the provider is holding now (over its limit); empty when none */
+            holds: components["schemas"]["ChannelHold"][];
+            paused_because: string;
             sms: components["schemas"]["ChannelCounts"];
             /** @enum {string} */
             status: "draft" | "approved" | "sending" | "paused" | "completed" | "stopped";

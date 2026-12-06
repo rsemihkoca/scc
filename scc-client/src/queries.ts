@@ -16,10 +16,13 @@ export const keys = {
 // A brief's campaign, or none yet (a 404 is an answer here, not an error).
 export type CampaignState = { kind: 'none' } | { kind: 'some'; value: CampaignDetails }
 
+// A draft is read again every 5 s: another marketer's saved version shows here (CampaignPanel
+// keeps typing that is not saved yet and asks).
 export function useCampaign(briefId: Ref<number>) {
   return useQuery({
     queryKey: computed(() => keys.campaign(briefId.value)),
     enabled: computed(() => briefId.value > 0),
+    refetchInterval: (q) => (q.state.data?.kind === 'some' && q.state.data.value.campaign.status === 'draft' ? 5000 : false),
     queryFn: async (): Promise<CampaignState> => {
       try {
         return { kind: 'some', value: await api.briefCampaign(briefId.value) }

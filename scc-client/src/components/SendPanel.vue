@@ -25,6 +25,15 @@ watch(() => p.value?.status, () => {
   qc.invalidateQueries({ queryKey: ['deliveries', props.campaignId] }) // the last rows, now final
 })
 
+// The provider said a channel is saturated: nothing new goes to it until then (1, 5, 10 minutes;
+// still saturated after the last wait, sending pauses by itself, D44). Shown on the channel's row.
+function holdOf(name: string): string {
+  const h = p.value?.holds.find((x) => x.channel === name.toLowerCase())
+  if (!h) return ''
+  const time = new Date(h.until).toLocaleTimeString()
+  return `the provider is saturated: nothing new is sent until ${time} (wait ${h.wait} of ${h.of}; after the last, sending pauses)`
+}
+
 // Sends per second, from the last two polls.
 const rate = ref(0)
 let last = { at: 0, sent: 0 }
@@ -78,6 +87,8 @@ const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.v
     </template>
 
     <div class="flex flex-col gap-4">
+      <UAlert v-if="p.status === 'paused' && p.paused_because" color="warning" variant="subtle" icon="i-lucide-pause-circle"
+        title="Sending paused by itself" :description="p.paused_because" />
       <div v-for="[name, c] in channels" :key="name" class="flex flex-col gap-1.5">
         <div class="flex justify-between text-sm">
           <span class="font-medium">{{ name }}</span>
@@ -90,6 +101,7 @@ const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.v
         <div class="flex flex-wrap gap-x-3 text-xs text-muted tabular-nums">
           <span v-for="x in parts.filter((x) => c[x.key] > 0)" :key="x.key">{{ x.label }} {{ fmt(c[x.key]) }}</span>
           <span v-if="c.pending">pending {{ fmt(c.pending) }}</span>
+          <span v-if="holdOf(name)" class="text-warning">{{ holdOf(name) }}</span>
         </div>
       </div>
 

@@ -139,7 +139,10 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	case Accepted:
 		return w.finish(ctx, job, d, Sent, o.ID, "")
 	case Throttled:
-		w.s.holds.throttled(d.Channel, time.Now(), o.RetryAfter) // the whole channel waits when 429s are a pattern
+		// The whole channel waits when 429s are a pattern; after the last wait, sending pauses (D44).
+		if w.s.holds.throttled(d.Channel, time.Now(), o.RetryAfter, w.s.cfg.HoldSchedule, w.s.cfg.HoldQuiet) == exhausted {
+			go w.s.pauseSaturated(context.WithoutCancel(ctx), d.Channel)
+		}
 		n, err := w.s.rows.snooze(ctx, d.ID)
 		if err != nil {
 			return w.wait(ctx, err)
