@@ -12,17 +12,19 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
 )
 
 // Deps is everything the handlers use. main builds it; tests build it with test doubles.
 type Deps struct {
-	Briefs   *brief.Store
-	Planning *planning.Service
-	CRM      *crm.Reader
-	Ready    func(context.Context) error // nil error: the service can serve requests
-	Log      *slog.Logger
+	Briefs    *brief.Store
+	Planning  *planning.Service
+	Campaigns *campaign.Service
+	CRM       *crm.Reader
+	Ready     func(context.Context) error // nil error: the service can serve requests
+	Log       *slog.Logger
 	// Spend bounds bursts of requests that call the AI (create, answer, replan): every one costs
 	// money and there is no login yet. The daily/monthly budget is planning's (D25). Unset: no limit.
 	Spend *rate.Limiter
@@ -50,6 +52,7 @@ func NewHandler(d Deps) http.Handler {
 	huma.Get(api, "/api/briefs/{id}", h.getBrief, op("get-brief", "A brief, its versions and its latest plan"))
 	huma.Post(api, "/api/briefs/{id}/answers", h.answerBrief, op("answer-brief", "Answer the open questions: a new version, planned again", ai))
 	huma.Post(api, "/api/briefs/{id}/replan", h.replanBrief, op("replan-brief", "Retry a failed planning attempt", ai))
+	registerCampaign(api, h, ai)
 	huma.Post(api, "/api/briefs/{id}/undo", h.undoAnswer, op("undo-answer", "Take back an answer the AI rejected (no AI call)"))
 	return mux
 }

@@ -14,8 +14,9 @@ import (
 // input it was asked. The first matching script wins. Answers go through the same decoding as the
 // real model's.
 type Scripted struct {
-	Reads []Script
-	Rules []Script
+	Reads    []Script
+	Rules    []Script
+	Messages []Script
 
 	mu        sync.Mutex
 	ReadCalls []planner.Input
@@ -31,12 +32,16 @@ type Script struct {
 
 func (s *Scripted) Complete(_ context.Context, c planner.Call, in planner.Input) (planner.Raw, error) {
 	s.mu.Lock()
-	script := s.Rules
-	if c.Name == planner.ReadCall.Name {
+	var script []Script
+	switch c.Name {
+	case planner.ReadCall.Name:
 		s.ReadCalls = append(s.ReadCalls, in)
 		script = s.Reads
-	} else {
+	case planner.RuleCall.Name:
 		s.RuleCalls = append(s.RuleCalls, in)
+		script = s.Rules
+	default:
+		script = s.Messages
 	}
 	s.mu.Unlock()
 	for _, a := range script {

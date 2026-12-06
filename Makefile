@@ -23,11 +23,12 @@ crm-data: ## regenerate the CRM data SQL from scc-seed/loreal/tenant.json (then:
 test: ## dsl + brief-service tests against real PostgreSQL, then a typed build of the client
 	docker compose up -d --wait crm-db brief-db
 	docker compose run --rm --no-deps -w /src/dsl -e TEST_CRM_URL=$(CRM_READER) brief-service go test ./...
-	docker compose run --rm --no-deps -e TEST_DATABASE_URL=$(TEST_DB) -e TEST_CRM_URL=$(CRM_READER) -e SCC_DB_DIR=/scc-db brief-service go test ./...
+	docker compose run --rm --no-deps -e TEST_DATABASE_URL=$(TEST_DB) -e TEST_CRM_URL=$(CRM_READER) -e TEST_CRM_SENDER_URL=$(CRM_SENDER) -e SCC_DB_DIR=/scc-db brief-service go test ./...
 	docker compose run --rm --no-deps client sh -c 'bun install --frozen-lockfile && bun run build' # in the container: a fresh checkout needs nothing on the host
 
 JET := github.com/go-jet/jet/v2/cmd/jet@v2.16.1
 CRM_READER := postgres://crm_reader:crm-reader-local-dev@crm-db:5432/crm?sslmode=disable
+CRM_SENDER := postgres://crm_sender:crm-sender-local-dev@crm-db:5432/crm?sslmode=disable
 
 dsl-gen: ## regenerate the typed CRM tables (scc-backend/dsl/crm) from the running crm-db
 	docker compose up -d --wait crm-db

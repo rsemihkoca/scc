@@ -100,6 +100,52 @@ func (r *Reader) Snapshot(ctx context.Context, f func(count audience.CountFunc) 
 	})
 }
 
+// Consented is one contact matching a rule, and the channels it granted.
+type Consented struct {
+	ID    int64
+	SMS   bool
+	Email bool
+}
+
+// Recipients runs a compiled recipients query (compile.Recipients) in one read-only snapshot.
+func (r *Reader) Recipients(ctx context.Context, q audience.Query) ([]Consented, error) {
+	var out []Consented
+	err := r.readOnly(ctx, func(tx pgx.Tx) error {
+		sql, args := q.Sql()
+		rows, _ := tx.Query(ctx, sql, args...)
+		var err error
+		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Consented])
+		return err
+	})
+	return out, err
+}
+
+// Names reads first names through the sender role (crm_sender): the only reader of personal data,
+// used to fill {{first_name}} (D28). The audience side (Reader) cannot read names.
+type Names struct {
+	db *pgxpool.Pool
+}
+
+func NewNames(db *pgxpool.Pool) *Names { return &Names{db: db} }
+
+// FirstNames returns the first name of each contact id.
+func (n *Names) FirstNames(ctx context.Context, ids []int64) (map[int64]string, error) {
+	rows, err := n.db.Query(ctx, `SELECT id, first_name FROM crm.contacts WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]string, len(ids))
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = name
+	}
+	return out, rows.Err()
+}
+
 func (r *Reader) readOnly(ctx context.Context, f func(pgx.Tx) error) error {
 	// The statement timeout is the crm_reader role's default (scc-db/crm/init/03-roles.sql): one source.
 	return pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, f)

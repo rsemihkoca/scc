@@ -20,8 +20,8 @@ func NewClaude(apiKey, model string) *Claude {
 	return &Claude{client: anthropic.NewClient(option.WithAPIKey(apiKey), option.WithMaxRetries(2)), model: model}
 }
 
-func (c *Claude) Complete(ctx context.Context, call Call, in Input) (Raw, error) {
-	resp, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
+func (c *Claude) params(call Call, in Input) anthropic.MessageNewParams {
+	return anthropic.MessageNewParams{
 		Model:     anthropic.Model(c.model),
 		MaxTokens: 8000,
 		System:    []anthropic.TextBlockParam{{Text: call.System}},
@@ -30,10 +30,40 @@ func (c *Claude) Complete(ctx context.Context, call Call, in Input) (Raw, error)
 			Format: anthropic.JSONOutputFormatParam{Schema: call.Schema(in)},
 		},
 		Messages: []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(UserPrompt(in)))},
-	})
+	}
+}
+
+func (c *Claude) Complete(ctx context.Context, call Call, in Input) (Raw, error) {
+	resp, err := c.client.Messages.New(ctx, c.params(call, in))
 	if err != nil {
 		return Raw{Model: c.model}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
+	return c.answer(*resp)
+}
+
+// Stream is Complete, handing over the text while the model writes it.
+func (c *Claude) Stream(ctx context.Context, call Call, in Input, onText func(string)) (Raw, error) {
+	stream := c.client.Messages.NewStreaming(ctx, c.params(call, in))
+	defer stream.Close()
+	var msg anthropic.Message
+	for stream.Next() {
+		ev := stream.Current()
+		if err := msg.Accumulate(ev); err != nil {
+			return Raw{Model: c.model}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		}
+		if d, ok := ev.AsAny().(anthropic.ContentBlockDeltaEvent); ok {
+			if t, ok := d.Delta.AsAny().(anthropic.TextDelta); ok {
+				onText(t.Text)
+			}
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return Raw{Model: c.model}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	return c.answer(msg)
+}
+
+func (c *Claude) answer(resp anthropic.Message) (Raw, error) {
 	var text strings.Builder
 	for _, b := range resp.Content {
 		if t, ok := b.AsAny().(anthropic.TextBlock); ok {

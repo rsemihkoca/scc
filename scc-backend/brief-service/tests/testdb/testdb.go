@@ -102,3 +102,18 @@ func CRM(t testing.TB) (*pgxpool.Pool, time.Time) {
 	}
 	return db, loaded
 }
+
+// CRMSender is the CRM through the sender role (TEST_CRM_SENDER_URL): the one that may read names.
+func CRMSender(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	url := os.Getenv("TEST_CRM_SENDER_URL")
+	if url == "" {
+		t.Fatal("TEST_CRM_SENDER_URL is not set: run the tests with `make test`")
+	}
+	db, err := pgxpool.New(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	return db
+}

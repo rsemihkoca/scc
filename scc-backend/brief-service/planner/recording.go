@@ -40,6 +40,21 @@ func (r *Recording) Complete(ctx context.Context, c Call, in Input) (Raw, error)
 	return raw, err
 }
 
+// Stream records like Complete; it streams when the recorded model can.
+func (r *Recording) Stream(ctx context.Context, c Call, in Input, onText func(string)) (Raw, error) {
+	start := time.Now()
+	var raw Raw
+	var err error
+	if s, ok := r.Inner.(Streamer); ok {
+		raw, err = s.Stream(ctx, c, in, onText)
+	} else {
+		raw, err = r.Inner.Complete(ctx, c, in)
+		onText(raw.Text)
+	}
+	r.write(c.Name, in, raw.Model, raw.Text, err, start)
+	return raw, err
+}
+
 // write never fails the call: a recording problem is not the marketer's problem.
 func (r *Recording) write(call string, in Input, model, raw string, err error, start time.Time) {
 	rec := Recorded{At: start.UTC(), Call: call, PromptVersion: PromptVersion, Model: model, Brief: in.Brief,

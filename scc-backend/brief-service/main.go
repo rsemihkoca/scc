@@ -20,6 +20,7 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/budget"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/config"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
@@ -57,6 +58,11 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer crmDB.Close()
+	senderDB, err := pgxpool.New(ctx, cfg.CRMSenderURL)
+	if err != nil {
+		return err
+	}
+	defer senderDB.Close()
 
 	// With a key: the model, every answer recorded (D18). Without: the recorded answers replayed.
 	var ai planner.Model = planner.Unconfigured{}
@@ -95,16 +101,30 @@ func run(log *slog.Logger) error {
 		Clock:      time.Now,
 		Log:        log,
 	}
-	if !replaying {
+	campaigns := &campaign.Service{
+		Store:      campaign.NewStore(briefDB),
+		Briefs:     briefs,
+		Audience:   audience.Service{Counter: crmReader},
+		CRM:        crmReader,
+		Names:      crm.NewNames(senderDB),
+		Planner:    planner.Planner{Model: ai},
+		TenantName: tenant.Tenant.Name,
+		Location:   loc,
+		Clock:      time.Now,
+		Log:        log,
+	}
+	if !replaying { // one AI budget for planning and messages (D25)
 		b := budget.New(briefDB, cfg.AIDailyLimit, cfg.AIMonthlyLimit, loc)
-		planningService.Budget = func(ctx context.Context) error { return b.Spend(ctx, time.Now()) }
+		spend := func(ctx context.Context) error { return b.Spend(ctx, time.Now()) }
+		planningService.Budget, campaigns.Budget = spend, spend
 	}
 
 	if err := planningService.RecoverInterrupted(ctx); err != nil {
 		return err
 	}
 
-	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, CRM: crmReader, Ready: ready(briefDB, crmDB), Log: log,
+	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, Campaigns: campaigns, CRM: crmReader,
+		Ready: ready(briefDB, crmDB, senderDB), Log: log,
 		Spend: rate.NewLimiter(rate.Every(3*time.Second), 10)}) // ~20 AI requests a minute, bursts of 10
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() {

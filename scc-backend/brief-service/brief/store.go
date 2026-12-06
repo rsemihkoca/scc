@@ -20,6 +20,9 @@ type Store struct {
 
 func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }
 
+// DB is the brief database (the campaign store shares it; tests read it).
+func (s *Store) DB() *pgxpool.Pool { return s.db }
+
 // Create stores a new draft brief as version 1, with its first plan record (normally the
 // "not planned yet" placeholder), in one transaction: a brief never exists without a plan.
 func (s *Store) Create(ctx context.Context, text string, now time.Time, first PlanRecord) (Brief, error) {

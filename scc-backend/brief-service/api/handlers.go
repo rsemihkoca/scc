@@ -7,7 +7,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/brief"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/planning"
 )
 
@@ -88,11 +90,23 @@ func (h handlers) view(v planning.View, err error) (*viewOutput, error) {
 // fail maps domain errors to HTTP errors, in one place. Errors use RFC 9457 problem details.
 func (h handlers) fail(err error) error {
 	var bad *planning.BadAnswerError
+	var invalid *campaign.InvalidError
 	switch {
-	case errors.Is(err, brief.ErrInvalidText), errors.As(err, &bad):
+	case errors.Is(err, brief.ErrInvalidText), errors.As(err, &bad), errors.As(err, &invalid):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, brief.ErrNotFound):
+	case errors.Is(err, brief.ErrNotFound), errors.Is(err, campaign.ErrNotFound):
 		return huma.Error404NotFound(err.Error())
+	case campaign.IsBudget(err):
+		return huma.Error429TooManyRequests(err.Error())
+	case errors.Is(err, campaign.ErrStaleVersion), errors.Is(err, campaign.ErrBadTransition), errors.Is(err, campaign.ErrNotReady),
+		errors.Is(err, campaign.ErrNoMessage), errors.Is(err, campaign.ErrUnacknowledged):
+		return huma.Error409Conflict(err.Error())
+	case errors.As(err, new(*planner.UnusableError)):
+		return huma.Error422UnprocessableEntity("The AI could not write usable messages. Try again.")
+	case errors.Is(err, planner.ErrNotRecorded):
+		return huma.Error503ServiceUnavailable("Demo mode (no ANTHROPIC_API_KEY): messages can only be written with a key. Add one to .env.")
+	case errors.Is(err, planner.ErrUnavailable):
+		return huma.Error503ServiceUnavailable("The AI service is not available right now. Try again.")
 	case errors.Is(err, planning.ErrNoQuestions), errors.Is(err, planning.ErrStale), errors.Is(err, brief.ErrBadTransition),
 		errors.Is(err, planning.ErrBusy), errors.Is(err, planning.ErrNothingToUndo), errors.Is(err, planning.ErrNotRetryable), errors.Is(err, brief.ErrStaleVersion):
 		return huma.Error409Conflict(err.Error())

@@ -46,6 +46,23 @@ func Audience(r rule.Rule, now time.Time, loc *time.Location) pg.SelectStatement
 	).WHERE(where(r, now, loc))
 }
 
+// Recipients returns, for every contact matching r, its id and whether it granted sms / email
+// (rows: id, sms, email). Approval freezes these (D17); the query reads no personal data.
+func Recipients(r rule.Rule, now time.Time, loc *time.Location) pg.SelectStatement {
+	contacts := table.Contacts
+	sms := table.Consents.AS("sms")
+	email := table.Consents.AS("email")
+	return pg.SELECT(
+		contacts.ID.AS("id"),
+		sms.ContactID.IS_NOT_NULL().AS("sms"),
+		email.ContactID.IS_NOT_NULL().AS("email"),
+	).FROM(
+		contacts.
+			LEFT_JOIN(sms, granted(sms, rule.SMS)).
+			LEFT_JOIN(email, granted(email, rule.Email)),
+	).WHERE(where(r, now, loc)).ORDER_BY(contacts.ID)
+}
+
 // where is the rule as one boolean expression over crm.contacts.
 func where(r rule.Rule, now time.Time, loc *time.Location) pg.BoolExpression {
 	w := conditions{now: now, loc: loc}

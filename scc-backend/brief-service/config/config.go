@@ -9,9 +9,10 @@ import (
 )
 
 type Config struct {
-	BriefDatabaseURL string        `env:"BRIEF_DATABASE_URL,required"` // owner of the brief database
-	CRMDatabaseURL   string        `env:"CRM_DATABASE_URL,required"`   // read-only role on the CRM database
-	AnthropicAPIKey  string        `env:"ANTHROPIC_API_KEY"`           // empty: recorded answers are replayed (D18)
+	BriefDatabaseURL string        `env:"BRIEF_DATABASE_URL,required"`      // owner of the brief database
+	CRMSenderURL     string        `env:"CRM_SENDER_DATABASE_URL,required"` // read-only role that may read first names (D28)
+	CRMDatabaseURL   string        `env:"CRM_DATABASE_URL,required"`        // read-only role on the CRM database
+	AnthropicAPIKey  string        `env:"ANTHROPIC_API_KEY"`                // empty: recorded answers are replayed (D18)
 	Model            string        `env:"LLM_MODEL" envDefault:"claude-haiku-5-5"`
 	TimeZone         string        `env:"USER_TIME_ZONE" envDefault:"Europe/Istanbul"` // the user's zone (Ayşe)
 	RecordingsDir    string        `env:"AI_RECORDINGS_DIR"`                           // every AI answer is appended here (D18); empty: not recorded

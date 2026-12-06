@@ -1,0 +1,118 @@
+package tests
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/campaign"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/crm"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/planner/plannertest"
+	"github.com/rsemihkoca/scc/scc-backend/brief-service/tests/testdb"
+)
+
+// D28: limits apply to the text a person receives; names shorten deterministically to fit.
+func TestNamesShortenToFitAndLimitsAreWarnings(t *testing.T) {
+	sms := strings.Repeat("x", 150) + " {{first_name}}"
+	out, shortened, fits := campaign.Personalize(sms, "Muhammed Ali", 160)
+	require.True(t, fits)
+	require.True(t, shortened)
+	require.Equal(t, strings.Repeat("x", 150)+" Muhammed", out, "first given name")
+	out, _, fits = campaign.Personalize(sms, "Bartholomew", 160)
+	require.True(t, fits)
+	require.True(t, strings.HasSuffix(out, " B."), "initial")
+	_, _, fits = campaign.Personalize(strings.Repeat("x", 160)+" {{first_name}}", "Ali", 160)
+	require.False(t, fits, "too long even with the initial: sent long, accepted at approval")
+
+	ps := campaign.Check(campaign.Message{SMS: strings.Repeat("y", 170), EmailSubject: "Merhaba {{name}}", EmailBody: ""})
+	kinds := map[string]string{}
+	for _, p := range ps {
+		kinds[p.Field] = p.Kind
+	}
+	require.Equal(t, map[string]string{"sms": "too_long", "email_subject": "unknown_placeholder", "email_body": "empty"}, kinds)
+}
+
+func TestSMSPartsAndEncoding(t *testing.T) {
+	parts, enc := campaign.Segments(strings.Repeat("a", 160))
+	require.Equal(t, 1, parts)
+	require.Equal(t, "GSM-7", enc)
+	parts, enc = campaign.Segments("Şahane " + strings.Repeat("a", 70))
+	require.Equal(t, "UCS-2", enc, "ş is not in GSM-7")
+	require.Equal(t, 2, parts)
+}
+
+const messageJSON = `{"sms":"Merhaba {{first_name}}, sepetindeki ürünler %30 indirimle seni bekliyor!","email_subject":"{{first_name}}, sepetin seni bekliyor","email_body":"Merhaba {{first_name}},\n\nSepetindeki ürünlerde %30 indirim var."}`
+
+func TestCampaignFromBriefToApproval(t *testing.T) {
+	ctx := context.Background()
+	plan, ai := newPlanning(t, reads(when("", readyReading)), rules(when("", caseRule)))
+	v, err := plan.Create(ctx, "Son 30 günde sepete ekleyip almayan İstanbullulara %30 indirim")
+	require.NoError(t, err)
+
+	reader, loaded := realCRM(t)
+	writer := &plannertest.Scripted{Messages: []plannertest.Script{{JSON: messageJSON}}}
+	svc := &campaign.Service{
+		Store: campaign.NewStore(plan.Briefs.DB()), Briefs: plan.Briefs, Audience: audience.Service{Counter: reader},
+		CRM: reader, Names: crm.NewNames(testdb.CRMSender(t)), Planner: planner.Planner{Model: writer},
+		TenantName: "L'Oréal", Location: time.UTC, Clock: func() time.Time { return loaded },
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	_ = ai
+
+	c, err := svc.Create(ctx, v.Brief.ID)
+	require.NoError(t, err)
+	again, err := svc.Create(ctx, v.Brief.ID)
+	require.NoError(t, err)
+	require.Equal(t, c.Campaign.ID, again.Campaign.ID, "one campaign per brief (D19)")
+
+	var streamed strings.Builder
+	c, err = svc.Generate(ctx, c.Campaign.ID, campaign.Stream{Text: func(d string) { streamed.WriteString(d) }, Retry: func([]string) {}})
+	require.NoError(t, err)
+	require.JSONEq(t, messageJSON, streamed.String(), "the text reaches the client as it is written")
+	require.Equal(t, 1, c.Campaign.MessageVersion)
+	require.Equal(t, campaign.FromAI, c.Versions[0].Source)
+	require.Empty(t, c.Problems)
+
+	// An edit by the marketer is the next version; an edit of a stale version is refused.
+	edited := c.Versions[0].Message
+	edited.SMS = "{{first_name}}, sepetin %30 indirimle seni bekliyor."
+	c, err = svc.Edit(ctx, c.Campaign.ID, 1, edited)
+	require.NoError(t, err)
+	require.Equal(t, 2, c.Campaign.MessageVersion)
+	_, err = svc.Edit(ctx, c.Campaign.ID, 1, edited)
+	require.ErrorIs(t, err, campaign.ErrStaleVersion)
+
+	r, err := svc.Review(ctx, c.Campaign.ID)
+	require.NoError(t, err)
+	require.Equal(t, int64(628), r.Matching)
+	require.Equal(t, 448, r.SMSRecipients)
+	require.Equal(t, 507, r.EmailRecipients)
+
+	// Approval needs every warning accepted, then freezes each contact once per channel.
+	if len(r.Warnings) > 0 {
+		_, err = svc.Approve(ctx, c.Campaign.ID, 2, []string{})
+		require.ErrorIs(t, err, campaign.ErrUnacknowledged)
+	}
+	ids := []string{}
+	for _, w := range r.Warnings {
+		ids = append(ids, w.ID)
+	}
+	c, err = svc.Approve(ctx, c.Campaign.ID, 2, ids)
+	require.NoError(t, err)
+	require.Equal(t, campaign.Approved, c.Campaign.Status)
+	var frozen int
+	require.NoError(t, plan.Briefs.DB().QueryRow(ctx, `SELECT COUNT(*) FROM deliveries WHERE campaign_id = $1`, c.Campaign.ID).Scan(&frozen))
+	require.Equal(t, 448+507, frozen)
+
+	_, err = svc.Approve(ctx, c.Campaign.ID, 2, ids)
+	require.Error(t, err, "approving twice never freezes the recipients twice")
+	_, err = svc.Edit(ctx, c.Campaign.ID, 2, edited)
+	require.ErrorIs(t, err, campaign.ErrStaleVersion, "an approved campaign's messages are frozen")
+}

@@ -95,6 +95,18 @@ func UserPrompt(in Input) string {
 	if in.FinalRound {
 		b.WriteString("\nFINAL ROUND: do not ask questions.\n")
 	}
+	if len(in.Audience) > 0 {
+		b.WriteString("\nAudience (who receives it):\n")
+		for _, a := range in.Audience {
+			b.WriteString("- " + a + "\n")
+		}
+	}
+	if len(in.Notes) > 0 {
+		b.WriteString("\nNotes about the message, from the brief:\n")
+		for _, n := range in.Notes {
+			b.WriteString("- " + n + "\n")
+		}
+	}
 	if len(in.Problems) > 0 {
 		b.WriteString("\nPROBLEMS in your previous answer, fix all of them:\n")
 		for _, p := range in.Problems {

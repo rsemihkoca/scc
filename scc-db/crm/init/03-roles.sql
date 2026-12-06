@@ -9,3 +9,12 @@ GRANT SELECT (id, language, country, city, birth_date, gender, signup_at) ON crm
 -- Enforced by the database for every session of this role, not only by the service's code.
 ALTER ROLE crm_reader SET default_transaction_read_only = on;
 ALTER ROLE crm_reader SET statement_timeout = '5s';
+
+-- The campaign side reads who to message: names (for {{first_name}}) and consents, never writes.
+-- Separate from crm_reader so the audience side never sees personal data.
+CREATE ROLE crm_sender LOGIN PASSWORD 'crm-sender-local-dev';
+GRANT USAGE ON SCHEMA crm TO crm_sender;
+GRANT SELECT ON crm.consents TO crm_sender;
+GRANT SELECT (id, first_name, email, phone) ON crm.contacts TO crm_sender;
+ALTER ROLE crm_sender SET default_transaction_read_only = on;
+ALTER ROLE crm_sender SET statement_timeout = '5s';

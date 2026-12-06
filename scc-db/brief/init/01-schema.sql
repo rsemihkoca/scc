@@ -40,3 +40,54 @@ CREATE TABLE ai_requests (
   at timestamptz NOT NULL
 );
 CREATE INDEX ai_requests_at ON ai_requests (at);
+
+-- A campaign: what one brief becomes (one per brief, D19). Statuses and their moves are in Go
+-- (campaign/campaign.go). The rule is copied from the plan it was created from and never read
+-- from "the latest plan" again.
+CREATE TABLE campaigns (
+  id              bigserial PRIMARY KEY,
+  brief_id        bigint NOT NULL UNIQUE REFERENCES briefs (id),
+  plan_id         bigint NOT NULL REFERENCES plans (id),
+  rule            jsonb NOT NULL,
+  rule_hash       text NOT NULL,
+  status          text NOT NULL,
+  message_version int NOT NULL DEFAULT 0,   -- the latest message version (0: none yet)
+  created_at      timestamptz NOT NULL
+);
+
+-- Every version of a campaign's messages: written by the AI or edited by the marketer. Never updated.
+CREATE TABLE message_versions (
+  campaign_id   bigint NOT NULL REFERENCES campaigns (id),
+  version       int NOT NULL,
+  source        text NOT NULL CHECK (source IN ('ai', 'human')),
+  sms           text NOT NULL,
+  email_subject text NOT NULL,
+  email_body    text NOT NULL,
+  model         text NOT NULL,     -- "human" for an edit
+  raw_output    text NOT NULL,     -- the model's output as received (audit); "" for an edit
+  created_at    timestamptz NOT NULL,
+  PRIMARY KEY (campaign_id, version)
+);
+
+-- The approval: which message version, what the marketer explicitly accepted (D22, D28), and what
+-- the audience was at that moment. A row exists only once a campaign is approved (no null columns).
+CREATE TABLE approvals (
+  campaign_id     bigint PRIMARY KEY REFERENCES campaigns (id),
+  message_version int NOT NULL,
+  acknowledged    jsonb NOT NULL,   -- the warnings the marketer accepted, as shown
+  sms_recipients  int NOT NULL,
+  email_recipients int NOT NULL,
+  approved_at     timestamptz NOT NULL
+);
+
+-- The recipients frozen at approval (D17): one row per contact and channel, never twice (D27).
+-- Sending (next stage) works through these rows; consent is checked again at send time (D23).
+CREATE TABLE deliveries (
+  id          bigserial PRIMARY KEY,
+  campaign_id bigint NOT NULL REFERENCES campaigns (id),
+  contact_id  bigint NOT NULL,
+  channel     text NOT NULL CHECK (channel IN ('sms', 'email')),
+  status      text NOT NULL,
+  created_at  timestamptz NOT NULL,
+  UNIQUE (campaign_id, contact_id, channel)
+);

@@ -55,9 +55,16 @@ type Call struct {
 }
 
 var (
-	ReadCall = Call{Name: "read", System: readPrompt, Schema: func(Input) map[string]any { return ReadSchema() }}
-	RuleCall = Call{Name: "rule", System: rulePrompt, Schema: func(in Input) map[string]any { return llmschema.For(in.Catalog) }}
+	MessageCall = Call{Name: "message", System: messagePrompt, Schema: func(Input) map[string]any { return MessageSchema() }}
+	ReadCall    = Call{Name: "read", System: readPrompt, Schema: func(Input) map[string]any { return ReadSchema() }}
+	RuleCall    = Call{Name: "rule", System: rulePrompt, Schema: func(in Input) map[string]any { return llmschema.For(in.Catalog) }}
 )
+
+// Streamer is a model that can also hand over its answer while it is being written (the message
+// text is shown as it is written). A model without it answers at once (replay, tests).
+type Streamer interface {
+	Stream(ctx context.Context, c Call, in Input, onText func(string)) (Raw, error)
+}
 
 // Planner asks the model and decodes its answers: the only place answers are decoded.
 type Planner struct {
@@ -81,6 +88,24 @@ func (p Planner) Rule(ctx context.Context, in Input) (Answer[json.RawMessage], e
 	return Answer[json.RawMessage]{Value: json.RawMessage(raw.Text), Model: raw.Model, Raw: raw.Text}, err
 }
 
+// Message writes the SMS and the email for the brief, handing over the text as it is written.
+func (p Planner) Message(ctx context.Context, in Input, onText func(string)) (Answer[Message], error) {
+	var raw Raw
+	var err error
+	if s, ok := p.Model.(Streamer); ok {
+		raw, err = s.Stream(ctx, MessageCall, in, onText)
+	} else {
+		raw, err = p.Model.Complete(ctx, MessageCall, in)
+		onText(raw.Text)
+	}
+	a := Answer[Message]{Model: raw.Model, Raw: raw.Text}
+	if err != nil {
+		return a, err
+	}
+	a.Value, err = DecodeMessage([]byte(raw.Text))
+	return a, err
+}
+
 // Unconfigured is the model when there is neither an API key nor recordings.
 type Unconfigured struct{}
 
@@ -97,6 +122,8 @@ type Input struct {
 	Location   *time.Location
 	FinalRound bool     // Read: no more questions; answer ready or reject
 	Problems   []string // what was wrong with the previous answer, if this is a retry
+	Audience   []string // Message: who receives it, in words (written by code from the rule)
+	Notes      []string // Message: what the brief says about the message (tone, offer)
 }
 
 // Answer is what the planner said, and how.
