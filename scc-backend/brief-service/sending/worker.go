@@ -8,6 +8,7 @@ import (
 	"net/mail"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,7 +24,8 @@ import (
 // queued twice while its job exists (the row's status is the lasting guarantee).
 type SendArgs struct {
 	DeliveryID int64           `json:"delivery_id" river:"unique"`
-	Trace      observe.Carrier `json:"trace"` // the approval's trace, continued by the delivery (not part of uniqueness)
+	Retry      int             `json:"retry" river:"unique"` // retried by hand: a new job for the same delivery
+	Trace      observe.Carrier `json:"trace"`                // the approval's trace, continued by the delivery (not part of uniqueness)
 }
 
 func (SendArgs) Kind() string { return "send" }
@@ -168,5 +170,6 @@ func validAddress(channel, to string) bool {
 		return e164.MatchString(to)
 	}
 	a, err := mail.ParseAddress(to)
-	return err == nil && a.Address == to
+	_, domain, _ := strings.Cut(to, "@")
+	return err == nil && a.Address == to && strings.Contains(domain, ".") // as the provider checks it: no "x@example"
 }

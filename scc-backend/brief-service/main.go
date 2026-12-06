@@ -160,7 +160,8 @@ func run() error {
 		return err
 	}
 	defer sender.Stop(context.WithoutCancel(ctx))
-	campaigns.OnApproved = sender.EnqueueTx
+	// Approval only freezes the message and the recipients; the send starts from the sending page
+	// (POST /api/campaigns/{id}/start), when the marketer says so.
 
 	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, Campaigns: campaigns, Sending: sender, CRM: crmReader,
 		Dossier: dossier.Builder{Briefs: briefs, Campaigns: campaigns, Sending: sender, TraceBase: cfg.TraceUI},

@@ -381,16 +381,49 @@ func TestUnusableAddressesAreSkipped(t *testing.T) {
 }
 
 // A 4xx the provider returns (here: an address our check accepts, the provider does not) is final.
-func TestProviderRefusalFailsAtOnce(t *testing.T) {
+// An address the provider would refuse ("a@localhost": no dot in the domain) is caught before the
+// call: skipped as a bad address, never sent, never a failure.
+func TestAnAddressTheProviderWouldRefuseIsSkipped(t *testing.T) {
 	e := newSendEnv(t, reliable, nil)
 	s := e.start()
 	id := e.campaign(s, []string{"email"}, contact{phone: "+905301111111", email: "a@localhost", sms: true, mail: true})
 	p := e.waitFinal(s, id, 10*time.Second)
-	require.Equal(t, 1, p.Email.Failed)
-	require.Equal(t, 1, e.stats().Totals.Requests, "a refusal is not retried")
-	var detail string
-	require.NoError(t, e.brief.QueryRow(context.Background(), `SELECT detail FROM deliveries WHERE campaign_id = $1`, id).Scan(&detail))
-	require.Contains(t, detail, "refused")
+	require.Equal(t, 1, p.Email.SkippedInvalidAddress)
+	require.Equal(t, 0, e.stats().Totals.Requests, "never sent")
+}
+
+// Failed deliveries can be retried by hand: back to pending with a new job, the completed campaign
+// sending again; once the provider works they go out, each exactly once.
+func TestFailedDeliveriesCanBeRetried(t *testing.T) {
+	down := reliable
+	down.FailRate = 1
+	e := newSendEnv(t, down, func(c *sending.Config) { c.MaxAttempts = 2 })
+	s := e.start()
+	ctx := context.Background()
+	id := e.campaign(s, []string{"sms"}, people(4)...)
+	p := e.waitFinal(s, id, 10*time.Second)
+	require.Equal(t, 4, p.SMS.Failed)
+	require.Equal(t, campaign.Completed, p.Status)
+
+	body, _ := json.Marshal(reliable) // the provider is back
+	for _, url := range e.providers {
+		res, err := http.Post(url+"/reset", "application/json", bytes.NewReader(body))
+		require.NoError(t, err)
+		res.Body.Close()
+	}
+	one := e.deliveryIDs(id, sending.Failed)[0]
+	p, err := s.Retry(ctx, id, []int64{one})
+	require.NoError(t, err)
+	require.Equal(t, campaign.Sending, p.Status, "a completed campaign sends again")
+	p = e.waitFinal(s, id, 10*time.Second)
+	require.Equal(t, 1, p.SMS.Sent)
+	require.Equal(t, 3, p.SMS.Failed, "only the one asked for")
+
+	_, err = s.Retry(ctx, id, nil) // every failed one
+	require.NoError(t, err)
+	p = e.waitFinal(s, id, 10*time.Second)
+	require.Equal(t, 4, p.SMS.Sent)
+	require.Equal(t, 1, e.stats().MaxPerKey, "never twice")
 }
 
 func TestProviderDownFailsAfterMaxAttempts(t *testing.T) {
@@ -526,7 +559,9 @@ func TestCampaignMovesFollowTheTable(t *testing.T) {
 	_, err = s.Resume(ctx, id)
 	require.ErrorIs(t, err, campaign.ErrBadTransition)
 	for e, m := range campaign.Moves {
-		require.NotContains(t, m.From, campaign.Completed, "%s: completed is final", e)
+		if e != campaign.Reopen { // the one way back: retrying its failed deliveries
+			require.NotContains(t, m.From, campaign.Completed, "%s: completed is final", e)
+		}
 		require.NotContains(t, m.From, campaign.Stopped, "%s: stopped is final", e)
 	}
 }

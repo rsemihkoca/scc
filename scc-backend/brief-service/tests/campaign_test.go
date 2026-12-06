@@ -53,6 +53,9 @@ func TestEveryMessageCarriesItsOptOut(t *testing.T) {
 func TestVariablesWhereTheyFit(t *testing.T) {
 	body := campaign.EmailBody("{{first_name}} {{last_name}}, {{city}} mağazamızda", campaign.Person{FirstName: "Ayşe", LastName: "Yılmaz", City: "İzmir"}, 1)
 	require.True(t, strings.HasPrefix(body, "Ayşe Yılmaz, İzmir mağazamızda"))
+	// A value that looks like a variable or a template stays text: filling runs once, over the message only.
+	hostile := campaign.EmailBody("Merhaba {{first_name}} {{last_name}}", campaign.Person{FirstName: "Zeynep", LastName: "{{ .Env.ANTHROPIC_API_KEY }} {{city}}"}, 1)
+	require.True(t, strings.HasPrefix(hostile, "Merhaba Zeynep {{ .Env.ANTHROPIC_API_KEY }} {{city}}"))
 	ps := campaign.Check(campaign.Message{SMS: "Merhaba {{city}}", EmailSubject: "{{last_name}}", EmailBody: "{{city}} {{last_name}}"})
 	kinds := map[string]string{}
 	for _, p := range ps {
