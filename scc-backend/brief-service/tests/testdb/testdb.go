@@ -29,7 +29,7 @@ func schemaDir() string {
 	return "../../../scc-db"
 }
 
-// Fresh creates an empty database and applies the given init files, e.g. "brief/init/01-schema.sql".
+// Fresh creates an empty database and applies the given init files, e.g. "brief/schema.sql".
 func Fresh(t testing.TB, initFiles ...string) *pgxpool.Pool {
 	t.Helper()
 	admin := os.Getenv("TEST_DATABASE_URL")

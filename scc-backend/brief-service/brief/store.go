@@ -13,7 +13,7 @@ import (
 
 var ErrNotFound = errors.New("brief not found")
 
-// Store keeps briefs, their versions and their plans. Schema: scc-db/brief/init/01-schema.sql.
+// Store keeps briefs, their versions and their plans. Schema: scc-db/brief/schema.sql.
 type Store struct {
 	db *pgxpool.Pool
 }

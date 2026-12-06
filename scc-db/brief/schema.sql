@@ -1,3 +1,5 @@
+-- The brief database's schema: the desired state, applied by Atlas on every start (D35). Change
+-- this file; Atlas works out and applies the difference. Never write migrations by hand.
 -- Briefs: what the marketer asked for. Owned by the brief service.
 -- Statuses and their moves are defined in Go (brief/brief.go: Moves), the single place for them.
 CREATE TABLE briefs (

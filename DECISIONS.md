@@ -199,3 +199,16 @@ Kullanıcının kararı (6 Aralık), H28 expo uygulamasındaki düzenden.
 - Go tarafında `replace ../dsl` yerine Go workspace (`scc-backend/go.work`).
 - Bun tek paket yöneticisi ve çalışma ortamı; en az 1.4 (`engines`, `packageManager`, container `oven/bun:1.4`). `bunfig.toml`: tam sürüm (exact), script'ler Bun'da.
 - TypeScript `strict` üstüne: `noUncheckedIndexedAccess`, `noImplicitOverride`, `noPropertyAccessFromIndexSignature` (D26: sıfır kırılganlık).
+
+## D34 · SQL'i elle yazmayız: Jet
+Kullanıcının kararı (6 Aralık).
+- Karar: Bütün sorgular go-jet ile tipli kurulur: CRM'e giden DSL sorguları (D12) ve kendi veritabanımızın (brief, kampanya, bütçe) sorguları. Tablo tipleri veritabanından üretilir (`make dsl-gen`, `make brief-gen`); bir kolonun adı değişirse kod derlenmez.
+- Elendi: sqlc (SQL'i elle yazıp ondan Go üretir; elle SQL istemiyoruz ve iki araç olurdu).
+
+## D35 · Şema değişikliği: Atlas (deklaratif)
+Kullanıcının kararı (6 Aralık).
+- Karar: Brief veritabanının şeması tek bir dosyada, istenen hali olarak durur (`scc-db/brief/schema.sql`). Atlas her açılışta (`brief-migrate`, compose) canlı veritabanını bu dosyayla karşılaştırır, farkı planlar ve uygular; elle migration dosyası yazılmaz. `make migrate-plan` ne değişeceğini değiştirmeden gösterir.
+- Roller ve yetkiler init SQL'de; Atlas'ın sonradan oluşturduğu her tablo `brief_app`'e otomatik yetkilendirilir (default privileges).
+- Testler aynı dosyadan boş veritabanı kurar (tek kaynak).
+- CRM şeması müşterinindir (D24): ona migration uygulamayız; seed'in init SQL'i yalnızca yerel kopyamız içindir.
+- Elendi: goose / golang-migrate (sıralı, elle yazılan SQL migration'ları).

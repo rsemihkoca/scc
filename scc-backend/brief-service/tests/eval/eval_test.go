@@ -61,7 +61,7 @@ func TestPromptCases(t *testing.T) {
 	}
 	ctx := context.Background()
 	crmDB, loaded := testdb.CRM(t)
-	briefDB := testdb.Fresh(t, "brief/init/01-schema.sql") // the eval's briefs never mix with the dev database
+	briefDB := testdb.Fresh(t, "brief/schema.sql") // the eval's briefs never mix with the dev database
 	reader := crm.NewReader(crmDB)
 	svc := &planning.Service{
 		Briefs: brief.NewStore(briefDB), Planner: planner.Planner{Model: &planner.Recording{Inner: planner.NewClaude(key, "claude-haiku-5-5"), Dir: "/ai-recordings"}},

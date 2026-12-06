@@ -12,7 +12,7 @@ import (
 )
 
 // Store keeps campaigns, their message versions, approvals and frozen recipients (brief database;
-// schema: scc-db/brief/init/01-schema.sql).
+// schema: scc-db/brief/schema.sql).
 type Store struct {
 	db *pgxpool.Pool
 }

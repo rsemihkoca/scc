@@ -41,6 +41,22 @@ services:
       - ./scc-db/brief/init:/docker-entrypoint-initdb.d:ro
     networks: [brief]
 
+  # Brings the brief database to scc-db/brief/schema.sql (the desired state) before the service
+  # starts: Atlas plans the difference and applies it (D35). No hand-written migrations.
+  brief-migrate:
+    image: arigaio/atlas:1.4.3
+    command: >-
+      schema apply --auto-approve
+      --url "postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable&search_path=public"
+      --dev-url "postgres://brief:brief-local-dev@brief-db:5432/atlas_dev?sslmode=disable&search_path=public"
+      --to file:///schema/schema.sql
+    volumes:
+      - ./scc-db/brief/schema.sql:/schema/schema.sql:ro
+    depends_on:
+      brief-db: { condition: service_healthy }
+    networks: [brief]
+    restart: "no"
+
   brief-service:
     build: ./scc-backend/brief-service
     environment:
@@ -62,6 +78,7 @@ services:
     depends_on:
       crm-db: { condition: service_healthy }
       brief-db: { condition: service_healthy }
+      brief-migrate: { condition: service_completed_successfully }
     networks: [crm, brief, edge]
     restart: unless-stopped
 

@@ -14,7 +14,7 @@ import (
 
 func newStore(t *testing.T) *brief.Store {
 	t.Helper()
-	return brief.NewStore(freshDB(t, "brief/init/01-schema.sql"))
+	return brief.NewStore(freshDB(t, "brief/schema.sql"))
 }
 
 func TestBriefText(t *testing.T) {
@@ -151,7 +151,7 @@ func TestAnyBriefHasAPlanFromItsCreation(t *testing.T) {
 
 // D25: the AI budget is counted in the database; the request after the limit is refused.
 func TestAIBudgetStopsAtTheDailyLimit(t *testing.T) {
-	db := freshDB(t, "brief/init/01-schema.sql")
+	db := freshDB(t, "brief/schema.sql")
 	ctx := context.Background()
 	now := time.Now()
 	day := budget.New(db, 2, 50, time.UTC)
