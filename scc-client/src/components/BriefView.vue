@@ -21,6 +21,23 @@ const changes = (i: number): Piece[] => {
   return i === 0 ? [{ text: now, added: false }] : diffWords(versionText(vs[i - 1]!), now)
 }
 // The questions the marked words answer (on hover).
+// The brief card: the current text, the words put in marked; what was taken out is left out (with
+// the space it leaves), it shows in the versions.
+const current = computed<Piece[]>(() => changes(props.view.versions.length - 1).filter((x) => !x.removed)
+  .reduce<Piece[]>((acc, p) => {
+    const prev = acc.at(-1)?.text ?? ''
+    if (/\s$/.test(prev) && /^\s/.test(p.text)) p = { ...p, text: p.text.replace(/^\s+/, '') }
+    if (p.text !== '') acc.push(p)
+    return acc
+  }, []))
+
+// The brief as it stands, to copy (into the Brief step, a new brief, anywhere).
+const currentText = computed(() => versionText(props.view.versions.at(-1)!))
+const toast = useToast()
+async function copyText(text: string): Promise<void> {
+  await navigator.clipboard.writeText(text)
+  toast.add({ title: 'Brief copied', icon: 'i-lucide-copy', color: 'success' })
+}
 const answeredBy = computed(() => parts.value.clarified.map((c) => c.question).join(' · '))
 // Which channels the counted people must consent to.
 const consent = computed(() => {
@@ -61,8 +78,13 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
       </template>
       <!-- The brief as it stands now: the marketer's words, and what clarification added in purple
            (the question it answered on hover). -->
-      <p class="whitespace-pre-wrap"><template v-for="(p, i) in changes(view.versions.length - 1).filter((x) => !x.removed)" :key="i"><span
+      <div class="flex items-start gap-2">
+        <p class="whitespace-pre-wrap flex-1"><template v-for="(p, i) in current" :key="i"><span
         :class="{ 'text-primary font-semibold': p.added }" :title="p.added ? answeredBy : undefined">{{ p.text }}</span></template></p>
+        <UTooltip text="Copy the brief as it stands">
+          <UButton icon="i-lucide-copy" size="xs" variant="ghost" color="neutral" aria-label="Copy the brief" @click="copyText(currentText)" />
+        </UTooltip>
+      </div>
       <p class="flex items-center gap-1.5 text-xs text-muted mt-2 min-w-0">
         <UTooltip :text="`Copy the brief id · v${view.brief.version} · ${view.plan.model} · counts as of ${when(view.plan.reference_at)}`">
           <button type="button" class="flex items-center gap-1 font-mono hover:text-primary transition-colors shrink-0" @click="copyId(view.brief.uid)">
