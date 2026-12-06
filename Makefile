@@ -57,7 +57,7 @@ dsl-gen: ## regenerate the typed CRM tables (scc-backend/dsl/crm) from the runni
 
 eval: ## prompt regression against the real model (needs the key: make dev first); writes scc-docs/journal/eval-<prompt>.md
 	docker compose up -d --wait crm-db brief-db
-	docker compose run --rm --no-deps -e TEST_CRM_URL=$(CRM_READER) -e TEST_DATABASE_URL=$(TEST_DB) brief-service go test -tags eval -count=1 -v ./tests/eval
+	docker compose run --rm --no-deps -e TEST_CRM_URL=$(CRM_READER) -e TEST_DATABASE_URL=$(TEST_DB) -e SCC_DB_DIR=/scc-db brief-service go test -tags eval -count=1 -v ./tests/eval
 
 api-types: ## regenerate the client's TypeScript types from the running brief service's OpenAPI
 	docker compose exec client bunx --bun openapi-typescript@7.13.0 http://brief-service:8080/openapi.json -o src/api-types.ts

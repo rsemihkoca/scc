@@ -65,14 +65,17 @@ function submit(): void {
             <UBadge :label="q.topic" variant="subtle" size="sm" class="me-2" />{{ q.question }}
           </legend>
           <div class="grid gap-2" :class="q.options.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
-            <button v-for="(o, oi) in q.options" :key="oi" type="button"
+            <button v-for="(o, oi) in q.options" :key="oi" type="button" :disabled="o.counts.total === 0"
               class="flex flex-col gap-1.5 text-start rounded-lg border px-3 py-2.5 transition-all duration-200 hover:border-primary/60"
               :title="(o.conditions ?? []).length ? o.conditions.join(' · ') : 'everyone, no filter'"
-              :class="pick[at] === oi ? 'border-primary ring-2 ring-primary/40 bg-primary/5' : 'border-default'"
+              :class="o.counts.total === 0 ? 'border-dashed border-default opacity-50 cursor-not-allowed'
+                : pick[at] === oi ? 'border-primary ring-2 ring-primary/40 bg-primary/5' : 'border-default'"
               @click="choose(oi)">
               <span class="font-medium text-highlighted">{{ o.label }}</span>
               <span class="text-2xl font-bold tabular-nums text-highlighted">{{ fmt(o.counts.total) }}</span>
-              <span class="flex items-center gap-2 text-xs text-muted">
+              <!-- An option nobody matches cannot be chosen: it would make an empty campaign. -->
+              <span v-if="o.counts.total === 0" class="text-xs text-muted">No one matches this reading today</span>
+              <span v-if="o.counts.total > 0" class="flex items-center gap-2 text-xs text-muted">
                 <UIcon name="i-lucide-message-square" class="size-3.5" />{{ fmt(o.counts.sms) }}
                 <UIcon name="i-lucide-mail" class="size-3.5" />{{ fmt(o.counts.email) }}
               </span>
