@@ -8,7 +8,7 @@ import { pageOf, type Step } from '@/steps'
 // current: the furthest step the brief has got to; viewing: the step on screen.
 const props = defineProps<{ steps: Step[]; current: number; viewing: number; briefUid: string }>()
 const router = useRouter()
-const open = (i: number) => i <= props.current + 1
+const open = (i: number) => i <= props.current + 1 && !props.steps[i]?.skipped
 
 function go(i: number): void {
   const s = props.steps[i]

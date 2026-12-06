@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"golang.org/x/text/unicode/norm"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -46,8 +47,19 @@ var (
 	SubjectSpec = Specs[1]
 )
 
-// Placeholder is the only variable a text may use.
-const Placeholder = "first_name"
+// The variables a text may use. The SMS and the subject have limits (160, 80) and only the first
+// name can be shortened to fit (D28), so only it goes there; the email body has no limit and takes
+// all of them.
+const (
+	Placeholder = "first_name"
+	LastName    = "last_name"
+	City        = "city"
+)
+
+// Person is what a delivery fills the variables with.
+type Person struct {
+	FirstName, LastName, City string
+}
 
 // The opt-out every commercial message carries in Turkey (Law 6563, İYS): the SMS says how to
 // refuse (the number is an example until the brand's own is configured), the email links to
@@ -62,7 +74,7 @@ const (
 var Specs = []Spec{
 	{Field: "sms", MaxChars: 160, GSMOnly: true, Alphabet: gsm7 + gsm7Extended, CountsTwice: gsm7Extended, Fold: gsmPairs, Placeholders: []string{Placeholder}, Footer: SMSFooter},
 	{Field: "email_subject", MaxChars: 80, Fold: map[string]string{}, Placeholders: []string{Placeholder}},
-	{Field: "email_body", MaxChars: 0, Fold: map[string]string{}, Placeholders: []string{Placeholder}, Footer: EmailFooter},
+	{Field: "email_body", MaxChars: 0, Fold: map[string]string{}, Placeholders: []string{Placeholder, LastName, City}, Footer: EmailFooter},
 }
 
 // Unsubscribe is one delivery's unsubscribe link: a token derived from the delivery, so the link
@@ -72,10 +84,21 @@ func Unsubscribe(deliveryID int64) string {
 	return "https://unsubscribe.example.com/u/" + hex.EncodeToString(sum[:12])
 }
 
-// EmailBody is the email body as one person receives it: the name filled in, the unsubscribe
+// EmailBody is the email body as one person receives it: every variable filled in, the unsubscribe
 // footer added with that delivery's link.
-func EmailBody(text, name string, deliveryID int64) string {
-	return Fill(text, name) + strings.ReplaceAll(EmailFooter, UnsubscribeLink, Unsubscribe(deliveryID))
+func EmailBody(text string, p Person, deliveryID int64) string {
+	filled := placeholder.ReplaceAllStringFunc(text, func(m string) string {
+		switch placeholder.FindStringSubmatch(m)[1] {
+		case Placeholder:
+			return p.FirstName
+		case LastName:
+			return p.LastName
+		case City:
+			return p.City
+		}
+		return m
+	})
+	return filled + strings.ReplaceAll(EmailFooter, UnsubscribeLink, Unsubscribe(deliveryID))
 }
 
 // Message is a campaign's texts.
@@ -114,8 +137,8 @@ func Check(m Message) []Problem {
 			continue
 		}
 		for _, p := range placeholder.FindAllStringSubmatch(text, -1) {
-			if p[1] != Placeholder {
-				out = append(out, Problem{spec.Field, "unknown_placeholder", fmt.Sprintf("%s uses {{%s}}; only {{%s}} exists", spec.Field, p[1], Placeholder)})
+			if !slices.Contains(spec.Placeholders, p[1]) {
+				out = append(out, Problem{spec.Field, "unknown_placeholder", fmt.Sprintf("%s uses {{%s}}; it can use {{%s}}", spec.Field, p[1], strings.Join(spec.Placeholders, "}}, {{"))})
 			}
 		}
 		if spec.GSMOnly {

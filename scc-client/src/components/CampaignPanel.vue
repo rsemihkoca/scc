@@ -6,7 +6,7 @@ import { computed, reactive, ref, toRef, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { api, errorText, type CampaignDetails, type Message } from '@/api'
 import { generate } from '@/generate'
-import { length } from '@/message'
+import { length, variableLabel } from '@/message'
 import { keys, useCampaign, useCampaignAction, type CampaignState } from '@/queries'
 import TextEditor from '@/components/TextEditor.vue'
 import Working from '@/components/Working.vue'
@@ -91,12 +91,12 @@ watch(edit, () => { clearTimeout(timer); timer = setTimeout(save, 1000) })
 const saveState = computed(() => action.isPending.value ? 'Saving…' : changed.value ? 'Not saved yet' : 'Saved')
 
 // Placeholders the text may use, inserted where the cursor is (the spec lists them; today only
-// first_name, filled per person and shortened if the SMS would not fit).
+// first_name everywhere, last_name and city in the email body; filled per person).
 type Editor = { insert: (t: string) => void; replace: (r: { from: number; to: number }, t: string) => void }
 const editors = reactive<Partial<Record<keyof Message, Editor>>>({})
 // The variable last clicked (or right-clicked) in each text: the menu changes or removes that one.
 const chip = reactive<Partial<Record<keyof Message, { from: number; to: number }>>>({})
-const placeholderLabel: Record<string, string> = { first_name: 'First name' }
+const placeholderLabel = variableLabel
 
 // Right-click in a text: insert a variable where the cursor is, or remove one the text uses.
 const count = (f: keyof Message, ph: string) => [...edit[f].matchAll(new RegExp(`\\{\\{\\s*${ph}\\s*\\}\\}`, 'g'))].length
@@ -148,7 +148,7 @@ const counter = (field: keyof Message) => {
 const unsupported = (field: keyof Message): string[] => {
   const sp = spec(field)
   if (!sp?.alphabet) return []
-  const text = edit[field].replace(/\{\{\s*first_name\s*\}\}/g, '')
+  const text = edit[field].replace(/\{\{\s*[a-z_]+\s*\}\}/g, '')
   return [...new Set([...text].filter((ch) => !sp.alphabet.includes(ch)))]
 }
 const fixable = (field: keyof Message) => unsupported(field).every((ch) => ch in (spec(field)?.fold ?? {}))
@@ -199,15 +199,15 @@ const problems = computed(() => details.value?.problems ?? [])
       <UAlert v-if="writing.kind === 'writing' && writing.notes.length" color="info" variant="subtle" icon="i-lucide-rotate-ccw"
         title="The first draft went back to the AI" :description="writing.notes.join(' · ')" />
 
-      <!-- Two columns, SMS and email; in each the message as people get it on top, its text below. -->
-      <div v-if="latest || writing.kind === 'writing'" class="grid gap-5 lg:grid-cols-[1fr_auto_1fr]">
-        <template v-for="(ch, ci) in channels" :key="ch.id">
-          <div v-if="ci === 1" class="hidden lg:block w-px self-stretch bg-accented" aria-hidden="true" />
+      <!-- One channel after the other, each across the whole width: the message as people get it,
+           then its text. Everything shows in full; nothing scrolls inside. -->
+      <div v-if="latest || writing.kind === 'writing'" class="flex flex-col gap-4">
+        <template v-for="ch in channels" :key="ch.id">
           <section class="flex flex-col gap-2 min-w-0">
-            <span class="flex items-center gap-2 text-sm font-semibold text-highlighted"><UIcon :name="ch.icon" class="size-4" />{{ ch.label }}</span>
+            <USeparator :icon="ch.icon" :label="ch.label" />
             <UAlert v-for="(n, i) in sectionNotes(ch.fields)" :key="i" color="info" variant="subtle" icon="i-lucide-info" :title="n" :ui="{ root: 'py-1.5' }" />
-            <SmsPreview v-if="ch.id === 'sms'" class="h-44" :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'" />
-            <EmailPreview v-else class="h-44" :subject="shown.email_subject" :body="shown.email_body"
+            <SmsPreview v-if="ch.id === 'sms'" wide :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'" />
+            <EmailPreview v-else :subject="shown.email_subject" :body="shown.email_body"
               :footer="spec('email_body')?.footer ?? ''" :writing="writing.kind === 'writing'" />
 
             <template v-if="latest && writing.kind !== 'writing'">
@@ -231,7 +231,7 @@ const problems = computed(() => details.value?.problems ?? [])
                 </div>
                 <UContextMenu :items="variableMenu(f)" :disabled="approved">
                   <TextEditor :ref="(e) => { if (e) editors[f] = e as never }" v-model="edit[f]" :single-line="f === 'email_subject'" :marks="marks"
-                    :disabled="approved" :class="f === 'email_body' ? 'max-h-32 overflow-auto' : f === 'sms' ? 'min-h-16' : ''"
+                    :disabled="approved" 
                     @chip="(r) => (chip[f] = r)" />
                 </UContextMenu>
               </div>

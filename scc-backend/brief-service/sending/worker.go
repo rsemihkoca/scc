@@ -157,7 +157,7 @@ func render(d delivery, who crm.Reachable) Outgoing {
 		return Outgoing{To: who.Address, Text: text}
 	}
 	subject, _ := campaign.Personalize(d.Message.EmailSubject, who.FirstName, campaign.SubjectSpec)
-	return Outgoing{To: who.Address, Subject: subject, Text: campaign.EmailBody(d.Message.EmailBody, who.FirstName, d.ID)}
+	return Outgoing{To: who.Address, Subject: subject, Text: campaign.EmailBody(d.Message.EmailBody, campaign.Person{FirstName: who.FirstName, LastName: who.LastName, City: who.City}, d.ID)}
 }
 
 var e164 = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)

@@ -4,12 +4,13 @@ import { computed } from 'vue'
 import { fill } from '@/message'
 
 // footer: the legal opt-out line the system adds (shown dimmed: nobody writes it).
-const props = defineProps<{ text: string; footer: string; writing?: boolean }>()
+// wide: across a whole row (a message thread, not a phone): the message page.
+const props = defineProps<{ text: string; footer: string; writing?: boolean; wide?: boolean }>()
 const shown = computed(() => fill(props.text))
 </script>
 
 <template>
-  <div class="w-full rounded-[2rem] ring-4 ring-accented bg-elevated p-3 flex flex-col overflow-hidden">
+  <div class="w-full bg-elevated flex flex-col overflow-hidden" :class="wide ? 'rounded-lg ring ring-default px-4 py-3' : 'rounded-[2rem] ring-4 ring-accented p-3'">
     <div class="text-center text-xs text-muted mb-3">L'Oréal · SMS</div>
     <div class="flex-1 min-h-0 overflow-auto flex flex-col justify-end">
       <div class="self-start max-w-[90%] rounded-2xl rounded-bl-sm bg-accented px-3 py-2 text-sm whitespace-pre-wrap text-highlighted">

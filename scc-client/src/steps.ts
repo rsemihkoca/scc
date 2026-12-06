@@ -4,7 +4,8 @@ import { computed, type Ref } from 'vue'
 import { fmt, type BriefView } from '@/api'
 import { useCampaign } from '@/queries'
 
-export type Step = { id: string; title: string; icon: string; note: string }
+// skipped: a step the brief did not need (no clarification): shown done but not opened.
+export type Step = { id: string; title: string; icon: string; note: string; skipped?: boolean }
 
 // The flow's pages, in order (a page further on slides in from the right) and the page of each step.
 export const pages = ['edit', 'brief', 'message', 'approve', 'sending'] as const
@@ -36,7 +37,8 @@ export function useFlowSteps(maybe: Ref<BriefView | undefined>) {
     return [
       { id: 'brief', title: 'Brief', icon: 'i-lucide-pencil-line', note: `v${v.brief.version}` },
       { id: 'clarify', title: 'Clarify', icon: 'i-lucide-circle-help',
-        note: r.status === 'clarify' ? `${r.questions.length} to answer` : answered.value ? `${answered.value} answered` : 'not needed' },
+        note: r.status === 'clarify' ? `${r.questions.length} to answer` : answered.value ? `${answered.value} answered` : 'not needed',
+        skipped: r.status !== 'clarify' && answered.value === 0 && r.status !== 'planning' },
       { id: 'audience', title: 'Audience', icon: 'i-lucide-users',
         note: r.status === 'ready' ? fmt(r.audience.counts.total) : r.status === 'planning' ? 'planning…' : '—' },
       { id: 'message', title: 'Message', icon: 'i-lucide-message-square-text', note: c && c.message_version > 0 ? `v${c.message_version}` : '—' },

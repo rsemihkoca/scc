@@ -39,10 +39,23 @@ func TestNamesShortenToFitAndLimitsAreChecked(t *testing.T) {
 // counts toward its 160, the email an unsubscribe link of its own.
 func TestEveryMessageCarriesItsOptOut(t *testing.T) {
 	require.Equal(t, 22, campaign.SMSSpec.Size(campaign.SMSFooter))
-	body := campaign.EmailBody("Merhaba {{first_name}}", "Ayşe", 42)
+	body := campaign.EmailBody("Merhaba {{first_name}}", campaign.Person{FirstName: "Ayşe"}, 42)
 	require.True(t, strings.HasPrefix(body, "Merhaba Ayşe\n\n—\n"))
 	require.Contains(t, body, campaign.Unsubscribe(42))
 	require.NotEqual(t, campaign.Unsubscribe(42), campaign.Unsubscribe(43), "one link per delivery")
+}
+
+// The email body takes every variable; the SMS and the subject only the first name (their limits
+// can only be kept by shortening it).
+func TestVariablesWhereTheyFit(t *testing.T) {
+	body := campaign.EmailBody("{{first_name}} {{last_name}}, {{city}} mağazamızda", campaign.Person{FirstName: "Ayşe", LastName: "Yılmaz", City: "İzmir"}, 1)
+	require.True(t, strings.HasPrefix(body, "Ayşe Yılmaz, İzmir mağazamızda"))
+	ps := campaign.Check(campaign.Message{SMS: "Merhaba {{city}}", EmailSubject: "{{last_name}}", EmailBody: "{{city}} {{last_name}}"})
+	kinds := map[string]string{}
+	for _, p := range ps {
+		kinds[p.Field] = p.Kind
+	}
+	require.Equal(t, map[string]string{"sms": "unknown_placeholder", "email_subject": "unknown_placeholder"}, kinds)
 }
 
 // € ^ { } [ ] ~ | \ take two of an SMS's 160 septets: 159 characters with a € do not fit.

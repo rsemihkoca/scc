@@ -24,6 +24,8 @@ func NewContacts(db *pgxpool.Pool) *Contacts { return &Contacts{db: db} }
 // Reachable is one contact on one channel, now.
 type Reachable struct {
 	FirstName string
+	LastName  string // the email body may use it, and the city
+	City      string
 	Address   string // the phone for sms, the email for email
 	Consent   bool   // granted on this channel now
 }
@@ -41,8 +43,8 @@ func (c *Contacts) Reach(ctx context.Context, contactID int64, channel string) (
 	}
 	granted := pg.SELECT(cs.ContactID).FROM(cs).
 		WHERE(cs.ContactID.EQ(ctc.ID).AND(cs.Channel.EQ(pg.String(channel))).AND(cs.Status.EQ(pg.String("granted"))))
-	sql, args := pg.SELECT(ctc.FirstName, address, pg.EXISTS(granted)).FROM(ctc).WHERE(ctc.ID.EQ(pg.Int(contactID))).Sql()
-	err := c.db.QueryRow(ctx, sql, args...).Scan(&r.FirstName, &r.Address, &r.Consent)
+	sql, args := pg.SELECT(ctc.FirstName, ctc.LastName, ctc.City, address, pg.EXISTS(granted)).FROM(ctc).WHERE(ctc.ID.EQ(pg.Int(contactID))).Sql()
+	err := c.db.QueryRow(ctx, sql, args...).Scan(&r.FirstName, &r.LastName, &r.City, &r.Address, &r.Consent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Reachable{}, ErrUnknownContact
 	}

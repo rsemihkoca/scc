@@ -12,8 +12,9 @@ export default defineConfig({
       // what needs a look, rose only for what failed; zinc for the rest. No green, blue or teal.
       ui: {
         colors: { primary: 'violet', secondary: 'violet', success: 'violet', info: 'violet', warning: 'amber', error: 'rose', neutral: 'zinc' },
-        // Buttons are ghost everywhere (enabled or disabled); a button asks for another look only on purpose.
-        button: { defaultVariants: { variant: 'ghost' } },
+        // A button that cannot be used looks like a ghost: no fill, no ring, greyed text (enabled ones
+        // keep their look).
+        button: { slots: { base: 'disabled:!bg-transparent disabled:!text-dimmed disabled:!ring-0 aria-disabled:!bg-transparent aria-disabled:!text-dimmed aria-disabled:!ring-0 disabled:opacity-100' } },
       },
     }),
   ],
