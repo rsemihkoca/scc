@@ -34,6 +34,11 @@ import (
 )
 
 func main() {
+	// `brief-service healthcheck`: asks the running service whether it is ready (Compose's
+	// healthcheck in the distroless image, which has no shell, wget or curl).
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
@@ -201,4 +206,21 @@ func ready(dbs ...*pgxpool.Pool) func(context.Context) error {
 		}
 		return nil
 	}
+}
+
+func healthcheck() int {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	c := http.Client{Timeout: 2 * time.Second}
+	res, err := c.Get("http://127.0.0.1:" + port + "/readyz")
+	if err != nil {
+		return 1
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
 }

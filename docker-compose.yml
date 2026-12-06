@@ -60,6 +60,14 @@ services:
 
   brief-service:
     build: { context: ./scc-backend, dockerfile: brief-service/Dockerfile, target: dev }
+    # Ready once both databases answer: the UI waits for it, so the first screen never meets a
+    # service that is still compiling.
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 3s
+      timeout: 2s
+      retries: 100
+      start_period: 60s
     environment:
       BRIEF_DATABASE_URL: postgres://brief_app:brief-app-local-dev@brief-db:5432/brief?sslmode=disable
       CRM_SENDER_DATABASE_URL: postgres://crm_sender:crm-sender-local-dev@crm-db:5432/crm?sslmode=disable
@@ -139,6 +147,8 @@ services:
     ports:
       - "127.0.0.1:5173:5173" # this machine only: the API spends the AI key and has no login yet
     networks: [edge]
+    depends_on:
+      brief-service: { condition: service_healthy } # the UI opens on a service that answers
     restart: unless-stopped
 
 networks:
