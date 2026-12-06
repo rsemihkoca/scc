@@ -134,6 +134,7 @@ Case'e göre değerlendirildi (6 Aralık): case'in kuralı "aynı kişiye aynı 
 
 ## D21 · Restate değerlendirildi, şimdilik yok
 - Restate (dayanıklı yürütme) brief planlamasında şunları kendiliğinden verirdi: brief başına tek yazıcı (virtual object, bizim kilidimiz), her AI çağrısının günlüğe yazılması (servis çökerse kaldığı adımdan devam, ödenmiş çağrı tekrar edilmez), "planlanıyor" durumunun ve yarım kalan planı yeniden başlatmanın ücretsiz gelmesi. Gönderimde de duraklat/devam/dur için uygun.
+- Ayrıntılı araştırma (6 Aralık, `scc-docs/research/2026-12-06-restate.md`): Restate'te saniye başına hız sınırı yok (sadece eşzamanlılık sınırı), yan etkiler tam olarak bir kez değil (idempotency anahtarı yine şart), lisans BSL, gönderimde ikinci bir doğruluk kaynağı yaratır. Gönderim için outbox daha basit; planlama için uygun ama şart değil.
 - Elendi (şimdilik): ayrı bir sunucu ve SDK modeli ekler; değerlendirenin de bunu öğrenmesi gerekir. Bir marka = bir servis örneği olduğu için süreç içi kilit + Postgres'te saklanan "planning" durumu + outbox aynı garantileri bu ölçekte veriyor. Gönderim birden fazla örneğe çıkarsa yeniden değerlendirilir.
 
 ## D22 · AI'ın hesap verebilirliği: açık > örtük
