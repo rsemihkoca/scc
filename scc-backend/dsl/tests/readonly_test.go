@@ -61,3 +61,15 @@ func TestRuleRoleCannotWrite(t *testing.T) {
 	_, err = db.Exec(context.Background(), `BEGIN READ WRITE; DELETE FROM crm.contacts WHERE id = -1; COMMIT`)
 	require.ErrorContains(t, err, "permission denied", "even a read-write transaction cannot write: SELECT is the only grant")
 }
+
+// The audience role counts; it never sees who: names, emails, phones and addresses are not
+// granted (a leaked or injected query cannot read personal data).
+func TestRuleRoleCannotReadPersonalData(t *testing.T) {
+	db := crmDB(t)
+	for _, col := range []string{"first_name", "last_name", "email", "phone", "address"} {
+		_, err := db.Exec(context.Background(), `SELECT `+col+` FROM crm.contacts LIMIT 1`)
+		require.ErrorContains(t, err, "permission denied", col)
+	}
+	_, err := db.Exec(context.Background(), `SELECT city, birth_date FROM crm.contacts LIMIT 1`)
+	require.NoError(t, err)
+}

@@ -28,6 +28,7 @@ const PromptVersion = "plan-v4"
 // MaxQuestions per round, MaxRounds of clarification (D15).
 const (
 	MaxQuestions = 5
+	MaxOptions   = 4 // per question; every option costs an AI call to count
 	MaxRounds    = 2
 )
 

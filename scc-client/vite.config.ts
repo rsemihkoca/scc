@@ -14,7 +14,9 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     strictPort: true,
-    proxy: { '/api': process.env.API_TARGET ?? 'http://127.0.0.1:8080' },
+    proxy: Object.fromEntries(
+      ['/api', '/healthz', '/readyz', '/openapi.json', '/docs'].map((p) => [p, process.env.API_TARGET ?? 'http://127.0.0.1:8080']),
+    ),
     watch: process.env.CHOKIDAR_USEPOLLING ? { usePolling: true, interval: 300 } : undefined,
   },
 })

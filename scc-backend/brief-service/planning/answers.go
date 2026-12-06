@@ -62,8 +62,10 @@ func (a *AnswerInput) UnmarshalJSON(b []byte) error {
 }
 
 var (
-	ErrNoQuestions = errors.New("the brief has no open questions")
-	ErrStale       = errors.New("these questions are no longer current; reload the brief")
+	ErrNoQuestions  = errors.New("the brief has no open questions")
+	ErrStale        = errors.New("these questions are no longer current; reload the brief")
+	ErrBusy         = errors.New("this brief is being planned right now; wait for it to finish")
+	ErrNotRetryable = errors.New("only a failed planning attempt can be retried")
 )
 
 // BadAnswerError: an answer cannot be used (wrong index, empty, blocked text, too long).

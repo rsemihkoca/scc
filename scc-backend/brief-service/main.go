@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"golang.org/x/time/rate"
 	"log/slog"
 	"net/http"
 	"os"
@@ -80,7 +81,8 @@ func run(log *slog.Logger) error {
 		Log:        log,
 	}
 
-	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, CRM: crmReader, Ready: ready(briefDB, crmDB), Log: log})
+	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, CRM: crmReader, Ready: ready(briefDB, crmDB), Log: log,
+		Spend: rate.NewLimiter(rate.Every(3*time.Second), 10)}) // ~20 AI requests a minute, bursts of 10
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()

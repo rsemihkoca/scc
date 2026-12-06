@@ -4,10 +4,14 @@ package brief
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Brief is what the marketer asked for. Its text is never edited in place: a clarification adds
@@ -73,6 +77,27 @@ func CleanText(text string) (string, error) {
 	}
 	return text, nil
 }
+
+// UserText cleans text the marketer typed (a brief or a free-text answer) before it is stored or
+// shown to the AI: invisible and control characters are removed (they are used to hide words from
+// checks and to fake delimiters), compatibility forms become plain letters (NFKC), and our own
+// "(Clarified: …)" marker cannot be typed: only WithAnswers writes it.
+func UserText(text string) (string, error) {
+	text = norm.NFKC.String(text)
+	text = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t':
+			return r
+		case unicode.Is(unicode.Cf, r), unicode.IsControl(r):
+			return -1
+		}
+		return r
+	}, text)
+	text = clarifiedMarker.ReplaceAllString(text, "(clarified -")
+	return CleanText(text)
+}
+
+var clarifiedMarker = regexp.MustCompile(`(?i)\(\s*clarified\s*:`)
 
 // Answer is the marketer's answer to one clarification question.
 type Answer struct {

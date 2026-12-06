@@ -84,8 +84,8 @@ func questionsProblem(qs []Question) string {
 		return fmt.Sprintf("%d questions, max %d", len(qs), MaxQuestions)
 	}
 	for i, q := range qs {
-		if len(q.Options) == 0 {
-			return fmt.Sprintf("question %d has no options", i+1)
+		if len(q.Options) == 0 || len(q.Options) > MaxOptions {
+			return fmt.Sprintf("question %d must have 1-%d options", i+1, MaxOptions)
 		}
 		if q.Topic == "" || q.Question == "" {
 			return fmt.Sprintf("question %d needs a topic and a question", i+1)

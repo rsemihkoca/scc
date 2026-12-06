@@ -48,8 +48,12 @@ type Outcome json.RawMessage
 
 func (o Outcome) MarshalJSON() ([]byte, error) { return json.RawMessage(o), nil }
 
-// The four members, as OpenAPI sees them.
+// The five members, as OpenAPI sees them.
 type (
+	PlanningOutcome struct {
+		Status string    `json:"status" enum:"planning"`
+		Since  time.Time `json:"since"`
+	}
 	ReadyOutcome struct {
 		Status   string            `json:"status" enum:"ready"`
 		Audience audience.Audience `json:"audience"`
@@ -74,7 +78,7 @@ type (
 
 func (Outcome) Schema(r huma.Registry) *huma.Schema {
 	return union(r, "status", map[string]any{
-		planning.StatusReady: ReadyOutcome{}, planning.StatusClarify: ClarifyOutcome{},
+		planning.StatusPlanning: PlanningOutcome{}, planning.StatusReady: ReadyOutcome{}, planning.StatusClarify: ClarifyOutcome{},
 		planning.StatusReject: RejectedOutcome{}, planning.StatusError: FailedOutcome{},
 	})
 }

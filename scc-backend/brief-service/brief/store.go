@@ -49,7 +49,9 @@ func (s *Store) Create(ctx context.Context, text string, now time.Time, first Pl
 var ErrStaleVersion = errors.New("the brief has changed since it was read")
 
 // AddVersion stores the next version, if the brief is still at version expected.
-func (s *Store) AddVersion(ctx context.Context, id int64, expected int, text string, source Source, now time.Time) (Brief, error) {
+// The version's first plan record (the "planning" placeholder) is stored with it, in the same
+// transaction: until the attempt finishes, every reader sees that this version is being planned.
+func (s *Store) AddVersion(ctx context.Context, id int64, expected int, text string, source Source, now time.Time, first PlanRecord) (Brief, error) {
 	text, err := CleanText(text)
 	if err != nil {
 		return Brief{}, err
@@ -64,8 +66,12 @@ func (s *Store) AddVersion(ctx context.Context, id int64, expected int, text str
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO brief_versions (brief_id, version, text, source, created_at) VALUES ($1, $2, $3, $4, $5)`,
-			id, v, text, source, now.UTC().Truncate(time.Second))
+		if _, err = tx.Exec(ctx, `INSERT INTO brief_versions (brief_id, version, text, source, created_at) VALUES ($1, $2, $3, $4, $5)`,
+			id, v, text, source, now.UTC().Truncate(time.Second)); err != nil {
+			return err
+		}
+		first.BriefVersion = v
+		_, err = insertPlan(ctx, tx, id, first)
 		return err
 	})
 	if err != nil {
@@ -75,10 +81,17 @@ func (s *Store) AddVersion(ctx context.Context, id int64, expected int, text str
 }
 
 // Record stores a plan attempt and, if move is set, moves the brief to next, in one transaction,
-// and only if the lifecycle allows the move from the brief's current status. Nothing is stored
-// otherwise (ErrBadTransition).
+// and only if the brief is still at the attempt's version (ErrStaleVersion) and the lifecycle
+// allows the move (ErrBadTransition). Nothing is stored otherwise.
 func (s *Store) Record(ctx context.Context, briefID int64, p PlanRecord, next Status, move bool) (Brief, error) {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var current int
+		if err := tx.QueryRow(ctx, `SELECT version FROM briefs WHERE id = $1 FOR UPDATE`, briefID).Scan(&current); err != nil {
+			return err
+		}
+		if current != p.BriefVersion {
+			return ErrStaleVersion
+		}
 		if move {
 			tag, err := tx.Exec(ctx, `UPDATE briefs SET status = $2 WHERE id = $1 AND status = ANY($3)`, briefID, next, allowedFrom(next))
 			if err != nil {

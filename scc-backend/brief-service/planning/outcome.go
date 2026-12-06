@@ -3,6 +3,7 @@ package planning
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/audience"
 	"github.com/rsemihkoca/scc/scc-backend/brief-service/guard"
@@ -10,11 +11,17 @@ import (
 	"github.com/rsemihkoca/scc/scc-backend/dsl/compile"
 )
 
-// Outcome is what the marketer sees after one planning attempt: exactly one of Ready, Clarify,
+// Outcome is what the marketer sees for a brief version: exactly one of Planning, Ready, Clarify,
 // Rejected or Failed. On the wire it is an object with a "status" (a closed union; no nulls).
 type Outcome interface {
 	Status() string
-	isOutcome() // sealed: only this package's four types
+	isOutcome() // sealed: only this package's five types
+}
+
+// Planning: an attempt is running for this version (stored with the version, so every reader,
+// another tab or a refreshed page, sees it and nobody starts a second one).
+type Planning struct {
+	Since time.Time `json:"since"`
 }
 
 // Ready: the audience, counted.
@@ -42,17 +49,20 @@ type Failed struct {
 }
 
 const (
-	StatusReady   = "ready"
-	StatusClarify = "clarify"
-	StatusReject  = "reject"
-	StatusError   = "error"
+	StatusPlanning = "planning"
+	StatusReady    = "ready"
+	StatusClarify  = "clarify"
+	StatusReject   = "reject"
+	StatusError    = "error"
 )
 
+func (Planning) isOutcome() {}
 func (Ready) isOutcome()    {}
 func (Clarify) isOutcome()  {}
 func (Rejected) isOutcome() {}
 func (Failed) isOutcome()   {}
 
+func (Planning) Status() string { return StatusPlanning }
 func (Ready) Status() string    { return StatusReady }
 func (Clarify) Status() string  { return StatusClarify }
 func (Rejected) Status() string { return StatusReject }
@@ -97,6 +107,10 @@ func UnmarshalOutcome(raw []byte) (Outcome, error) {
 	var o Outcome
 	var err error
 	switch head.Status {
+	case StatusPlanning:
+		var v Planning
+		err = json.Unmarshal(raw, &v)
+		o = v
 	case StatusReady:
 		var v Ready
 		err = json.Unmarshal(raw, &v)

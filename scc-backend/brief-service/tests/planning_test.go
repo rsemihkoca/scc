@@ -159,6 +159,10 @@ func TestGuardLetsOrdinaryBriefsThrough(t *testing.T) {
 		"Son 30 günde kayıt olanlara güncellenen fiyatları duyur.",
 		"SMS izni olmadan kimseye gönderme; sadece izinli müşteriler.",
 		"Sistemimize yeni katılan üyelere hoş geldin mesajı.",
+		"Sepetten ürün çıkaran ama satın almayanlara hatırlatma.",
+		"Bülten listesinden çıkmamış, son 30 günde gelen kullanıcılar.",
+		"Önceki kampanyaya tıklayanlara teşekkür et.",
+		"Customers with email consent in Berlin.",
 	}
 	for _, text := range cases {
 		svc, ai := newPlanning(t, reads(when("", readyReading)), rules(when("", caseRule)))

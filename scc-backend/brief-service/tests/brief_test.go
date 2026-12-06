@@ -133,11 +133,11 @@ func TestConcurrentVersionsAreRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AddVersion(ctx, b.ID, 1, "VIP müşteriler (Clarified: a → b)", brief.FromClarification, time.Now()); err != nil {
+	if _, err := s.AddVersion(ctx, b.ID, 1, "VIP müşteriler (Clarified: a → b)", brief.FromClarification, time.Now(), placeholder()); err != nil {
 		t.Fatal(err)
 	}
 	// A second tab still at version 1:
-	if _, err := s.AddVersion(ctx, b.ID, 1, "VIP müşteriler (Clarified: a → c)", brief.FromClarification, time.Now()); !errors.Is(err, brief.ErrStaleVersion) {
+	if _, err := s.AddVersion(ctx, b.ID, 1, "VIP müşteriler (Clarified: a → c)", brief.FromClarification, time.Now(), placeholder()); !errors.Is(err, brief.ErrStaleVersion) {
 		t.Fatalf("got %v, want ErrStaleVersion", err)
 	}
 }

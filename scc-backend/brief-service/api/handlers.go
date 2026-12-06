@@ -85,7 +85,8 @@ func (h handlers) fail(err error) error {
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, brief.ErrNotFound):
 		return huma.Error404NotFound(err.Error())
-	case errors.Is(err, planning.ErrNoQuestions), errors.Is(err, planning.ErrStale), errors.Is(err, brief.ErrBadTransition):
+	case errors.Is(err, planning.ErrNoQuestions), errors.Is(err, planning.ErrStale), errors.Is(err, brief.ErrBadTransition),
+		errors.Is(err, planning.ErrBusy), errors.Is(err, planning.ErrNotRetryable), errors.Is(err, brief.ErrStaleVersion):
 		return huma.Error409Conflict(err.Error())
 	}
 	h.d.Log.Error("request", "err", err)
@@ -100,7 +101,8 @@ func readiness(d Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if d.Ready != nil {
 			if err := d.Ready(r.Context()); err != nil {
-				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable", "error": err.Error()})
+				d.Log.Warn("not ready", "err", err) // the reason stays in the log, not in the response
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
 				return
 			}
 		}

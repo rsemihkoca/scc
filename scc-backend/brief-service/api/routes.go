@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"golang.org/x/time/rate"
 	"log/slog"
 	"net/http"
 
@@ -22,6 +23,9 @@ type Deps struct {
 	CRM      *crm.Reader
 	Ready    func(context.Context) error // nil error: the service can serve requests
 	Log      *slog.Logger
+	// Spend bounds the requests that call the AI (create, answer, replan): every one costs money
+	// and there is no login yet. Unset: no limit (tests).
+	Spend *rate.Limiter
 }
 
 func init() { huma.DefaultArrayNullable = false } // a list is never null (owner's rule)
@@ -46,7 +50,23 @@ func NewHandler(d Deps) http.Handler {
 	huma.Get(api, "/api/briefs/{id}", h.getBrief, op("get-brief", "A brief, its versions and its latest plan"))
 	huma.Post(api, "/api/briefs/{id}/answers", h.answerBrief, op("answer-brief", "Answer the open questions: a new version, planned again"))
 	huma.Post(api, "/api/briefs/{id}/replan", h.replanBrief, op("replan-brief", "Plan the latest version again"))
-	return mux
+	return limitSpend(d.Spend, mux)
+}
+
+// limitSpend answers 429 to AI-calling requests (every POST) beyond the limiter's rate.
+func limitSpend(l *rate.Limiter, next http.Handler) http.Handler {
+	if l == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && !l.Allow() {
+			w.Header().Set("Retry-After", "10")
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{"title": "Too Many Requests", "status": 429,
+				"detail": "Too many AI requests right now; wait a few seconds and try again."})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func op(id, summary string) func(*huma.Operation) {

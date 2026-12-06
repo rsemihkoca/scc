@@ -38,7 +38,21 @@ type Service struct {
 	Location   *time.Location   // the user's zone
 	Clock      func() time.Time // the reference moment of every plan
 	Log        *slog.Logger
+
+	running sync.Map // brief id -> struct{}: one planning attempt per brief at a time
 }
+
+// planTimeout bounds one attempt. Attempts are detached from the HTTP request: a refreshed page or
+// a closed tab does not cancel them, the result is stored and the next read shows it.
+const planTimeout = 2 * time.Minute
+
+// claim marks the brief as being planned; false if an attempt is already running.
+func (s *Service) claim(id int64) bool {
+	_, busy := s.running.LoadOrStore(id, struct{}{})
+	return !busy
+}
+
+func (s *Service) release(id int64) { s.running.Delete(id) }
 
 // View is a brief with its versions and its latest plan. Plan is always set.
 type View struct {
@@ -49,11 +63,17 @@ type View struct {
 
 // Create checks the marketer's text with the guard, stores the brief and plans it.
 func (s *Service) Create(ctx context.Context, text string) (View, error) {
+	text, err := brief.UserText(text)
+	if err != nil {
+		return View{}, err
+	}
 	now := s.Clock()
 	b, err := s.Briefs.Create(ctx, text, now, s.placeholder(now))
 	if err != nil {
 		return View{}, err
 	}
+	s.claim(b.ID) // a new brief: nobody else knows its id yet
+	defer s.release(b.ID)
 	if findings := guard.Scan(b.Text); len(findings) > 0 {
 		return s.record(ctx, b, Rejected{Reason: guardReason, Findings: findings, Feedback: planner.Feedback{}.OrEmpty()},
 			planner.Answer[string]{Model: "guard", Raw: "{}"}, now, time.Now())
@@ -61,10 +81,10 @@ func (s *Service) Create(ctx context.Context, text string) (View, error) {
 	return s.plan(ctx, b, nil)
 }
 
-// placeholder is the plan a brief has before its first planning attempt finishes.
+// placeholder is the plan a version has while its planning attempt runs.
 func (s *Service) placeholder(now time.Time) brief.PlanRecord {
-	raw, _ := MarshalOutcome(Failed{Error: "This brief has not been planned yet. Try again."})
-	return brief.PlanRecord{ReferenceAt: now, Status: StatusError, Model: "none", PromptVersion: planner.PromptVersion,
+	raw, _ := MarshalOutcome(Planning{Since: now.UTC()})
+	return brief.PlanRecord{ReferenceAt: now, Status: StatusPlanning, Model: "none", PromptVersion: planner.PromptVersion,
 		RawOutput: "", Result: raw, CreatedAt: now.UTC()}
 }
 
@@ -73,6 +93,10 @@ const guardReason = "The brief contains instructions to the system, asks to chan
 
 // Answer turns the answers into the brief's next version and plans it again.
 func (s *Service) Answer(ctx context.Context, id int64, req AnswerRequest) (View, error) {
+	if !s.claim(id) {
+		return View{}, ErrBusy
+	}
+	defer s.release(id)
 	b, err := s.Briefs.Get(ctx, id)
 	if err != nil {
 		return View{}, err
@@ -81,7 +105,7 @@ func (s *Service) Answer(ctx context.Context, id int64, req AnswerRequest) (View
 	if err != nil {
 		return View{}, err
 	}
-	if req.PlanID != last.ID {
+	if req.PlanID != last.ID || last.BriefVersion != b.Version {
 		return View{}, ErrStale
 	}
 	outcome, err := UnmarshalOutcome(last.Result)
@@ -100,7 +124,8 @@ func (s *Service) Answer(ctx context.Context, id int64, req AnswerRequest) (View
 	if utf8.RuneCountInString(next) > brief.MaxLength {
 		return View{}, badAnswer("with these answers the brief would be longer than %d characters; shorten your answers", brief.MaxLength)
 	}
-	b, err = s.Briefs.AddVersion(ctx, id, b.Version, next, brief.FromClarification, s.Clock())
+	now := s.Clock()
+	b, err = s.Briefs.AddVersion(ctx, id, b.Version, next, brief.FromClarification, now, s.placeholder(now))
 	if errors.Is(err, brief.ErrStaleVersion) {
 		return View{}, ErrStale
 	}
@@ -148,11 +173,15 @@ func (s *Service) answers(qs []QuestionView, in []AnswerInput) ([]brief.Answer, 
 				return nil, badAnswer("question %d has no option %d", a.Question, c.Index)
 			}
 			choice = q.Options[c.Index].BriefAddition
-		case TextChoice:
-			choice = strings.TrimSpace(c.Text)
-			if choice == "" {
-				return nil, badAnswer("question %d: write an answer or choose an option", a.Question)
+			if findings := guard.Scan(choice); len(findings) > 0 { // the AI's words become brief text too
+				return nil, badAnswer("question %d: this option cannot be used; write your own answer", a.Question)
 			}
+		case TextChoice:
+			cleaned, err := brief.UserText(c.Text)
+			if err != nil {
+				return nil, badAnswer("question %d: write an answer (at most %d characters) or choose an option", a.Question, brief.MaxLength)
+			}
+			choice = cleaned
 			if findings := guard.Scan(choice); len(findings) > 0 {
 				return nil, badAnswer("question %d: the answer contains %s (%q); only audience descriptions are accepted", a.Question, findings[0].Kind, findings[0].Phrase)
 			}
@@ -164,14 +193,24 @@ func (s *Service) answers(qs []QuestionView, in []AnswerInput) ([]brief.Answer, 
 	return out, nil
 }
 
-// Replan plans the latest version again (e.g. after the AI was unreachable).
+// Replan retries the latest version when its last attempt failed, or was left "planning" by a
+// stopped service. A brief with an answer (ready, questions, rejected) is not planned again: the
+// marketer's view of it does not change behind their back.
 func (s *Service) Replan(ctx context.Context, id int64) (View, error) {
+	if !s.claim(id) {
+		return View{}, ErrBusy
+	}
+	defer s.release(id)
 	b, err := s.Briefs.Get(ctx, id)
 	if err != nil {
 		return View{}, err
 	}
-	if b.Status == brief.Rejected {
-		return View{}, fmt.Errorf("%w: a rejected brief is final; write a new one", brief.ErrBadTransition)
+	last, err := s.Briefs.LatestPlan(ctx, id)
+	if err != nil {
+		return View{}, err
+	}
+	if last.Status != StatusError && last.Status != StatusPlanning { // planning, unclaimed: orphaned
+		return View{}, ErrNotRetryable
 	}
 	return s.plan(ctx, b, nil)
 }
@@ -200,6 +239,8 @@ func (s *Service) view(ctx context.Context, b brief.Brief) (View, error) {
 // plan runs one planning attempt on the brief's latest version and records it. known: rules
 // already written and counted for an exact brief text (see knownRules).
 func (s *Service) plan(ctx context.Context, b brief.Brief, known map[string]json.RawMessage) (View, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), planTimeout)
+	defer cancel()
 	start, now := time.Now(), s.Clock() // now: the one reference moment of this attempt
 	o, ans := s.decide(ctx, b, now, known)
 	return s.record(ctx, b, o, ans, now, start)
