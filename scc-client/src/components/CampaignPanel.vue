@@ -33,20 +33,27 @@ const edit = reactive<Message>({ sms: '', email_subject: '', email_body: '' })
 let sent: Message | undefined // what our save in flight sends
 let base: Message | undefined // the version the text here started from
 const conflict = ref(false)
-const same = (a: Message, b: Message) => a.sms === b.sms && a.email_subject === b.email_subject && a.email_body === b.email_body
+// The server writes the SMS in standard SMS characters (ş → s, D28): texts are compared as it
+// will store them, so our own save coming back folded is ours, not someone else's (evaluation 4).
+const fold = (t: string) => {
+  const f = details.value?.specs.find((x) => x.field === 'sms')?.fold ?? {}
+  return [...t].map((c) => f[c] ?? c).join('')
+}
+const same = (a: Message, b: Message) =>
+  fold(a.sms) === fold(b.sms) && a.email_subject === b.email_subject && a.email_body === b.email_body
 watch(latest, (m) => {
   if (!m) return
   const ours = !!sent && same(m, sent) // our own save came back
   const untouched = !base || same(edit, base)
-  if (!ours && untouched) Object.assign(edit, m) // theirs (or the first load), nothing typed here: shown
+  if (ours && same(edit, sent!)) Object.assign(edit, m) // nothing typed since: show it as it is stored
+  else if (!ours && untouched) Object.assign(edit, m) // theirs (or the first load), nothing typed here: shown
   else if (!ours && !same(edit, m)) conflict.value = true // theirs, and typing here not saved: ask
   base = { ...m }
   sent = undefined
 }, { immediate: true })
 function keepMine(): void { conflict.value = false; save() }
 function takeTheirs(): void { if (latest.value) Object.assign(edit, latest.value); conflict.value = false }
-const changed = computed(() => !!latest.value && (edit.sms !== latest.value.sms ||
-  edit.email_subject !== latest.value.email_subject || edit.email_body !== latest.value.email_body))
+const changed = computed(() => !!latest.value && !same(edit, latest.value))
 
 // Generation: what the model has written so far, shown in the previews as it arrives.
 type Writing = { kind: 'idle' } | { kind: 'writing'; draft: Partial<Message>; notes: string[] } | { kind: 'failed'; error: string }

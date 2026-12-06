@@ -77,7 +77,7 @@ Kullanıcının kararı.
 
 ## D09 · Tek ortam, tek repo
 Kullanıcının kararı.
-- Karar: Tek ortam bu Mac (docker compose, hot reload). Coolify ve uzak ortamlar kullanılmıyor. Tek repo `rsemihkoca/scc`. Anahtar `.env`'den okunur (case'in istediği gibi); sops/`scc-infra` 6 Aralık'ta kaldırıldı.
+- Karar: Geliştirme ortamı yerel docker compose (hot reload); yayın için `docker-compose.prod.yml` (distroless, nginx), AI bütçesi D25'teki gibi ayrı. Tek repo `rsemihkoca/scc`. Anahtar `.env`'den okunur (case'in istediği gibi); sops/`scc-infra` 6 Aralık'ta kaldırıldı.
 
 ## D10 · Hazır, güvenilir açık kaynak bileşen > kendi yazdığımız
 Kullanıcının kararı. Mimari ilke.
@@ -87,7 +87,7 @@ Kullanıcının kararı. Mimari ilke.
 
 ## D11 · Brief servisinin kütüphaneleri
 Kullanıcının kararı (araştırma: 4 Aralık).
-- HTTP + API sözleşmesi: Huma v2 (tipli handler'lar, istek doğrulama, OpenAPI). Canlı durum ve LLM akışı: Huma SSE.
+- HTTP + API sözleşmesi: Huma v2 (tipli handler'lar, istek doğrulama, OpenAPI). LLM akışı (mesaj yazımı): Huma SSE; gönderim durumu sorgulamayla (D41).
 - Config: caarlos0/env (tek tipli Config struct). Log: slog. Metrics: Prometheus client_golang. Health: /healthz, /readyz.
 - Rate limit: golang.org/x/time/rate.
 - Test: testify/require; LLM için elle yazılmış sahte adapter.
@@ -140,15 +140,15 @@ Kullanıcının kararı (6 Aralık).
 - Bir brief'ten tek kampanya çıkar (`UNIQUE(brief_id)`); ikinci oluşturma mevcut kampanyayı döner.
 - Kitle hiçbir zaman önceki bir hesaplamadan alınmaz: her plan ve onay anında kural CRM'e karşı yeniden sayılır (izinler, şehirler, davranışlar değişir). Onayda yeniden sayılan sonuç dondurulur (D17); ekranda planlamadaki sayıyla farkı gösterilir.
 
-## D20 · Aynı kişiye aynı gün başka kampanya: engel yok
+## D20 · Aynı kişiye aynı gün başka kampanya: engel yok (aynı mesaj hariç, D45)
 Case'e göre değerlendirildi (6 Aralık): case'in kuralı "aynı kişiye aynı mesaj iki kez gitmez"; frekans sınırı istemiyor.
-- Karar: Aynı mesajın iki kez gitmemesi kampanya + kişi + kanal tekilliğiyle garanti edilir. Farklı kampanyalar arasında frekans sınırı yok; çekirdek akışa ek karmaşıklık getirmemek için uyarı da şimdilik yok.
+- Karar: Aynı mesajın iki kez gitmemesi kampanya içinde kampanya + kişi + kanal tekilliğiyle, kampanyalar arasında mesaj talebiyle (D45) garanti edilir. Farklı kampanyalar arasında frekans sınırı yok; çekirdek akışa ek karmaşıklık getirmemek için uyarı da şimdilik yok.
 - İleride: onay ekranında "bu kişilerden N'i son 24 saatte başka bir kampanya aldı" bilgisi (Fable önerisi).
 
 ## D21 · Restate kullanılmıyor
 - Restate (dayanıklı yürütme) brief planlamasında şunları kendiliğinden verirdi: brief başına tek yazıcı (virtual object, bizim kilidimiz), her AI çağrısının günlüğe yazılması (servis çökerse kaldığı adımdan devam, ödenmiş çağrı tekrar edilmez), "planlanıyor" durumunun ve yarım kalan planı yeniden başlatmanın ücretsiz gelmesi. Gönderimde de duraklat/devam/dur için uygun.
-- Ayrıntılı araştırma (6 Aralık, `scc-docs/research/2026-12-06-restate.md`): Restate'te saniye başına hız sınırı yok (sadece eşzamanlılık sınırı), yan etkiler tam olarak bir kez değil (idempotency anahtarı yine şart), lisans BSL, gönderimde ikinci bir doğruluk kaynağı yaratır. Gönderim için outbox daha basit; planlama için uygun ama şart değil.
-- Elendi (kullanıcının kararı, 6 Aralık): ciddi bir basitlik ve kod azalması getirmiyor. Planlamada verdiği şeyler (kilit, "planlanıyor" durumu, yeniden deneme) yazılmış ve test edilmiş durumda; gönderimde de sorumlulukları üstlenmiyor (bkz. D27). Ayrı bir sunucu, SDK modeli ve deterministik tekrar kuralları ekler; değerlendirenin de bunu öğrenmesi gerekir. Bir marka = bir servis örneği olduğu için süreç içi kilit + Postgres'te saklanan "planning" durumu + outbox aynı garantileri bu ölçekte veriyor. Gönderim birden fazla örneğe çıkarsa yeniden değerlendirilir.
+- Ayrıntılı araştırma (6 Aralık, `scc-docs/research/2026-12-06-restate.md`): Restate'te saniye başına hız sınırı yok (sadece eşzamanlılık sınırı), yan etkiler tam olarak bir kez değil (idempotency anahtarı yine şart), lisans BSL, gönderimde ikinci bir doğruluk kaynağı yaratır. Gönderim için Postgres'te bir kuyruk daha basit; planlama için uygun ama şart değil.
+- Elendi (kullanıcının kararı, 6 Aralık): ciddi bir basitlik ve kod azalması getirmiyor. Planlamada verdiği şeyler (kilit, "planlanıyor" durumu, yeniden deneme) yazılmış ve test edilmiş durumda; gönderimde de sorumlulukları üstlenmiyor (bkz. D27). Ayrı bir sunucu, SDK modeli ve deterministik tekrar kuralları ekler; değerlendirenin de bunu öğrenmesi gerekir. Bir marka = bir servis örneği olduğu için süreç içi kilit + Postgres'te saklanan "planning" durumu + River (D27; işler durum değişikliğiyle aynı transaction'da) aynı garantileri bu ölçekte veriyor. Gönderim birden fazla örneğe çıkarsa yeniden değerlendirilir.
 
 ## D22 · AI'ın hesap verebilirliği: açık > örtük
 Kullanıcının kararı (6 Aralık). Mimari ilke.

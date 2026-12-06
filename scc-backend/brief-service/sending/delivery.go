@@ -68,7 +68,8 @@ func (d deliveries) load(ctx context.Context, id int64) (delivery, error) {
 }
 
 // mayHaveReached tells whether an earlier attempt of this delivery may have reached the person: the
-// provider accepted it, or its answer was lost (unreachable: the call may have gone through).
+// provider accepted it, or its answer was lost (unreachable: the call may have gone through). A
+// provider error (5xx) is an answer: not taken, so consent read now decides (evaluation 4).
 func (d deliveries) mayHaveReached(ctx context.Context, id int64) (bool, error) {
 	a := t.DeliveryAttempts
 	var n int64
@@ -244,7 +245,7 @@ func (d deliveries) progress(ctx context.Context, campaignID int64) (Progress, e
 // attempt keeps one provider call for good (delivery_attempts; River's job rows are deleted after
 // their retention). A failure to write it is logged: the send goes on (its result is in the row).
 func (d deliveries) attempt(ctx context.Context, id int64, channel string, n int, o Outcome, took time.Duration, now time.Time) {
-	kind, detail := "unreachable", ""
+	kind, detail := "provider_error", ""
 	switch o := o.(type) {
 	case Accepted:
 		kind, detail = "accepted", o.ID
@@ -254,6 +255,9 @@ func (d deliveries) attempt(ctx context.Context, id int64, channel string, n int
 		kind, detail = "rejected", o.Detail
 	case Unreachable:
 		detail = o.Err.Error()
+		if o.Lost {
+			kind = "unreachable" // the answer was lost: it may have been delivered
+		}
 	}
 	observe.ProviderCalls.WithLabelValues(channel, kind).Observe(took.Seconds())
 	a := t.DeliveryAttempts
@@ -261,4 +265,12 @@ func (d deliveries) attempt(ctx context.Context, id int64, channel string, n int
 		VALUES(id, n, kind, detail, took.Milliseconds(), now.UTC(), observe.TraceID(ctx))); err != nil {
 		slog.WarnContext(ctx, "writing a provider call to the audit failed", "delivery_id", id, "outcome", kind, "err", err)
 	}
+}
+
+// isPending tells whether a delivery has not ended yet.
+func (d deliveries) isPending(ctx context.Context, id int64) (bool, error) {
+	dl := t.Deliveries
+	var n int64
+	err := briefdb.Scan(ctx, d.db, pg.SELECT(pg.COUNT(pg.STAR)).FROM(dl).WHERE(dl.ID.EQ(pg.Int(id)).AND(dl.Status.EQ(pg.String(string(Pending))))), &n)
+	return n > 0, err
 }

@@ -127,6 +127,15 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 		return w.wait(ctx, err)
 	}
 	if owner != d.ID {
+		// The other campaign's delivery may still be on its way (or fail and give the claim back):
+		// wait for it to end before calling this one a duplicate.
+		pending, err := w.s.rows.isPending(ctx, owner)
+		if err != nil {
+			return w.wait(ctx, err)
+		}
+		if pending {
+			return river.JobSnooze(w.s.cfg.PausePoll * 5)
+		}
 		return w.finish(ctx, job, d, SkippedDuplicate, "", fmt.Sprintf("this person already got the very same message (delivery %d, another campaign)", owner))
 	}
 

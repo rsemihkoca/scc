@@ -383,7 +383,8 @@ func TestA429HoldsTheWholeChannel(t *testing.T) {
 	// Without the hold each of the 40 sends over the provider's rate meets a 429, and again on every
 	// retry. With it, only what is already in flight when the first 429 lands can meet one: at most
 	// the campaign's workers (20). Measured: 3 to 12.
-	require.LessOrEqual(t, st.Totals.Throttled, e.cfg.WorkersPerCampaign, "429s bounded by what was in flight, not one per send")
+	// The hold starts at the third 429 (D44), so the bound is what was in flight plus those few.
+	require.LessOrEqual(t, st.Totals.Throttled, e.cfg.WorkersPerCampaign+10, "429s bounded by what was in flight, not one per send")
 }
 
 // D23: consent withdrawn after approval is checked right before the send: never sent.
@@ -670,4 +671,52 @@ func TestTheSameMessageFromTwoCampaignsGoesOnce(t *testing.T) {
 	require.Equal(t, 30, pa.Email.Sent+pb.Email.Sent, "and once by email")
 	require.Equal(t, 30, pa.SMS.SkippedDuplicate+pb.SMS.SkippedDuplicate)
 	require.Equal(t, 60, e.stats().Totals.Accepted, "the provider got 60 messages, not 120")
+}
+
+// A provider error (5xx) is an answer: the message was not taken. Consent withdrawn before the retry
+// wins: the delivery is skipped, never sent (evaluation 4 found the retry sending).
+func TestConsentWithdrawnAfterAProviderErrorIsSkipped(t *testing.T) {
+	cfg := reliable
+	cfg.FailRate = 1 // every call answers 500
+	e := newSendEnv(t, cfg, func(c *sending.Config) { c.MaxAttempts, c.Backoff = 5, 300*time.Millisecond })
+	s := e.start()
+	ctx := context.Background()
+	id := e.campaign(s, []string{"sms"}, people(1)...)
+	require.Eventually(t, func() bool { return e.stats().Totals.Failed >= 1 }, 5*time.Second, 20*time.Millisecond)
+	_, err := e.crm.Exec(ctx, `UPDATE crm.consents SET status = 'denied'`)
+	require.NoError(t, err)
+	p := e.waitFinal(s, id, 15*time.Second)
+	require.Equal(t, 1, p.SMS.SkippedNoConsent)
+	require.Zero(t, e.stats().Totals.Accepted)
+}
+
+// A stopped campaign gives back the claims of messages it never sent: another campaign with the
+// same message then reaches those people (evaluation 4 found them skipped as "already got it").
+func TestAStoppedCampaignReleasesWhatItDidNotSend(t *testing.T) {
+	cfg := reliable
+	cfg.FailRate = 1 // the provider answers 500 to everything: claims taken, nothing sent
+	e := newSendEnv(t, cfg, func(c *sending.Config) { c.Backoff, c.MaxBackoff = 10*time.Second, 10*time.Second })
+	s := e.start()
+	ctx := context.Background()
+	a := e.approved([]string{"sms"}, people(5)...)
+	b := e.sameAudience(a)
+	require.NoError(t, pgx.BeginFunc(ctx, e.brief, func(tx pgx.Tx) error { return s.EnqueueTx(ctx, tx, a) }))
+	claims := func() (n int) {
+		require.NoError(t, e.brief.QueryRow(ctx, `SELECT count(*) FROM message_claims`).Scan(&n))
+		return n
+	}
+	require.Eventually(t, func() bool { return claims() == 5 }, 5*time.Second, 20*time.Millisecond)
+	_, err := s.StopCampaign(ctx, a)
+	require.NoError(t, err)
+	require.Zero(t, claims(), "claims of cancelled, never-sent deliveries are released")
+
+	ok, _ := json.Marshal(reliable) // the provider is back
+	for _, url := range e.providers {
+		res, err := http.Post(url+"/reset", "application/json", bytes.NewReader(ok))
+		require.NoError(t, err)
+		res.Body.Close()
+	}
+	require.NoError(t, pgx.BeginFunc(ctx, e.brief, func(tx pgx.Tx) error { return s.EnqueueTx(ctx, tx, b) }))
+	p := e.waitFinal(s, b, 10*time.Second)
+	require.Equal(t, 5, p.SMS.Sent, "the other campaign reaches them")
 }

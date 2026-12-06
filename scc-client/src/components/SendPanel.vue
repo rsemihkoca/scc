@@ -34,6 +34,10 @@ function holdOf(name: string): string {
   return `the provider is saturated: nothing new is sent until ${time} (wait ${h.wait} of ${h.of}; after the last, sending pauses)`
 }
 
+// A campaign that ended with failures does not look like a clean one.
+const failed = computed(() => (p.value ? p.value.sms.failed + p.value.email.failed : 0))
+const statusLabel = computed(() => (p.value?.status === 'completed' && failed.value ? `completed · ${fmt(failed.value)} failed` : p.value?.status ?? ''))
+
 // Sends per second, from the last two polls.
 const rate = ref(0)
 let last = { at: 0, sent: 0 }
@@ -75,13 +79,15 @@ const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.v
 </script>
 
 <template>
+  <UAlert v-if="progress.isError.value && !p" color="error" variant="subtle" icon="i-lucide-circle-alert"
+    title="The sending status cannot be read right now" :description="errorText(progress.error.value)" />
   <UCard v-if="p" :ui="{ header: 'px-4 py-2.5', body: 'p-4' }">
     <template #header>
       <div class="flex items-center justify-between gap-3">
         <span class="font-semibold">Sending</span>
         <div class="flex items-center gap-2">
           <span v-if="p.status === 'sending'" class="text-xs text-muted tabular-nums">{{ rate }}/s</span>
-          <UBadge :label="p.status" :color="campaignTone[p.status]" variant="subtle" />
+          <UBadge :label="statusLabel" :color="failed && p.status === 'completed' ? 'warning' : campaignTone[p.status]" variant="subtle" />
         </div>
       </div>
     </template>

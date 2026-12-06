@@ -96,7 +96,7 @@ func (s *Sender) List(ctx context.Context, campaignID int64, f Filter) (Page, er
 // Attempt is one provider call of a delivery.
 type Attempt struct {
 	Attempt    int       `json:"attempt" db:"attempt"`
-	Outcome    string    `json:"outcome" db:"outcome" enum:"accepted,throttled,rejected,unreachable"`
+	Outcome    string    `json:"outcome" db:"outcome" enum:"accepted,throttled,rejected,provider_error,unreachable"`
 	Detail     string    `json:"detail" db:"detail"`
 	DurationMS int       `json:"duration_ms" db:"duration_ms"`
 	At         time.Time `json:"at" db:"at"`

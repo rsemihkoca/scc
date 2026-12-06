@@ -236,3 +236,11 @@ Built in its own worktree and compose project (`docker compose -p scc-sending`) 
 - End to end in the separate stack: replayed brief → campaign → edited messages → review → approve → `completed`, 69 SMS + 81 email, provider max per key 1.
 
 **Decisions taken without asking:** queue per campaign (not per channel); `cancelled` as a sixth delivery status (stop needs it); unknown contact at send time counts as no consent (fail closed); River tables migrated by the owner role at startup; tests reset the shared mock provider and give it its defaults back.
+
+## Rounds 11–14 — the whole flow, reviews, evaluations 2–4 (6 Dec)
+
+- **Flow:** sending page with live progress and deliveries; approval freezes, the marketer starts (D40); polling for status, SSE for messages (D41); unread marker for briefs answered while away; 13 email variables from the CRM; AI options scoped to the channel the request is about.
+- **Reviews:** three parallel bug hunts (security, UI, scale/case-fit) and evaluations 3 (Fable 79, GPT 84) and 4 (Fable 83). Fixed from them: the client build in `make test`; CSRF on body-less POSTs and DNS rebinding (D42); consent read after the waits; a delivery that may have reached the person is not "skipped" (D43), and a provider 5xx no longer counts as "may have reached" (evaluation 4); approval binds to the version on screen; start cannot leave a campaign "sending" without jobs; graceful shutdown; prompt versions in the replay key, the five examples recorded and tested without a key.
+- **429 (D44):** one 429 re-queues only its message; a saturated channel (429s as a pattern) waits 1, 5, 10 minutes, then sending pauses by itself until the marketer resumes. Measured: ~20/s per channel with the old hold, ~85/s now (evaluation 4).
+- **Two marketers (D45):** the very same message never reaches a person twice across campaigns (a claim per person, channel and text, released by a stop or a send that reached no one); concurrent edits of one draft show a conflict instead of overwriting.
+- **Decisions taken without asking:** the saturation thresholds (3 in a second, 1 in 10 calls), the 2-minute quiet reset, 5 s draft polling, first recording wins within a prompt version, `provider_error` as its own attempt outcome.

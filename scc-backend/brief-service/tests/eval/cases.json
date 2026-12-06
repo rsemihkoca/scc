@@ -192,6 +192,7 @@
     "id": "R-ONE-FIELD-LIST",
     "source": "evaluation 3",
     "brief": "İzmir veya Ankara'da yaşayan ve son 3 ayda makyaj ya da parfüm alan müşterilere yeni sezonu duyur.",
-    "want": "ready"
+    "want": "clarify",
+    "note": "two cities are one condition (no question about them); two categories for one action are asked about (an event has one category)"
   }
 ]

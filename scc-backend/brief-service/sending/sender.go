@@ -434,6 +434,14 @@ func (s *Sender) StopCampaign(ctx context.Context, campaignID int64) (Progress, 
 			WHERE(dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Pending)))))); err != nil {
 			return err
 		}
+		// The cancelled deliveries give their claims back (D45), unless a call of theirs may have
+		// reached the person: another campaign with the same message may then send it.
+		mc, a := t.MessageClaims, t.DeliveryAttempts
+		reached := pg.SELECT(a.ID).FROM(a).WHERE(a.DeliveryID.EQ(mc.DeliveryID).AND(a.Outcome.IN(pg.String("accepted"), pg.String("unreachable"))))
+		cancelled := pg.SELECT(dl.ID).FROM(dl).WHERE(dl.CampaignID.EQ(pg.Int(campaignID)).AND(dl.Status.EQ(pg.String(string(Cancelled)))))
+		if _, err := briefdb.Exec(ctx, tx, mc.DELETE().WHERE(mc.DeliveryID.IN(cancelled).AND(pg.NOT(pg.EXISTS(reached))))); err != nil {
+			return err
+		}
 		return s.river.QueueResumeTx(ctx, tx, queueOf(campaignID), nil) // its jobs drain as no-ops
 	})
 	if err != nil {
