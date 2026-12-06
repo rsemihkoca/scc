@@ -31,7 +31,7 @@ const rows = computed(() => list.data.value?.pages.flatMap((p) => p.rows) ?? [])
 
 // The next page loads by itself when the list is scrolled near its end (no "More" to click).
 const scroller = ref<HTMLElement>()
-useInfiniteScroll(scroller, () => list.fetchNextPage(), {
+useInfiniteScroll(scroller, async () => { await list.fetchNextPage() }, {
   distance: 200,
   canLoadMore: () => !!list.hasNextPage.value && !list.isFetchingNextPage.value,
 })

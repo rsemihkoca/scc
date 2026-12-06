@@ -99,7 +99,22 @@ HTML. They are visible in the deliveries list; no real key or secret is in the d
 
 ## Not done
 
-- Users and login (the acting user is read from `X-User` until there is one).
+- Users and login: there is no acting user yet (approvals record no person). Until there is one, the UI
+  listens on 127.0.0.1 only, the API refuses cross-site browser requests (a page elsewhere cannot start a
+  send) and the production nginx serves only its own host name (DNS rebinding).
+
+## Known limits (beyond this case's scale)
+
+- **One sender process.** The per-channel limit (95/s) and the 429 hold live in the process; two replicas
+  would send ~190/s per channel, and a campaign is worked by the process that started it (or the next one
+  that starts). More than one instance needs one sender owner (a Postgres advisory lock) or a shared token
+  bucket. The compose runs one.
+- **Very large campaigns.** Approval freezes all recipients and starting enqueues all jobs, each in one
+  transaction: fine for this CRM (10,000 people), slow at millions. The next step is freezing and
+  enqueueing in pages (a feeder job).
+- **The input guard is a first filter, not the defence.** It refuses obvious injection phrasing; what
+  actually holds is that the model can only return a strictly typed rule or checked messages, validated
+  against this CRM's values, compiled to parameterized SQL and run by a read-only role.
 - Scheduled sends, A/B tests, per-language content.
 
 ## AI sessions: redaction and use

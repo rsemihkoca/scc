@@ -33,6 +33,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
+	"github.com/riverqueue/river/rivertype"
 	"golang.org/x/time/rate"
 
 	"scc/brief-service/campaign"
@@ -180,6 +181,7 @@ func (s *Sender) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	go s.sweepEvery(ctx, time.Minute)
 	for _, id := range ids {
 		// Every pending delivery gets its job back if it lost it (a job River gave up on while a
 		// database was down): unique by delivery, so a delivery with a live job is skipped.
@@ -188,6 +190,53 @@ func (s *Sender) Start(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// sweepEvery removes the queues of finished campaigns (completed or stopped, no job left): a queue
+// costs a poller and its workers for as long as it exists, and campaigns only accumulate.
+func (s *Sender) sweepEvery(ctx context.Context, every time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			s.SweepFinished(ctx)
+		}
+	}
+}
+
+// SweepFinished removes the finished campaigns' queues now and says how many it removed.
+func (s *Sender) SweepFinished(ctx context.Context) int {
+	removed := 0
+	c := t.Campaigns
+	s.queues.Range(func(key, _ any) bool {
+		name := key.(string)
+		var id int64
+		if _, err := fmt.Sscanf(name, "campaign_%d", &id); err != nil {
+			return true
+		}
+		var final int64
+		err := briefdb.Scan(ctx, s.db, pg.SELECT(pg.COUNT(pg.STAR)).FROM(c).WHERE(c.ID.EQ(pg.Int(id)).
+			AND(c.Status.IN(pg.String(string(campaign.Completed)), pg.String(string(campaign.Stopped))))), &final)
+		if err != nil || final == 0 {
+			return true
+		}
+		left, err := s.river.JobList(ctx, river.NewJobListParams().Queues(name).First(1).
+			States(rivertype.JobStateAvailable, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled))
+		if err != nil || len(left.Jobs) > 0 {
+			return true
+		}
+		if err := s.river.Queues().Remove(ctx, name); err != nil {
+			s.log.WarnContext(ctx, "removing a finished campaign's queue", "queue", name, "err", err)
+			return true
+		}
+		s.queues.Delete(name)
+		removed++
+		return true
+	})
+	return removed
 }
 
 // Stop lets running sends finish, then stops.

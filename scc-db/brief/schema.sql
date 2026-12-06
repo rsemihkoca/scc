@@ -102,6 +102,12 @@ CREATE TABLE deliveries (
   UNIQUE (campaign_id, contact_id, channel)
 );
 CREATE INDEX deliveries_campaign_status ON deliveries (campaign_id, status);
+-- The progress per channel and status (polled every second while sending).
+CREATE INDEX deliveries_campaign_channel_status ON deliveries (campaign_id, channel, status);
+-- The deliveries list, newest first, page by page.
+CREATE INDEX deliveries_campaign_id ON deliveries (campaign_id, id);
+-- What is left to send: the pending-deliveries gauge, starting and completing a campaign.
+CREATE INDEX deliveries_pending ON deliveries (campaign_id) WHERE status = 'pending';
 
 -- Every call to a provider for a delivery, kept for good (River's job rows are deleted after their
 -- retention): what was tried, when, and what came back. Debugging and audit read this.

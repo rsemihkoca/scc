@@ -1,6 +1,13 @@
 # Production: the built client, and everything else the dev server proxies, forwarded to the API.
+# Only requests for this host are served (DNS rebinding: a hostile name pointed at 127.0.0.1 gets
+# nothing); SCC_HOST adds the public name when deployed (the default is local only).
+server {
+  listen 8080 default_server;
+  return 444;
+}
 server {
   listen 8080;
+  server_name localhost 127.0.0.1 ${SCC_HOST};
   root /usr/share/nginx/html;
 
   location ~ ^/(api|healthz|readyz|openapi\.json|docs)(/|$) {

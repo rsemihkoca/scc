@@ -2,7 +2,7 @@
 // The campaign of a brief whose audience is ready: write the messages (the AI streams them into
 // the previews) and edit them, one row per channel: how it looks on the left, its text on the
 // right. Every change is saved by itself a moment after typing stops. Next opens the review.
-import { computed, nextTick, reactive, ref, toRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, toRef, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { api, errorText, type Alternatives, type CampaignDetails, type Message } from '@/api'
 import { generate } from '@/generate'
@@ -89,6 +89,22 @@ function save(): void {
   action.mutate(() => api.editMessages(c.campaign.id, c.campaign.message_version, { ...edit }))
 }
 watch(edit, () => { clearTimeout(timer); timer = setTimeout(save, 1000) })
+
+// Saves now what is waiting for the debounce, and waits for it (at most 5 s): true when saved.
+async function flush(): Promise<boolean> {
+  clearTimeout(timer)
+  for (let i = 0; i < 50 && (changed.value || action.isPending.value); i++) {
+    if (!action.isPending.value) save()
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  return !changed.value
+}
+// Leaving the page (another step, another brief) saves what was typed; closing the tab with an
+// edit not saved yet asks first.
+onBeforeUnmount(() => { clearTimeout(timer); save() })
+const warnOnClose = (e: BeforeUnloadEvent) => { if (changed.value) e.preventDefault() }
+onMounted(() => window.addEventListener('beforeunload', warnOnClose))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', warnOnClose))
 const saveState = computed(() => action.isPending.value ? 'Saving…' : changed.value ? 'Not saved yet' : 'Saved')
 
 // Placeholders the text may use, inserted where the cursor is (the spec lists them; today only
@@ -145,7 +161,11 @@ const request = ref('')
 async function ask(): Promise<void> {
   const c = details.value
   if (!c || asking.value.kind === 'asking') return // once
+  // Options are written from the saved text: an edit not saved yet is saved first, and a text that
+  // cannot be saved (empty, unknown variable) is fixed first, so Apply never wipes what was typed.
+  if (unsaved.value) { asking.value = { kind: 'failed', error: `${unsaved.value}. Fix it first: the options are written from your text.` }; return }
   asking.value = { kind: 'asking' }
+  if (!(await flush())) { asking.value = { kind: 'failed', error: 'Your last edit could not be saved yet; try again in a moment.' }; return }
   picked.sms = -1
   picked.email = -1
   try {
@@ -186,8 +206,6 @@ const notice = computed<string>(() => {
   if (action.isError.value) return errorText(action.error.value)
   return ''
 })
-// Notes on one channel's texts, shown above its section: limits and what approval would refuse.
-const sectionNotes = (fields: readonly (keyof Message)[]) => problems.value.filter((p) => fields.includes(p.field as keyof Message)).map((p) => p.message)
 // Preview mode, and one text at a time in edit mode (double-click it; Escape or clicking away ends).
 const editing = ref<keyof Message | ''>('')
 function startEdit(f: keyof Message): void {

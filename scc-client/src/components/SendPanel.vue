@@ -20,7 +20,10 @@ const progress = useQuery({
 const p = computed(() => progress.data.value)
 
 // The campaign's status changes here: keep the rest of the page (steps, badges) in step.
-watch(() => p.value?.status, () => qc.invalidateQueries({ queryKey: keys.campaign(props.briefId) }))
+watch(() => p.value?.status, () => {
+  qc.invalidateQueries({ queryKey: keys.campaign(props.briefId) })
+  qc.invalidateQueries({ queryKey: ['deliveries', props.campaignId] }) // the last rows, now final
+})
 
 // Sends per second, from the last two polls.
 const rate = ref(0)

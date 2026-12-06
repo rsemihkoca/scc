@@ -89,7 +89,16 @@ func (w *worker) Work(ctx context.Context, job *river.Job[SendArgs]) (err error)
 	case err != nil:
 		return w.wait(ctx, err)
 	case !who.Consent:
-		return w.finish(ctx, job, d, SkippedNoConsent, "", "no "+d.Channel+" consent at send time")
+		// A message that may already have gone out (an accepted call whose result was not written,
+		// an answer lost on the way) is not "skipped": the same idempotency key asks the provider
+		// again and it answers with what it did the first time; nothing new is delivered.
+		reached, err := w.s.rows.mayHaveReached(ctx, d.ID)
+		if err != nil {
+			return w.wait(ctx, err)
+		}
+		if !reached {
+			return w.finish(ctx, job, d, SkippedNoConsent, "", "no "+d.Channel+" consent at send time")
+		}
 	case !validAddress(d.Channel, who.Address):
 		// The address itself stays in the CRM (no personal data in the brief database, D24).
 		return w.finish(ctx, job, d, SkippedInvalidAddress, "", map[string]string{

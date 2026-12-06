@@ -65,6 +65,16 @@ func (d deliveries) load(ctx context.Context, id int64) (delivery, error) {
 	return x, err
 }
 
+// mayHaveReached tells whether an earlier attempt of this delivery may have reached the person: the
+// provider accepted it, or its answer was lost (unreachable: the call may have gone through).
+func (d deliveries) mayHaveReached(ctx context.Context, id int64) (bool, error) {
+	a := t.DeliveryAttempts
+	var n int64
+	err := briefdb.Scan(ctx, d.db, pg.SELECT(pg.COUNT(pg.STAR)).FROM(a).
+		WHERE(a.DeliveryID.EQ(pg.Int(id)).AND(a.Outcome.IN(pg.String("accepted"), pg.String("unreachable")))), &n)
+	return n > 0, err
+}
+
 // finishTx gives a pending delivery its final status (only once: a delivery already final is left
 // as it is) and completes the campaign if it was its last pending one.
 //

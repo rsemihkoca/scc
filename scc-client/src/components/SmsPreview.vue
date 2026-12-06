@@ -17,7 +17,8 @@ defineEmits<{ edit: [] }>()
     <div class="flex-1 min-h-0 overflow-auto flex flex-col justify-end">
       <!-- The whole bubble is the text's place: a double-click anywhere on it edits it. -->
       <div class="self-start max-w-[90%] cursor-text select-none rounded-2xl rounded-bl-sm bg-accented px-3 py-2 text-sm whitespace-pre-wrap text-highlighted"
-        title="Double-click to edit" @dblclick="$emit('edit')">
+        title="Double-click (or Enter) to edit" tabindex="0" role="button" aria-label="Edit the SMS"
+        @dblclick="$emit('edit')" @keydown.enter.prevent="$emit('edit')">
         <slot name="text">
           <span>
             <template v-for="(part, i) in shown" :key="i"><span :class="{ 'text-primary font-medium': part.name }">{{ part.text }}</span></template>

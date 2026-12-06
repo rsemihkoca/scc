@@ -17,7 +17,7 @@ const short = (text: string): string => { const t = briefParts(text).said; retur
     @update:open="(o: boolean) => { if (!o) deleting = { kind: 'none' } }">
     <template #body>
       <p v-if="deleting.kind === 'brief'" class="text-sm">
-        Brief #{{ deleting.entry.id }} “{{ short(deleting.entry.text) }}” leaves the list. Its plans, campaign and sends are kept for the record.
+        Brief “{{ short(deleting.entry.text) }}” leaves the list. Its plans, campaign and sends are kept for the record.
       </p>
       <p v-else-if="deleting.kind === 'folder'" class="text-sm">
         “{{ deleting.folder.name }}” is removed; its {{ inFolder(deleting.folder.id) }} briefs stay, outside any folder.

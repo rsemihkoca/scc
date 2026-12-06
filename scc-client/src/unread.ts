@@ -2,7 +2,7 @@
 // planned is watched; if its plan finishes while another page is open, it is marked unread (a
 // purple dot in the sidebar) until it is opened. Kept in localStorage, so a reload keeps it.
 import { reactive, watch } from 'vue'
-import { api } from '@/api'
+import { api, ApiError } from '@/api'
 
 const load = (key: string): string[] => {
   try { return JSON.parse(localStorage.getItem(key) ?? '[]') as string[] } catch { return [] }
@@ -25,8 +25,8 @@ async function poll(): Promise<void> {
         watched.delete(uid)
         unread.add(uid)
       }
-    } catch {
-      watched.delete(uid) // gone (deleted): nothing to tell
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) watched.delete(uid) // gone (deleted): nothing to tell
     }
   }
 }
