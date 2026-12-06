@@ -1,0 +1,5 @@
+# Build context of the brief-service image: only the Go sources it compiles.
+**/tests
+**/*_test.go
+**/.air*
+**/tmp

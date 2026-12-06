@@ -213,3 +213,10 @@ Kullanıcının kararı (6 Aralık).
 - Testler aynı dosyadan boş veritabanı kurar (tek kaynak).
 - CRM şeması müşterinindir (D24): ona migration uygulamayız; seed'in init SQL'i yalnızca yerel kopyamız içindir.
 - Elendi: goose / golang-migrate (sıralı, elle yazılan SQL migration'ları).
+
+## D36 · İmajlar: geliştirme ve üretim ayrı hedefler
+Kullanıcının isteği (6 Aralık: "docker boyutları").
+- Her Dockerfile iki hedefli: `dev` (hot reload, kaynak bind-mount) ve `prod`.
+- brief-service: `dev` air'i ayrı bir aşamada derleyip yalnızca ikili dosyasını alır (air'in modül/derleme önbelleği imaja girmez): 767 → 393 MB. `prod`: statik Go ikilisi, distroless/nonroot: 32 MB.
+- client: `dev` oven/bun:1.4-alpine: 375 → 174 MB. `prod`: derlenmiş dosyalar nginx-unprivileged üzerinde, API'yi de o iletir (SSE için buffer kapalı): 94 MB.
+- `make prod` = `docker-compose.prod.yml` override (kaynak mount'u yok). Deploy (elitebook + cloudflared) bunu kullanır.

@@ -1,0 +1,14 @@
+# Production images (deploy): `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`.
+# No source mounts, no hot reload: the brief service is one static binary on distroless (~30 MB),
+# the client is the built files on nginx (~95 MB), which also forwards the API.
+services:
+  brief-service:
+    build: { context: ./scc-backend, dockerfile: brief-service/Dockerfile, target: prod }
+    volumes: !override
+      - ./scc-docs/ai-recordings:/ai-recordings # recorded AI answers are still kept and replayed (D18)
+  client:
+    build: { context: ./scc-client, target: prod }
+    environment: !reset {}
+    volumes: !reset []
+    ports: !override
+      - "127.0.0.1:${SCC_PORT:-5173}:8080"

@@ -58,7 +58,7 @@ services:
     restart: "no"
 
   brief-service:
-    build: ./scc-backend/brief-service
+    build: { context: ./scc-backend, dockerfile: brief-service/Dockerfile, target: dev }
     environment:
       BRIEF_DATABASE_URL: postgres://brief_app:brief-app-local-dev@brief-db:5432/brief?sslmode=disable
       CRM_SENDER_DATABASE_URL: postgres://crm_sender:crm-sender-local-dev@crm-db:5432/crm?sslmode=disable
@@ -83,7 +83,7 @@ services:
     restart: unless-stopped
 
   client:
-    build: ./scc-client
+    build: { context: ./scc-client, target: dev }
     environment:
       API_TARGET: http://brief-service:8080
       CHOKIDAR_USEPOLLING: "true"
