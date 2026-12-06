@@ -63,7 +63,7 @@ brief ──guard──▶ Claude: read ──▶ ready ──▶ Claude: rule (
 | `scc-backend/brief-service` | Go service (Huma): briefs, versions, planning with Claude, audience counts. |
 | `scc-client` | Vue 3 + Nuxt UI; TypeScript types generated from the service's OpenAPI (`make api-types`). |
 | `scc-db` | PostgreSQL per data owner: `crm` (the customer's data, read-only for us), `brief` (ours). Init SQL. |
-| `scc-seed` | Generates the CRM data: 10,000 contacts, ~180k events, consents (deterministic). |
+| `scc-db/crm/seed` | Generates the CRM data: 10,000 contacts, ~180k events, consents (deterministic). |
 | `scc-docs` | The case, work journal, review rounds and evaluations, recorded AI answers. |
 
 ## Read more

@@ -42,7 +42,7 @@ Kullanıcının kararı.
   - `scc-db/crm/`: CRM (tenant, contacts, events, consents). Veri platformunun verisi. Brief servisi buna salt okunur rolle (`crm_reader`) bağlanır; yazamaz, DB yetkisiyle zorlanır.
   - `scc-db/brief/`: brief servisinin kendi verisi.
 - Her DB'nin şeması ve verisi kendi `init/` klasöründe; Postgres boş volume'da bir kez çalıştırır. Şema tek yerde: testler de aynı dosyaları yükler.
-- CRM verisi `scc-seed` aracıyla üretilip repoya konur (`init/02-data.sql.gz`, `make crm-data`). Üretim sabit bir anchor'la yapılır (aynı girdi, aynı dosya); yükleme anında bütün tarihler o ana kaydırılır, "son 30 gün" kaymaz.
+- CRM verisi `scc-db/crm/seed` aracıyla üretilip repoya konur (`init/02-data.sql.gz`, `make crm-data`). Üretim sabit bir anchor'la yapılır (aynı girdi, aynı dosya); yükleme anında bütün tarihler o ana kaydırılır, "son 30 gün" kaymaz.
 - Şimdilik tek tenant (L'Oréal). Marka başına ayrı stack (D03) ikinci tenant geldiğinde kurulur.
 - Alternatifler: SQLite dosyası (kullanıcı istemedi); her açılışta veri basan seed container'ı (veri repoda görünmez, her ortamda yeniden üretilir).
 
@@ -52,7 +52,7 @@ Kullanıcının kararı.
 - Gerekçe: "customer" belirsizdi (bizim müşterimiz L'Oréal, onun müşterileri contact). Generic isimler her tenant için aynı.
 
 ## D07 · Kod yapısı: parçalı ve sade
-- Karar: Repo kökünde sadece sistemi kaldıran şeyler (docker-compose.yml, Makefile) ve dokümanlar. Her parça kendi klasöründe, kendi Dockerfile'ı ve kendi `go.mod`'u ile: `scc-backend/<servis>` (şimdilik `brief-service`), `scc-db`, `scc-seed`, `scc-client`, `scc-docs`.
+- Karar: Repo kökünde sadece sistemi kaldıran şeyler (docker-compose.yml, Makefile) ve dokümanlar. Her parça kendi klasöründe, kendi Dockerfile'ı ve kendi `go.mod`'u ile: `scc-backend/<servis>` (`brief-service`, mock SMS ve email provider'ları), `scc-db` (CRM seed'i dahil: `scc-db/crm/seed`), `scc-client`, `scc-docs`.
 - Go servisi içinde: `main.go` sadece config + elle bağlama (DI container yok), tüm endpoint'ler tek dosyada (`api/routes.go`), paketler özelliğe göre (`brief`, `crm`), statüler typed sabit (`brief.Status`) ve geçiş kuralları tek yerde.
 - Gerekçe: Hızlı okunur, hızlı review edilir; az kod, net sorumluluk. Kaynak: go.dev "Organizing a Go module", Mat Ryer "How I write HTTP services in Go after 13 years", Ben Johnson "Standard Package Layout".
 - Alternatif: `cmd/` + `internal/` katmanları, tek go.mod. Elendi: küçük bir servis için fazla katman.

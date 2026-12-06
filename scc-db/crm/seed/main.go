@@ -1,4 +1,4 @@
-// scc-seed generates a tenant's CRM data as a SQL file for the CRM database's init folder:
+// The seed generates a tenant's CRM data as a SQL file for the CRM database's init folder:
 //
 //	go run . -tenant loreal/tenant.json -out ../scc-db/crm/init/02-data.sql.gz
 //
@@ -22,7 +22,7 @@ func main() {
 	flag.Parse()
 
 	if err := run(*tenantPath, *outPath); err != nil {
-		fmt.Fprintln(os.Stderr, "scc-seed:", err)
+		fmt.Fprintln(os.Stderr, "seed:", err)
 		os.Exit(1)
 	}
 }

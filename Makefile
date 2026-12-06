@@ -34,8 +34,8 @@ migrate-plan: ## show what Atlas would change in the brief database to match scc
 logs:
 	docker compose logs -f --tail 50
 
-crm-data: ## regenerate the CRM data SQL from scc-seed/loreal/tenant.json (then: make reset-data dev)
-	cd scc-seed && go run . -tenant loreal/tenant.json -out ../scc-db/crm/init/02-data.sql.gz
+crm-data: ## regenerate the CRM data SQL from scc-db/crm/seed/loreal/tenant.json (then: make reset-data dev)
+	cd scc-db/crm/seed && go run . -tenant loreal/tenant.json -out ../init/02-data.sql.gz
 
 test: ## dsl + brief-service tests against real PostgreSQL, then a typed build of the client
 	docker compose up -d --wait crm-db brief-db
