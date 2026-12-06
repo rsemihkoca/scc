@@ -2,13 +2,14 @@
 // The one "are you sure?" of the library: deleting a brief or a folder.
 import { errorText } from '@/api'
 import { useLibrary } from '@/library'
+import { briefParts } from '@/brief'
 import { useBriefList } from '@/queries'
 
 defineProps<{ openId: number }>()
 const { deleting, action, confirmDelete } = useLibrary()
 const briefs = useBriefList()
 const inFolder = (id: number) => (briefs.data.value ?? []).filter((b) => b.folder_id === id).length
-const short = (text: string): string => (text.length > 60 ? text.slice(0, 60) + '…' : text)
+const short = (text: string): string => { const t = briefParts(text).said; return t.length > 60 ? t.slice(0, 60) + '…' : t }
 </script>
 
 <template>

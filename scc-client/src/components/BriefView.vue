@@ -6,12 +6,14 @@ import Questions from '@/components/Questions.vue'
 import AudiencePanel from '@/components/AudiencePanel.vue'
 import FlowPage from '@/components/FlowPage.vue'
 import { useLibrary } from '@/library'
+import { briefParts } from '@/brief'
 import PlanningProgress from '@/components/PlanningProgress.vue'
 
 const props = defineProps<{ view: BriefView }>()
 const result = computed(() => props.view.plan.outcome)
 const action = useBriefAction() // answer, retry, undo
 const { copyId } = useLibrary()
+const parts = computed(() => briefParts(props.view.brief.text))
 // Which channels the counted people must consent to.
 const consent = computed(() => {
   if (result.value.status !== 'ready') return ''
@@ -47,7 +49,16 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
             trailing-icon="i-lucide-arrow-right" size="sm" />
         </div>
       </template>
-      <p class="whitespace-pre-wrap line-clamp-2" :title="view.brief.text">{{ view.brief.text }}</p>
+      <p class="whitespace-pre-wrap line-clamp-2" :title="parts.said">{{ parts.said }}</p>
+      <!-- What clarification settled, as answers to questions, not as text glued to the brief. -->
+      <ul v-if="parts.clarified.length" class="mt-2 flex flex-col gap-1 text-sm">
+        <li v-for="(c, i) in parts.clarified" :key="i" class="flex items-baseline gap-2 min-w-0">
+          <UIcon name="i-lucide-circle-check" class="size-3.5 text-primary shrink-0 self-center" />
+          <span class="text-muted truncate shrink" :title="c.question">{{ c.question }}</span>
+          <UIcon name="i-lucide-arrow-right" class="size-3 text-dimmed shrink-0 self-center" />
+          <span class="text-highlighted font-medium shrink-0 max-w-[50%] truncate" :title="c.answer">{{ c.answer }}</span>
+        </li>
+      </ul>
       <p class="flex items-center gap-1.5 text-xs text-muted mt-2 min-w-0">
         <UTooltip text="Copy the brief id">
           <button type="button" class="flex items-center gap-1 font-mono hover:text-primary transition-colors shrink-0" @click="copyId(view.brief.uid)">
@@ -73,7 +84,8 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
         <summary class="cursor-pointer text-muted">Earlier versions ({{ view.versions.length - 1 }})</summary>
         <div v-for="v in view.versions.slice(0, -1)" :key="v.version" class="mt-2 border-s-2 border-default ps-3">
           <div class="text-xs text-muted">v{{ v.version }} · {{ v.source }}</div>
-          <p class="whitespace-pre-wrap">{{ v.text }}</p>
+          <p class="whitespace-pre-wrap">{{ briefParts(v.text).said }}</p>
+          <p v-for="(c, i) in briefParts(v.text).clarified" :key="i" class="text-xs text-muted">{{ c.question }} → {{ c.answer }}</p>
         </div>
       </details>
     </UCard>

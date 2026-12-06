@@ -4,6 +4,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { Entry } from '@/api'
 import { useLibrary } from '@/library'
+import { briefParts } from '@/brief'
 import { useBriefList } from '@/queries'
 
 defineProps<{ openId: number }>() // the open brief's internal id, 0 if none
@@ -34,7 +35,8 @@ watch(naming, async (n) => {
   const el = Array.isArray(nameInput.value) ? nameInput.value[0] : nameInput.value
   el?.inputRef?.focus()
 })
-const short = (text: string): string => (text.length > 60 ? text.slice(0, 60) + '…' : text)
+// The marketer's own words only: what clarification added is not part of the name.
+const short = (text: string): string => { const t = briefParts(text).said; return t.length > 60 ? t.slice(0, 60) + '…' : t }
 const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audience_ready: 'i-lucide-users', rejected: 'i-lucide-ban' } as const
 </script>
 

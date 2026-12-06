@@ -8,6 +8,7 @@ import { useBrief, useBriefList, useOverview } from '@/queries'
 import BriefLibrary from '@/components/BriefLibrary.vue'
 import LibraryDialogs from '@/components/LibraryDialogs.vue'
 import { useLibrary } from '@/library'
+import { briefParts } from '@/brief'
 import NewBrief from '@/components/NewBrief.vue'
 import BriefView from '@/components/BriefView.vue'
 import MessageView from '@/components/MessageView.vue'
@@ -32,6 +33,7 @@ watch(page, (to, from) => {
 
 const overview = useOverview()
 const brief = useBrief(openUid)
+const openSaid = computed(() => briefParts(brief.data.value?.brief.text ?? '').said)
 const openId = computed<number>(() => (openUid.value ? (brief.data.value?.brief.id ?? 0) : 0))
 const { steps, step } = useFlowSteps(computed(() => (openUid.value ? brief.data.value : undefined)))
 // The step on screen: the page, and on the brief page how far its plan is.
@@ -88,7 +90,7 @@ const nav = computed<NavigationMenuItem[]>(() => [
           <UDashboardNavbar :toggle="{ class: 'lg:hidden' }" :ui="{ root: 'gap-4', center: 'hidden md:flex flex-1 min-w-0 justify-center', left: 'shrink-0', right: 'shrink-0' }">
             <template #title>
               <span v-if="!openUid" class="font-semibold text-highlighted">New brief</span>
-              <span v-else class="truncate text-sm text-highlighted max-w-[60ch]" :title="brief.data.value?.brief.text">{{ brief.data.value?.brief.text }}</span>
+              <span v-else class="truncate text-sm text-highlighted max-w-[60ch]" :title="openSaid">{{ openSaid }}</span>
             </template>
             <template v-if="openUid" #right>
               <UTooltip text="Copy the link to this brief">
