@@ -19,6 +19,7 @@ declare module 'vue' {
     CampaignPanel: typeof import('./src/components/CampaignPanel.vue')['default']
     DeliveryList: typeof import('./src/components/DeliveryList.vue')['default']
     EmailPreview: typeof import('./src/components/EmailPreview.vue')['default']
+    FlowNav: typeof import('./src/components/FlowNav.vue')['default']
     FlowPage: typeof import('./src/components/FlowPage.vue')['default']
     Funnel: typeof import('./src/components/Funnel.vue')['default']
     LibraryDialogs: typeof import('./src/components/LibraryDialogs.vue')['default']

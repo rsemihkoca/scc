@@ -15,7 +15,7 @@ import MessageView from '@/components/MessageView.vue'
 import ApproveView from '@/components/ApproveView.vue'
 import SendingView from '@/components/SendingView.vue'
 import { pages, useFlowSteps, type Page } from '@/steps'
-import Progress from '@/components/Progress.vue'
+import FlowNav from '@/components/FlowNav.vue'
 
 const route = useRoute()
 
@@ -33,6 +33,8 @@ watch(page, (to, from) => {
 
 const overview = useOverview()
 const brief = useBrief(openUid)
+// The sidebar's search (briefs by the start of their id or by words).
+const search = ref('')
 const openSaid = computed(() => briefParts(brief.data.value?.brief.text ?? '').said)
 const openId = computed<number>(() => (openUid.value ? (brief.data.value?.brief.id ?? 0) : 0))
 const { steps, step } = useFlowSteps(computed(() => (openUid.value ? brief.data.value : undefined)))
@@ -75,12 +77,14 @@ const nav = computed<NavigationMenuItem[]>(() => [
         </template>
 
         <template #default="{ collapsed }">
+          <!-- The menu, top down: new, search, the open brief's flow, then the briefs by folder. -->
           <UNavigationMenu :items="nav" :collapsed="collapsed" orientation="vertical" />
-          <BriefLibrary v-if="!collapsed" :open-id="openId" />
-        </template>
-
-        <template #footer="{ collapsed }">
-          <Progress v-if="!collapsed && openUid" :steps="steps" :current="step" :viewing="viewing" :brief-uid="openUid" />
+          <UInput v-if="!collapsed" v-model="search" icon="i-lucide-search" placeholder="Search" size="md" variant="ghost"
+            class="w-full" :ui="{ base: 'ps-9' }" />
+          <Transition name="fade">
+            <FlowNav v-if="!collapsed && openUid" :steps="steps" :current="step" :viewing="viewing" :brief-uid="openUid" class="mt-2" />
+          </Transition>
+          <BriefLibrary v-if="!collapsed" v-model:search="search" :open-id="openId" class="mt-2" />
         </template>
       </UDashboardSidebar>
 

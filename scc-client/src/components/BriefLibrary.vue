@@ -2,7 +2,7 @@
 // The sidebar's briefs, in the marketer's own order: a search (by #id or words), folders (open or
 // closed), the briefs outside any folder, and on every row a "…" menu that a right-click opens too.
 import { computed, nextTick, ref, watch } from 'vue'
-import type { Entry } from '@/api'
+import type { Entry, Folder } from '@/api'
 import { useLibrary } from '@/library'
 import { briefParts } from '@/brief'
 import { useBriefList } from '@/queries'
@@ -11,8 +11,8 @@ defineProps<{ openId: number }>() // the open brief's internal id, 0 if none
 const briefs = useBriefList()
 const { folders, naming, briefMenu, folderMenu, commitName, action } = useLibrary()
 
-// Search: the start of a brief's id (6b1268b1…) or words of its text.
-const search = ref('')
+// Search (the sidebar's search box): the start of a brief's id (6b1268b1…) or words of its text.
+const search = defineModel<string>('search', { required: true })
 const matches = (b: Entry): boolean => {
   const q = search.value.trim().toLowerCase()
   if (!q) return true
@@ -20,8 +20,12 @@ const matches = (b: Entry): boolean => {
 }
 const shown = computed(() => (briefs.data.value ?? []).filter(matches))
 const inFolder = (id: number): Entry[] => shown.value.filter((b) => b.folder_id === id)
-const loose = computed(() => inFolder(0))
-const visibleFolders = computed(() => (folders.data.value ?? []).filter((f) => !search.value.trim() || inFolder(f.id).length > 0))
+// Every brief is in a folder: the marketer's own, then "No folder" (id 0) for the rest. While
+// searching, only folders with a match show.
+const groups = computed(() => [
+  ...(folders.data.value ?? []).map((f) => ({ id: f.id, name: f.name, folder: f as Folder | undefined })),
+  { id: 0, name: 'No folder', folder: undefined as Folder | undefined },
+].filter((g) => !search.value.trim() || inFolder(g.id).length > 0))
 const closed = ref<Set<number>>(new Set())
 const toggle = (id: number) => { const s = new Set(closed.value); if (s.has(id)) s.delete(id); else s.add(id); closed.value = s }
 
@@ -42,7 +46,6 @@ const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audie
 
 <template>
   <div class="flex flex-col gap-0.5 text-sm">
-    <UInput v-model="search" icon="i-lucide-search" placeholder="Search: id or words" size="sm" variant="soft" class="mb-1" />
     <div class="flex items-center justify-between px-2.5 py-1.5">
       <span class="text-xs font-semibold text-muted">Briefs</span>
       <UButton icon="i-lucide-folder-plus" size="xs" variant="ghost" color="neutral" aria-label="New folder"
@@ -54,24 +57,24 @@ const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audie
     </Transition>
 
     <TransitionGroup name="list" tag="div" class="relative flex flex-col gap-0.5">
-      <div v-for="f in visibleFolders" :key="`f${f.id}`">
-        <UContextMenu :items="folderMenu(f)">
-          <div class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 hover:bg-elevated/60 cursor-pointer" @click="toggle(f.id)">
-            <UIcon :name="closed.has(f.id) ? 'i-lucide-folder' : 'i-lucide-folder-open'" class="size-4 text-muted shrink-0" />
-            <UInput v-if="naming.kind === 'rename' && naming.id === f.id" ref="nameInput" v-model="name" size="xs" class="flex-1"
+      <div v-for="g in groups" :key="`f${g.id}`">
+        <UContextMenu :items="g.folder ? folderMenu(g.folder) : []" :disabled="!g.folder">
+          <div class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 hover:bg-elevated/60 cursor-pointer" @click="toggle(g.id)">
+            <UIcon :name="closed.has(g.id) ? 'i-lucide-folder' : 'i-lucide-folder-open'" class="size-4 text-muted shrink-0" />
+            <UInput v-if="g.folder && naming.kind === 'rename' && naming.id === g.id" ref="nameInput" v-model="name" size="xs" class="flex-1"
               :maxlength="60" @click.stop @keydown.enter="commitName(name)" @keydown.esc="naming = { kind: 'none' }" @blur="commitName(name)" />
-            <span v-else class="flex-1 truncate font-medium">{{ f.name }}</span>
-            <span class="text-xs text-dimmed">{{ inFolder(f.id).length }}</span>
-            <UDropdownMenu :items="folderMenu(f)">
+            <span v-else class="flex-1 truncate font-medium" :class="{ 'text-muted': !g.folder }">{{ g.name }}</span>
+            <span class="text-xs text-dimmed">{{ inFolder(g.id).length }}</span>
+            <UDropdownMenu v-if="g.folder" :items="folderMenu(g.folder)">
               <UButton icon="i-lucide-ellipsis" size="xs" variant="ghost" color="neutral" class="opacity-0 group-hover:opacity-100"
                 aria-label="Folder actions" @click.stop />
             </UDropdownMenu>
           </div>
         </UContextMenu>
         <Transition name="fade">
-          <TransitionGroup v-if="!closed.has(f.id)" name="list" tag="div" class="relative ps-4 flex flex-col gap-0.5">
-            <p v-if="inFolder(f.id).length === 0" key="empty" class="px-2.5 py-1 text-xs text-dimmed">Empty</p>
-            <UContextMenu v-for="b in inFolder(f.id)" :key="b.id" :items="briefMenu(b)">
+          <TransitionGroup v-if="!closed.has(g.id)" name="list" tag="div" class="relative ps-4 flex flex-col gap-0.5">
+            <p v-if="inFolder(g.id).length === 0" key="empty" class="px-2.5 py-1 text-xs text-dimmed">Empty</p>
+            <UContextMenu v-for="b in inFolder(g.id)" :key="b.id" :items="briefMenu(b)">
               <RouterLink :to="`/briefs/${b.uid}`" class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-colors"
                 :class="b.id === openId ? 'bg-elevated text-primary' : 'hover:bg-elevated/60'" :title="b.text">
                 <UIcon :name="icon[b.status]" class="size-4 shrink-0" :class="b.id === openId ? 'text-primary' : 'text-muted'" />
@@ -85,18 +88,6 @@ const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audie
           </TransitionGroup>
         </Transition>
       </div>
-
-      <UContextMenu v-for="b in loose" :key="b.id" :items="briefMenu(b)">
-        <RouterLink :to="`/briefs/${b.uid}`" class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-colors"
-          :class="b.id === openId ? 'bg-elevated text-primary' : 'hover:bg-elevated/60'" :title="b.text">
-          <UIcon :name="icon[b.status]" class="size-4 shrink-0" :class="b.id === openId ? 'text-primary' : 'text-muted'" />
-          <span class="flex-1 truncate">{{ short(b.text) }}</span>
-          <UDropdownMenu :items="briefMenu(b)">
-            <UButton icon="i-lucide-ellipsis" size="xs" variant="ghost" color="neutral" class="opacity-0 group-hover:opacity-100"
-              aria-label="Brief actions" @click.prevent.stop />
-          </UDropdownMenu>
-        </RouterLink>
-      </UContextMenu>
     </TransitionGroup>
     <template v-if="briefs.isPending.value">
       <USkeleton v-for="i in 6" :key="i" class="h-7 mx-2.5 my-0.5" />

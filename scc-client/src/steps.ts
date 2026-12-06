@@ -49,10 +49,12 @@ export function useFlowSteps(maybe: Ref<BriefView | undefined>) {
     if (!v) return 0
     const r = v.plan.outcome
     const c = current.value
+    // The furthest step the brief has really got to: a step counts once its work exists (the
+    // audience counted, a message written, the campaign approved), not when it is merely next.
     if (r.status === 'clarify') return 1
     if (r.status !== 'ready') return v.brief.version > 1 ? 1 : 0
-    if (!c || c.message_version === 0) return 3
-    return c.status === 'draft' ? 4 : 5
+    if (!c || c.message_version === 0) return 2
+    return c.status === 'draft' ? 3 : 5
   })
   return { steps, step, campaign: current }
 }

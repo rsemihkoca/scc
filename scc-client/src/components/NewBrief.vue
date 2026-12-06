@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, errorText, fmt, type Overview } from '@/api'
 import { useBriefAction } from '@/queries'
 
 defineProps<{ overview: Overview | undefined }>() // undefined while it loads
 
 const router = useRouter()
-const text = ref('')
+// Starting over from a brief opens this screen with its words in (?text=…); they can be changed.
+const route = useRoute()
+const text = ref(typeof route.query['text'] === 'string' ? route.query['text'] : '')
 const create = useBriefAction()
 
 function submit(): void {
