@@ -15,14 +15,14 @@ const text = ref(props.initial ?? '')
 const editing = props.initial !== undefined
 const create = useBriefAction()
 
-function submit(): void {
-  if (create.isPending.value || !text.value.trim()) return // one brief at a time
-
-  create.mutate(() => api.createBrief(text.value), {
-    onSuccess: (v) => {
-      text.value = ''
-      router.push({ name: 'brief', params: { uid: v.brief.uid } })
-    },
+// Sends a brief: the box's text, or an example as it is (an example never passes through the box,
+// so the box does not grow and shrink on the way). Nothing on this screen changes after sending:
+// the brief's page takes over (clearing the box first made it jump).
+function submit(example?: string): void {
+  const brief = example ?? text.value
+  if (create.isPending.value || !brief.trim()) return // one brief at a time
+  create.mutate(() => api.createBrief(brief), {
+    onSuccess: (v) => router.push({ name: 'brief', params: { uid: v.brief.uid } }),
   })
 }
 
@@ -48,7 +48,7 @@ const examples = [
       </p>
     </div>
 
-    <Composer v-model="text" placeholder="Describe who you want to reach and what to send…" :busy="create.isPending.value" @submit="submit" />
+    <Composer v-model="text" placeholder="Describe who you want to reach and what to send…" :busy="create.isPending.value" @submit="submit()" />
 
     <!-- Going back: what was settled before, and what sending does (a new brief; this one stays). -->
     <div v-if="editing" class="w-full flex flex-col gap-1 text-sm">
@@ -66,10 +66,10 @@ const examples = [
     </div>
 
     <div v-if="!editing" class="grid gap-2 sm:grid-cols-2 w-full transition-opacity duration-200"
-      :class="!create.isPending.value && !text ? 'opacity-100' : 'opacity-0 pointer-events-none'">
+      :class="!text ? 'opacity-100' : 'opacity-0 pointer-events-none'">
         <button v-for="(e, i) in examples" :key="i" type="button"
           class="text-start text-sm rounded-xl px-4 py-3 ring ring-default hover:bg-elevated transition-colors text-muted hover:text-highlighted"
-          @click="text = e; submit()">
+          @click="submit(e)">
           {{ e }}
         </button>
         <p class="sm:col-span-2 text-center text-xs text-dimmed mt-1">Data: city, country, gender, language, age, sign-up, views, cart adds, purchases, spend.</p>
