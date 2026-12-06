@@ -245,6 +245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{id}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Three SMS and three email options from the AI, on the marketer's request (nothing is stored) */
+        post: operations["message-options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{id}/pause": {
         parameters: {
             query?: never;
@@ -438,6 +455,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Alternatives: {
+            emails: components["schemas"]["EmailAlternative"][];
+            model: string;
+            sms: components["schemas"]["SMSAlternative"][];
+        };
         AnswerRequest: {
             answers: components["schemas"]["Item"][];
             /**
@@ -605,6 +627,11 @@ export interface components {
             expected_version: number;
             message: components["schemas"]["Message"];
         };
+        EmailAlternative: {
+            body: string;
+            problems: string[];
+            subject: string;
+        };
         Entry: {
             /** Format: date-time */
             created_at: string;
@@ -753,6 +780,10 @@ export interface components {
             label: string;
             /** @description the option's validated rule; reused when it is chosen */
             rule: unknown;
+        };
+        OptionsInputBody: {
+            /** @description what to change, in the marketer's words; empty for fresh options */
+            request: string;
         };
         Overview: {
             /** Format: int64 */
@@ -927,6 +958,12 @@ export interface components {
             status: "pending" | "sent" | "failed" | "skipped_no_consent" | "skipped_invalid_address" | "cancelled";
             /** Format: date-time */
             updated_at: string;
+        };
+        SMSAlternative: {
+            /** @description what approval would refuse (too long…); empty when it is fine */
+            problems: string[];
+            /** @description in standard SMS characters, as it would be stored */
+            text: string;
         };
         Spec: {
             /** @description the characters allowed when gsm_only; empty: any */
@@ -1600,6 +1637,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Details"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "message-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alternatives"];
                 };
             };
             /** @description Error */
