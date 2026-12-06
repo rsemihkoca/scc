@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { campaignTone, deliveryLabel, deliveryTone, toneBg } from '@/theme'
 // Live sending: per channel, how many are sent, failed, skipped and still pending, polled every
 // second while the campaign sends; pause, resume and stop (each once at a time).
 import { computed, ref, watch } from 'vue'
@@ -50,18 +51,12 @@ function stop(): void {
   act(() => api.stop(props.campaignId))
 }
 
-type Part = { key: keyof ChannelCounts; label: string; cls: string }
-const parts: Part[] = [
-  { key: 'sent', label: 'sent', cls: 'bg-success' },
-  { key: 'failed', label: 'failed', cls: 'bg-error' },
-  { key: 'skipped_no_consent', label: 'no consent', cls: 'bg-warning' },
-  { key: 'skipped_invalid_address', label: 'bad address', cls: 'bg-warning/60' },
-  { key: 'cancelled', label: 'cancelled', cls: 'bg-accented' },
-]
+type Part = { key: Exclude<keyof ChannelCounts, 'pending'>; label: string; cls: string }
+const parts: Part[] = (['sent', 'failed', 'skipped_no_consent', 'skipped_invalid_address', 'cancelled'] as const)
+  .map((key) => ({ key, label: deliveryLabel[key], cls: toneBg[deliveryTone[key]] }))
 const total = (c: ChannelCounts) => parts.reduce((n, x) => n + c[x.key], 0) + c.pending
 const pct = (n: number, of: number) => (of ? `${(n / of) * 100}%` : '0%')
 const channels = computed(() => (p.value ? ([['SMS', p.value.sms], ['Email', p.value.email]] as const).filter(([, c]) => total(c) > 0) : []))
-const color = { approved: 'neutral', sending: 'primary', paused: 'warning', completed: 'success', stopped: 'error', draft: 'neutral' } as const
 </script>
 
 <template>
@@ -71,7 +66,7 @@ const color = { approved: 'neutral', sending: 'primary', paused: 'warning', comp
         <span class="font-semibold">Sending</span>
         <div class="flex items-center gap-2">
           <span v-if="p.status === 'sending'" class="text-xs text-muted tabular-nums">{{ rate }}/s</span>
-          <UBadge :label="p.status" :color="color[p.status]" variant="subtle" />
+          <UBadge :label="p.status" :color="campaignTone[p.status]" variant="subtle" />
         </div>
       </div>
     </template>

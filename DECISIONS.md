@@ -243,3 +243,8 @@ Kullanıcının isteği (6 Aralık), H28'deki gözlemlenebilirlik sözleşmesi �
 - **Log:** her satır `trace_id`, `span_id` ve `user` taşır (login gelene kadar `X-User` başlığı, yoksa `anonymous`); her istek `X-Request-ID` ile tek satır.
 - **Vaka dosyası:** `GET /api/briefs/{id}/dossier` bir brief'in her şeyini tek belgede verir: versiyonlar, AI'ın ham cevaplarıyla her plan denemesi, kampanya, mesaj versiyonları, onay, gönderim durumu, sorunlu gönderimler ve her provider çağrısı; her adımın trace linkiyle.
 - **Metrik:** Prometheus `/metrics` (D-golden signals: trafik, hata, gecikme, doygunluk = bekleyen gönderimler; domain sayaçları).
+
+## D38 · Tema: tek kaynak
+- `scc-client/src/assets/theme.css` (Tailwind v4 `@theme`) boyutları ve hareketi tutar. Boşluk birimi ve yazı ölçeği akışkandır (`clamp`), telefon ile geniş ekran arasında ekranla büyür. Bütün `gap-*`, `p-*` ve `text-*` sınıfları buna göre kendiliğinden ölçeklenir; React Native'deki `s()`/`vs()` fikrinin CSS'teki karşılığıdır. `prefers-reduced-motion` açıkken animasyonlar kapanır.
+- `scc-client/src/theme.ts` her durumun rengini ve etiketini tutar (brief, kampanya, gönderim → `Tone`). Bileşenler bir durum için kendi rengini seçmez. Satır içi stiller için `s(n)`/`vs(n)` yardımcıları da buradadır.
+- Palet Nuxt UI'ın semantik renklerinden gelir (primary violet, neutral zinc; `vite.config.ts`), açık ve koyu tema tek yerden yönetilir.

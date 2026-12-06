@@ -1,8 +1,9 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+@import "./theme.css";
 
 /* State changes slide in instead of jumping (planning → result, writing → messages). */
-.swap-enter-active, .swap-leave-active { transition: opacity 200ms ease, transform 200ms ease; }
+.swap-enter-active, .swap-leave-active { transition: opacity var(--duration-swap) var(--ease-out-soft), transform var(--duration-swap) var(--ease-out-soft); }
 .swap-enter-from { opacity: 0; transform: translateY(6px); }
 .swap-leave-to { opacity: 0; transform: translateY(-6px); }
 
@@ -11,7 +12,7 @@
 
 /* Brief ⇄ sending: pages slide sideways. */
 .slide-left-enter-active, .slide-left-leave-active, .slide-right-enter-active, .slide-right-leave-active {
-  transition: opacity 220ms ease, transform 220ms ease;
+  transition: opacity var(--duration-page) var(--ease-out-soft), transform var(--duration-page) var(--ease-out-soft);
 }
 .slide-left-enter-from { opacity: 0; transform: translateX(40px); }
 .slide-left-leave-to { opacity: 0; transform: translateX(-40px); }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deliveryLabel, deliveryTone, toneText } from '@/theme'
 // A campaign's deliveries, filtered by status and channel, newest first; open one to see every
 // provider call it took. Refreshes while the campaign sends.
 import { computed, reactive, ref, watch } from 'vue'
@@ -29,17 +30,12 @@ const attempts = useQuery({
 })
 
 const statuses: { value: DeliveryFilter['status']; label: string }[] = [
-  { value: '', label: 'All statuses' }, { value: 'pending', label: 'Pending' }, { value: 'sent', label: 'Sent' },
-  { value: 'failed', label: 'Failed' }, { value: 'skipped_no_consent', label: 'No consent' },
-  { value: 'skipped_invalid_address', label: 'Bad address' }, { value: 'cancelled', label: 'Cancelled' },
+  { value: '', label: 'All statuses' },
+  ...(Object.keys(deliveryLabel) as DeliveryRow['status'][]).map((value) => ({ value, label: deliveryLabel[value] })),
 ]
 const channels: { value: DeliveryFilter['channel']; label: string }[] = [
   { value: '', label: 'All channels' }, { value: 'sms', label: 'SMS' }, { value: 'email', label: 'Email' },
 ]
-const tone: Record<DeliveryRow['status'], string> = {
-  pending: 'text-muted', sent: 'text-success', failed: 'text-error', skipped_no_consent: 'text-warning',
-  skipped_invalid_address: 'text-warning', cancelled: 'text-muted',
-}
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB')
 </script>
 
@@ -61,7 +57,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB')
             {{ r.person.name || `#${r.contact_id}` }} <span class="text-xs text-muted">{{ r.channel === 'sms' ? r.person.phone : r.person.email }}</span>
           </span>
           <span class="uppercase text-xs">{{ r.channel }}</span>
-          <span :class="tone[r.status]" class="truncate">{{ r.status.replaceAll('_', ' ') }}</span>
+          <span :class="toneText[deliveryTone[r.status]]" class="truncate">{{ deliveryLabel[r.status] }}</span>
           <span class="truncate text-muted" :title="r.detail || r.provider_id">{{ r.detail || r.provider_id }}</span>
           <span class="tabular-nums">{{ r.attempts }}</span>
           <span class="tabular-nums text-muted">{{ time(r.updated_at) }}</span>

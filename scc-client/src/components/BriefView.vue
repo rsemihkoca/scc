@@ -7,6 +7,7 @@ import AudiencePanel from '@/components/AudiencePanel.vue'
 import FeedbackPanel from '@/components/FeedbackPanel.vue'
 import Steps from '@/components/Steps.vue'
 import { useFlowSteps } from '@/steps'
+import { briefTone } from '@/theme'
 import CampaignPanel from '@/components/CampaignPanel.vue'
 import PlanningProgress from '@/components/PlanningProgress.vue'
 
@@ -20,7 +21,6 @@ const { steps, step } = useFlowSteps(computed(() => props.view))
 // Unmapped audience filters are shown at the top: the count below does not include them.
 const unmapped = computed(() => (result.value.status === 'ready' ? result.value.feedback.unmapped : []))
 
-const statusColor = { draft: 'neutral', clarifying: 'warning', audience_ready: 'success', rejected: 'error' } as const
 const when = (iso: string): string =>
   new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/Istanbul', dateStyle: 'medium', timeStyle: 'short' })
 
@@ -37,7 +37,7 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
     <Steps :steps="steps" :current="step" :brief-id="view.brief.id" />
     <div id="step-brief" class="flex items-center justify-between scroll-mt-24">
       <h1 class="text-xl font-bold text-highlighted">Brief #{{ view.brief.id }}</h1>
-      <UBadge :label="view.brief.status.replace('_', ' ')" variant="subtle" :color="statusColor[view.brief.status]" />
+      <UBadge :label="view.brief.status.replace('_', ' ')" variant="subtle" :color="briefTone[view.brief.status]" />
     </div>
 
     <UCard>

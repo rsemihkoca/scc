@@ -1,0 +1,29 @@
+/*
+ * Theme: the one place for sizes and motion. Colors are Nuxt UI's semantic ones (primary violet,
+ * neutral zinc: vite.config.ts) and how states map to them lives in theme.ts.
+ *
+ * Responsive by default: the spacing unit and the type scale are fluid (clamp), so every gap-*,
+ * p-*, w-* and text-* grows with the viewport between a phone (360px) and a wide screen (1600px)
+ * instead of jumping at breakpoints. The same idea as s()/vs() in React Native, done once in CSS.
+ */
+@theme {
+  /* 1 Tailwind step: 3.5px on a phone → 4.5px on a wide screen (gap-4 = 14px → 18px). */
+  --spacing: clamp(0.219rem, 0.18rem + 0.08vw, 0.281rem);
+
+  --text-xs: clamp(0.72rem, 0.69rem + 0.1vw, 0.8rem);
+  --text-sm: clamp(0.82rem, 0.78rem + 0.12vw, 0.92rem);
+  --text-base: clamp(0.94rem, 0.9rem + 0.14vw, 1.05rem);
+  --text-lg: clamp(1.06rem, 1rem + 0.2vw, 1.2rem);
+  --text-xl: clamp(1.18rem, 1.1rem + 0.28vw, 1.38rem);
+  --text-2xl: clamp(1.4rem, 1.28rem + 0.4vw, 1.7rem);
+
+  --radius-card: 0.75rem;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-swap: 200ms;
+  --duration-page: 220ms;
+}
+
+/* Fewer moving parts for people who ask for it. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --duration-swap: 0ms; --duration-page: 0ms; }
+}
