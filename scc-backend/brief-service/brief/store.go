@@ -185,6 +185,15 @@ func (s *Store) LatestPlan(ctx context.Context, briefID int64) (PlanRecord, erro
 	return s.newestPlan(ctx, `brief_id = $1`, briefID)
 }
 
+// Interrupted returns the briefs whose newest attempt is still "planning": at startup, attempts
+// the previous process did not finish.
+func (s *Store) Interrupted(ctx context.Context) ([]Brief, error) {
+	rows, _ := s.db.Query(ctx, `SELECT b.id, b.text, b.version, b.status, b.created_at FROM briefs b
+		JOIN LATERAL (SELECT status FROM plans p WHERE p.brief_id = b.id ORDER BY p.id DESC LIMIT 1) last ON true
+		WHERE last.status = 'planning'`)
+	return pgx.CollectRows(rows, pgx.RowToStructByName[Brief])
+}
+
 // PlanFor returns the newest planning attempt of one version.
 func (s *Store) PlanFor(ctx context.Context, briefID int64, version int) (PlanRecord, error) {
 	return s.newestPlan(ctx, `brief_id = $1 AND brief_version = $2`, briefID, version)

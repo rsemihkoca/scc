@@ -68,8 +68,8 @@ type Service struct {
 
 // Evaluate checks rawRule through the DSL pipeline and counts it. An invalid rule returns
 // *issue.InvalidError.
-func (s Service) Evaluate(ctx context.Context, rawRule []byte, cat catalog.Catalog, now time.Time, loc *time.Location, detail Detail) (Audience, error) {
-	env := pipeline.Env{Now: now, Location: loc, Catalog: cat}
+func (s Service) Evaluate(ctx context.Context, rawRule []byte, env pipeline.Env, detail Detail) (Audience, error) {
+	cat, now, loc := env.Catalog, env.Now, env.Location
 	res, err := pipeline.Run(rawRule, env)
 	if err != nil {
 		return Audience{}, err

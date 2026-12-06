@@ -93,3 +93,23 @@ func TestAPlanForAnOldVersionIsNotStored(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, p.BriefVersion)
 }
+
+// An attempt the previous process did not finish is recorded as failed at startup, so it can be
+// retried; nobody waits for it.
+func TestInterruptedAttemptsBecomeRetryableAtStartup(t *testing.T) {
+	svc, _ := newPlanning(t, reads(when("", readyReading)), rules(when("", caseRule)))
+	ctx := context.Background()
+	planning := placeholder()
+	planning.Status = "planning"
+	planning.Result = json.RawMessage(`{"status":"planning","since":"2026-12-06T10:00:00Z"}`)
+	b, err := svc.Briefs.Create(ctx, "İstanbul", time.Now(), planning)
+	require.NoError(t, err)
+
+	require.NoError(t, svc.RecoverInterrupted(ctx))
+	v, err := svc.Get(ctx, b.ID)
+	require.NoError(t, err)
+	require.Equal(t, "error", v.Plan.Status)
+	v, err = svc.Replan(ctx, b.ID)
+	require.NoError(t, err)
+	require.Equal(t, "ready", v.Plan.Status)
+}

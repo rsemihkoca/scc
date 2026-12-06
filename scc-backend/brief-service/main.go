@@ -100,6 +100,10 @@ func run(log *slog.Logger) error {
 		planningService.Budget = func(ctx context.Context) error { return b.Spend(ctx, time.Now()) }
 	}
 
+	if err := planningService.RecoverInterrupted(ctx); err != nil {
+		return err
+	}
+
 	handler := api.NewHandler(api.Deps{Briefs: briefs, Planning: planningService, CRM: crmReader, Ready: ready(briefDB, crmDB), Log: log,
 		Spend: rate.NewLimiter(rate.Every(3*time.Second), 10)}) // ~20 AI requests a minute, bursts of 10
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
