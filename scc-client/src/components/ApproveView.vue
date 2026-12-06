@@ -17,9 +17,9 @@ const ready = computed(() => !!details.value && (details.value.campaign.status !
 
 <template>
   <FlowPage :view="view">
-    <ReviewPanel v-if="details && ready" :details="details" :brief-id="view.brief.id" />
+    <ReviewPanel v-if="details && ready" :details="details" :brief-id="view.brief.id" :brief-uid="view.brief.uid" />
     <p v-else class="text-sm text-muted">The messages are not ready yet.
-      <ULink :to="{ name: 'message', params: { id: view.brief.id } }" class="text-primary">Back to the message</ULink>
+      <ULink :to="{ name: 'message', params: { uid: view.brief.uid } }" class="text-primary">Back to the message</ULink>
     </p>
   </FlowPage>
 </template>

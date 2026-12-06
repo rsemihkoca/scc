@@ -11,6 +11,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AiOrb: typeof import('./src/components/AiOrb.vue')['default']
     ApproveView: typeof import('./src/components/ApproveView.vue')['default']
     AudiencePanel: typeof import('./src/components/AudiencePanel.vue')['default']
     BriefLibrary: typeof import('./src/components/BriefLibrary.vue')['default']
@@ -60,5 +61,6 @@ declare module 'vue' {
     USkeleton: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Skeleton.vue')['default']
     UStepper: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Stepper.vue')['default']
     UTooltip: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Tooltip.vue')['default']
+    Venn: typeof import('./src/components/Venn.vue')['default']
   }
 }

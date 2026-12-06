@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [
     vue(),
     ui({
-      ui: { colors: { primary: 'insider', neutral: 'plum' } }, // Insider One's palette (src/assets/theme.css)
+      ui: { colors: { primary: 'violet', neutral: 'zinc' } },
     }),
   ],
   // docker-compose.yml: /api goes to the brief service.

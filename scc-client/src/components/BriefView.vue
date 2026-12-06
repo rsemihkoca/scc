@@ -64,7 +64,7 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
       <AudiencePanel v-if="result.status === 'ready'" id="step-audience" :audience="result.audience" />
     </Transition>
     <div v-if="result.status === 'ready'" class="flex justify-end">
-      <UButton :to="{ name: 'message', params: { id: view.brief.id } }" label="Continue to the message" trailing-icon="i-lucide-arrow-right" />
+      <UButton :to="{ name: 'message', params: { uid: view.brief.uid } }" label="Continue to the message" trailing-icon="i-lucide-arrow-right" />
     </div>
 
     <UAlert v-if="result.status === 'reject'" color="error" variant="subtle" icon="i-lucide-ban"

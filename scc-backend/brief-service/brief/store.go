@@ -179,10 +179,11 @@ func (s *Store) List(ctx context.Context, limit int) ([]Brief, error) {
 
 // ByUID finds a brief by its public id.
 func (s *Store) ByUID(ctx context.Context, uid string) (Brief, error) {
-	if uuid.Validate(uid) != nil {
+	parsed, err := uuid.Parse(uid)
+	if err != nil {
 		return Brief{}, ErrNotFound
 	}
-	list, err := briefdb.All[Brief](ctx, s.db, briefdb.Select(briefColumns).FROM(t.Briefs).WHERE(t.Briefs.UID.EQ(pg.String(uid))))
+	list, err := briefdb.All[Brief](ctx, s.db, briefdb.Select(briefColumns).FROM(t.Briefs).WHERE(t.Briefs.UID.EQ(pg.UUID(parsed))))
 	if err != nil {
 		return Brief{}, err
 	}

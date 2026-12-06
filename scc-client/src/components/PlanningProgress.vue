@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // What a running attempt is doing, step by step, as the server reports it (polled while planning).
 import { computed } from 'vue'
+import AiOrb from '@/components/AiOrb.vue'
 
 type Progress = { step: 'reading' | 'writing_rule' | 'counting' | 'counting_options'; done: number; total: number }
 const props = defineProps<{ progress: Progress }>()
@@ -23,6 +24,8 @@ const state = (s: Progress['step']) => {
 </script>
 
 <template>
+  <div class="flex items-center gap-4">
+  <AiOrb busy :size="44" />
   <ul class="flex flex-col gap-1.5 text-sm">
     <li v-for="s in order" :key="s" class="flex items-center gap-2 transition-opacity duration-300"
       :class="{ 'opacity-40': state(s) === 'next' }">
@@ -33,4 +36,5 @@ const state = (s: Progress['step']) => {
       <span v-if="s === 'counting_options' && progress.total" class="text-muted tabular-nums">{{ progress.done }}/{{ progress.total }}</span>
     </li>
   </ul>
+  </div>
 </template>

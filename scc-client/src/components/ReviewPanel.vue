@@ -6,7 +6,7 @@ import { api, errorText, fmt, type CampaignDetails } from '@/api'
 import { useRouter } from 'vue-router'
 import { useCampaignAction, useReview } from '@/queries'
 
-const props = defineProps<{ details: CampaignDetails; briefId: number }>()
+const props = defineProps<{ details: CampaignDetails; briefId: number; briefUid: string }>()
 const review = useReview(toRef(props, 'details'))
 const action = useCampaignAction(toRef(props, 'briefId'))
 const accepted = ref<string[]>([])
@@ -22,7 +22,7 @@ function approve(): void {
   const version = r.value.message_version
   // Approved: the sending page takes over.
   action.mutate(() => api.approve(id, version, accepted.value), {
-    onSuccess: () => router.push({ name: 'sending', params: { id: props.briefId } }),
+    onSuccess: () => router.push({ name: 'sending', params: { uid: props.briefUid } }),
   })
 }
 </script>

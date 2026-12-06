@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// The SMS as a phone shows it, with a sample name in {{first_name}}.
+// The SMS as a phone shows it, with a sample name in {{first_name}} and the opt-out line.
 import { computed } from 'vue'
 import { fill } from '@/message'
 
-const props = defineProps<{ text: string; writing?: boolean }>()
+// footer: the legal opt-out line the system adds (shown dimmed: nobody writes it).
+const props = defineProps<{ text: string; footer: string; writing?: boolean }>()
 const shown = computed(() => fill(props.text))
 </script>
 
@@ -14,6 +15,7 @@ const shown = computed(() => fill(props.text))
       <div class="self-start max-w-[90%] rounded-2xl rounded-bl-sm bg-accented px-3 py-2 text-sm whitespace-pre-wrap text-highlighted">
         <template v-for="(part, i) in shown" :key="i"><span :class="{ 'text-primary font-medium': part.name }">{{ part.text }}</span></template>
         <span v-if="writing" class="animate-pulse">▍</span>
+        <span v-else class="text-muted">{{ footer }}</span>
       </div>
     </div>
   </div>

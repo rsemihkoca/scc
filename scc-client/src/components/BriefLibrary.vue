@@ -6,17 +6,16 @@ import type { Entry } from '@/api'
 import { useLibrary } from '@/library'
 import { useBriefList } from '@/queries'
 
-defineProps<{ openId: number }>()
+defineProps<{ openId: number }>() // the open brief's internal id, 0 if none
 const briefs = useBriefList()
 const { folders, naming, briefMenu, folderMenu, commitName, action } = useLibrary()
 
-// Search: "#61" or "61" finds the brief by id; words find it in the text.
+// Search: the start of a brief's id (6b1268b1…) or words of its text.
 const search = ref('')
 const matches = (b: Entry): boolean => {
   const q = search.value.trim().toLowerCase()
   if (!q) return true
-  const id = q.replace(/^#/, '')
-  return /^\d+$/.test(id) ? String(b.id).startsWith(id) : b.text.toLowerCase().includes(q)
+  return b.uid.startsWith(q.replace(/^#/, '')) || b.text.toLowerCase().includes(q)
 }
 const shown = computed(() => (briefs.data.value ?? []).filter(matches))
 const inFolder = (id: number): Entry[] => shown.value.filter((b) => b.folder_id === id)
@@ -41,7 +40,7 @@ const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audie
 
 <template>
   <div class="flex flex-col gap-0.5 text-sm">
-    <UInput v-model="search" icon="i-lucide-search" placeholder="Search: #id or words" size="sm" variant="soft" class="mb-1" />
+    <UInput v-model="search" icon="i-lucide-search" placeholder="Search: id or words" size="sm" variant="soft" class="mb-1" />
     <div class="flex items-center justify-between px-2.5 py-1.5">
       <span class="text-xs font-semibold text-muted">Briefs</span>
       <UButton icon="i-lucide-folder-plus" size="xs" variant="ghost" color="neutral" aria-label="New folder"
@@ -71,10 +70,9 @@ const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audie
           <TransitionGroup v-if="!closed.has(f.id)" name="list" tag="div" class="relative ps-4 flex flex-col gap-0.5">
             <p v-if="inFolder(f.id).length === 0" key="empty" class="px-2.5 py-1 text-xs text-dimmed">Empty</p>
             <UContextMenu v-for="b in inFolder(f.id)" :key="b.id" :items="briefMenu(b)">
-              <RouterLink :to="`/briefs/${b.id}`" class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-colors"
+              <RouterLink :to="`/briefs/${b.uid}`" class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-colors"
                 :class="b.id === openId ? 'bg-elevated text-primary' : 'hover:bg-elevated/60'" :title="b.text">
                 <UIcon :name="icon[b.status]" class="size-4 shrink-0" :class="b.id === openId ? 'text-primary' : 'text-muted'" />
-                <span class="text-xs text-dimmed tabular-nums shrink-0">#{{ b.id }}</span>
                 <span class="flex-1 truncate">{{ short(b.text) }}</span>
                 <UDropdownMenu :items="briefMenu(b)">
                   <UButton icon="i-lucide-ellipsis" size="xs" variant="ghost" color="neutral" class="opacity-0 group-hover:opacity-100"
@@ -87,10 +85,9 @@ const icon = { draft: 'i-lucide-file', clarifying: 'i-lucide-circle-help', audie
       </div>
 
       <UContextMenu v-for="b in loose" :key="b.id" :items="briefMenu(b)">
-        <RouterLink :to="`/briefs/${b.id}`" class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-colors"
+        <RouterLink :to="`/briefs/${b.uid}`" class="group flex items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-colors"
           :class="b.id === openId ? 'bg-elevated text-primary' : 'hover:bg-elevated/60'" :title="b.text">
           <UIcon :name="icon[b.status]" class="size-4 shrink-0" :class="b.id === openId ? 'text-primary' : 'text-muted'" />
-          <span class="text-xs text-dimmed tabular-nums shrink-0">#{{ b.id }}</span>
           <span class="flex-1 truncate">{{ short(b.text) }}</span>
           <UDropdownMenu :items="briefMenu(b)">
             <UButton icon="i-lucide-ellipsis" size="xs" variant="ghost" color="neutral" class="opacity-0 group-hover:opacity-100"

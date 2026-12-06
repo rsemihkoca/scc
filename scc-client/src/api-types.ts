@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/b/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A brief by its public id (UUID), as the UI links it */
+        get: operations["get-brief-by-uid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/briefs": {
         parameters: {
             query?: never;
@@ -495,6 +512,8 @@ export interface components {
             /** @enum {string} */
             status: "draft" | "clarifying" | "audience_ready" | "rejected";
             text: string;
+            /** @description the public id (UUID): links, the UI, logs and traces */
+            uid: string;
             /** Format: int64 */
             version: number;
         };
@@ -599,6 +618,8 @@ export interface components {
             /** @enum {string} */
             status: "draft" | "clarifying" | "audience_ready" | "rejected";
             text: string;
+            /** @description the public id (UUID): links, the UI, logs and traces */
+            uid: string;
             /** Format: int64 */
             version: number;
         };
@@ -918,6 +939,8 @@ export interface components {
             fold: {
                 [key: string]: string;
             };
+            /** @description what the system adds after the text, by law: the SMS opt-out line, the email's unsubscribe link (counts toward the limit) */
+            footer: string;
             /** @description standard SMS characters only (Turkish letters are written without accents) */
             gsm_only: boolean;
             /**
@@ -993,6 +1016,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "get-brief-by-uid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["View"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-briefs": {
         parameters: {
             query?: never;

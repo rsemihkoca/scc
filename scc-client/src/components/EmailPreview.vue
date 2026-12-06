@@ -3,7 +3,9 @@
 import { computed } from 'vue'
 import { fill } from '@/message'
 
-const props = defineProps<{ subject: string; body: string; writing?: boolean }>()
+// footer: the unsubscribe line the system adds; each person gets a link of their own.
+const props = defineProps<{ subject: string; body: string; footer: string; writing?: boolean }>()
+const footerShown = computed(() => props.footer.replace('{{unsubscribe_link}}', 'https://unsubscribe.example.com/u/…'))
 const subject = computed(() => fill(props.subject))
 const body = computed(() => fill(props.body))
 </script>
@@ -19,6 +21,7 @@ const body = computed(() => fill(props.body))
     <div class="px-4 py-4 text-sm whitespace-pre-wrap min-h-32">
       <template v-for="(part, i) in body" :key="i"><span :class="{ 'text-primary font-medium': part.name }">{{ part.text }}</span></template>
       <span v-if="writing" class="animate-pulse">▍</span>
+      <span v-else class="text-muted">{{ footerShown }}</span>
     </div>
   </div>
 </template>

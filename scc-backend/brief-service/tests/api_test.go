@@ -117,6 +117,13 @@ func TestCreateThenReadBrief(t *testing.T) {
 	if code := call(t, srv, "GET", "/api/briefs/"+strconv.FormatInt(created.Brief.ID, 10), "", &got); code != 200 || got.Brief.Text != created.Brief.Text {
 		t.Fatalf("get: %d %+v", code, got)
 	}
+	var byUID planning.View
+	if code := call(t, srv, "GET", "/api/b/"+created.Brief.UID, "", &byUID); code != 200 || byUID.Brief.ID != created.Brief.ID {
+		t.Fatalf("by uid %q: %d %+v", created.Brief.UID, code, byUID.Brief)
+	}
+	if code := call(t, srv, "GET", "/api/b/00000000-0000-0000-0000-000000000000", "", nil); code != 404 {
+		t.Fatalf("unknown uid: %d, want 404", code)
+	}
 	var list []brief.Entry
 	if code := call(t, srv, "GET", "/api/briefs", "", &list); code != 200 || len(list) != 1 {
 		t.Fatalf("list: %d %+v", code, list)

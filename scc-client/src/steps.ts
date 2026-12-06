@@ -12,16 +12,28 @@ export const pageOf: Record<string, Page> = {
   brief: 'brief', clarify: 'brief', audience: 'brief', message: 'message', approve: 'approve', send: 'sending',
 }
 
-export function useFlowSteps(view: Ref<BriefView>) {
-  const campaign = useCampaign(computed(() => view.value.brief.id))
+// The steps before any brief exists (the new-brief screen, or while one loads).
+const blank: Step[] = [
+  { id: 'brief', title: 'Brief', icon: 'i-lucide-pencil-line', note: 'write' },
+  { id: 'clarify', title: 'Clarify', icon: 'i-lucide-circle-help', note: '—' },
+  { id: 'audience', title: 'Audience', icon: 'i-lucide-users', note: '—' },
+  { id: 'message', title: 'Message', icon: 'i-lucide-message-square-text', note: '—' },
+  { id: 'approve', title: 'Approve', icon: 'i-lucide-badge-check', note: '—' },
+  { id: 'send', title: 'Send', icon: 'i-lucide-send', note: '—' },
+]
+
+export function useFlowSteps(maybe: Ref<BriefView | undefined>) {
+  const campaign = useCampaign(computed(() => maybe.value?.brief.id ?? 0))
   const current = computed(() => (campaign.data.value?.kind === 'some' ? campaign.data.value.value.campaign : undefined))
-  const answered = computed(() => view.value.versions.filter((v) => v.source === 'clarification').length)
+  const answered = computed(() => (maybe.value?.versions ?? []).filter((v) => v.source === 'clarification').length)
 
   const steps = computed<Step[]>(() => {
-    const r = view.value.plan.outcome
+    const v = maybe.value
+    if (!v) return blank
+    const r = v.plan.outcome
     const c = current.value
     return [
-      { id: 'brief', title: 'Brief', icon: 'i-lucide-pencil-line', note: `v${view.value.brief.version}` },
+      { id: 'brief', title: 'Brief', icon: 'i-lucide-pencil-line', note: `v${v.brief.version}` },
       { id: 'clarify', title: 'Clarify', icon: 'i-lucide-circle-help',
         note: r.status === 'clarify' ? `${r.questions.length} to answer` : answered.value ? `${answered.value} answered` : 'not needed' },
       { id: 'audience', title: 'Audience', icon: 'i-lucide-users',
@@ -32,10 +44,12 @@ export function useFlowSteps(view: Ref<BriefView>) {
     ]
   })
   const step = computed<number>(() => {
-    const r = view.value.plan.outcome
+    const v = maybe.value
+    if (!v) return 0
+    const r = v.plan.outcome
     const c = current.value
     if (r.status === 'clarify') return 1
-    if (r.status !== 'ready') return view.value.brief.version > 1 ? 1 : 0
+    if (r.status !== 'ready') return v.brief.version > 1 ? 1 : 0
     if (!c || c.message_version === 0) return 3
     return c.status === 'draft' ? 4 : 5
   })

@@ -8,10 +8,11 @@ import { generate } from '@/generate'
 import { length } from '@/message'
 import { keys, useCampaign, useCampaignAction, type CampaignState } from '@/queries'
 import TextEditor from '@/components/TextEditor.vue'
+import AiOrb from '@/components/AiOrb.vue'
 import SmsPreview from '@/components/SmsPreview.vue'
 import EmailPreview from '@/components/EmailPreview.vue'
 
-const props = defineProps<{ briefId: number; notes: string[] }>() // notes: what the brief said about the message
+const props = defineProps<{ briefId: number; briefUid: string; notes: string[] }>() // notes: what the brief said about the message
 const briefId = toRef(props, 'briefId')
 const state = useCampaign(briefId)
 const action = useCampaignAction(briefId)
@@ -67,7 +68,7 @@ const counter = (field: keyof Message) => {
   const sp = spec(field)
   const max = sp?.max_chars ?? 0
   const twice = [...edit[field]].filter((ch) => sp?.counts_twice.includes(ch)).length // € in an SMS takes two
-  const n = length(edit[field]) + twice
+  const n = length(edit[field]) + twice + [...(sp?.footer ?? '')].length // the opt-out line counts too
   return { n, max, over: max > 0 && n > max }
 }
 const placeholderText = '{{first_name}}'
@@ -109,16 +110,21 @@ const problems = computed(() => details.value?.problems ?? [])
       </p>
       <div v-if="!latest && writing.kind !== 'writing'" class="flex flex-col items-start gap-2">
         <p class="text-sm text-muted">One SMS (≤160) and one email, editable before approval.</p>
-        <UButton icon="i-lucide-sparkles" label="Write the messages" :loading="state.isPending.value" @click="write" />
+        <UButton icon="i-lucide-sparkles" label="Write the messages" class="transition-transform active:scale-95" :loading="state.isPending.value" @click="write" />
       </div>
 
       <UAlert v-if="writing.kind === 'failed'" color="error" variant="subtle" :title="writing.error" />
+      <Transition name="fade">
+        <div v-if="writing.kind === 'writing'" class="flex items-center gap-3 text-sm text-highlighted">
+          <AiOrb busy :size="32" /> Writing the SMS and the email…
+        </div>
+      </Transition>
       <UAlert v-if="writing.kind === 'writing' && writing.notes.length" color="warning" variant="subtle" icon="i-lucide-rotate-ccw"
         title="The first draft went back to the AI" :description="writing.notes.join(' · ')" />
 
       <div v-if="latest || writing.kind === 'writing'" class="grid gap-6 md:grid-cols-[16rem_1fr] items-start">
-        <SmsPreview :text="shown.sms" :writing="writing.kind === 'writing'" />
-        <EmailPreview :subject="shown.email_subject" :body="shown.email_body" :writing="writing.kind === 'writing'" />
+        <SmsPreview :text="shown.sms" :footer="spec('sms')?.footer ?? ''" :writing="writing.kind === 'writing'" />
+        <EmailPreview :subject="shown.email_subject" :body="shown.email_body" :footer="spec('email_body')?.footer ?? ''" :writing="writing.kind === 'writing'" />
       </div>
 
       <template v-if="latest && writing.kind !== 'writing'">
@@ -140,17 +146,17 @@ const problems = computed(() => details.value?.problems ?? [])
             </div>
             <TextEditor v-model="edit[f]" :single-line="f === 'email_subject'" :disabled="approved" />
           </div>
-          <p class="text-xs text-muted truncate">· space · ¶ new line · <code v-text="placeholderText" /> filled per person, shortened if needed</p>
+          <p class="text-xs text-muted truncate">· space · ¶ new line · <code v-text="placeholderText" /> filled per person, shortened if needed · the opt-out line is added by law and counted</p>
           <UAlert v-for="(p, i) in problems" :key="i" :color="p.kind === 'too_long' ? 'warning' : 'error'" variant="subtle" :title="p.message" />
           <UAlert v-if="action.isError.value" color="error" variant="subtle" :title="errorText(action.error.value)" />
           <div v-if="!approved" class="flex flex-wrap gap-2">
             <UButton label="Save changes" :disabled="!changed" :loading="action.isPending.value" @click="save" />
             <UButton label="Write again" variant="outline" icon="i-lucide-sparkles" :disabled="changed || action.isPending.value" @click="write" />
-            <UButton v-if="reviewable" class="ms-auto" :to="{ name: 'approve', params: { id: briefId } }"
+            <UButton v-if="reviewable" class="ms-auto" :to="{ name: 'approve', params: { uid: briefUid } }"
               label="Review and approve" trailing-icon="i-lucide-arrow-right" />
           </div>
           <div v-else class="flex justify-end">
-            <UButton :to="{ name: 'sending', params: { id: briefId } }" :label="`Sending: ${details?.campaign.status}`" trailing-icon="i-lucide-arrow-right" />
+            <UButton :to="{ name: 'sending', params: { uid: briefUid } }" :label="`Sending: ${details?.campaign.status}`" trailing-icon="i-lucide-arrow-right" />
           </div>
         </div>
       </template>

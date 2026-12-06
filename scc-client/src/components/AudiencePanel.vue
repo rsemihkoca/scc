@@ -4,6 +4,7 @@
 import { computed } from 'vue'
 import { fmt, type Audience } from '@/api'
 import Funnel from '@/components/Funnel.vue'
+import Venn from '@/components/Venn.vue'
 
 const props = defineProps<{ audience: Audience }>()
 
@@ -17,29 +18,36 @@ const reachable = computed(() => {
 // Plans written before kinds existed have none: those rows show no badge.
 const kind = (i: number): string => props.audience.kinds?.[i] ?? ''
 const consentText = computed(() => (channels.value.length === 2 ? 'SMS or email' : channels.value[0] === 'sms' ? 'SMS' : 'email'))
-const channelText = computed(() => (channels.value.length === 2 ? 'by SMS or email' : `by ${channels.value[0] === 'sms' ? 'SMS' : 'email'} only`))
+// The four parts: a channel the brief did not ask for is dimmed (its people are not messaged on it).
+const cards = computed(() => {
+  const c = props.audience.counts
+  const sms = channels.value.includes('sms')
+  const email = channels.value.includes('email')
+  return [
+    { region: 'sms' as const, label: 'Only SMS', icons: ['i-lucide-message-square'], count: c.sms - c.both, off: !sms },
+    { region: 'email' as const, label: 'Only email', icons: ['i-lucide-mail'], count: c.email - c.both, off: !email },
+    { region: 'both' as const, label: 'Both', icons: ['i-lucide-message-square', 'i-lucide-mail'], count: c.both, off: !(sms && email) },
+    { region: 'all' as const, label: 'Total reach', icons: ['i-lucide-users'], count: reachable.value, off: false },
+  ]
+})
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-      <UCard class="col-span-2">
-        <div class="flex items-center gap-1 text-xs text-muted">
-          Reachable {{ channelText }}
-          <UTooltip text="People matching the rule who consent to at least one of the brief's channels, counted now.">
-            <UIcon name="i-lucide-info" class="size-3.5" />
-          </UTooltip>
+    <!-- Who can be reached, split the way the channels split them: only SMS, only email, both,
+         and everyone reachable. The Venn on each card lights its part. -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <UCard v-for="c in cards" :key="c.region" :class="{ 'opacity-40': c.off }" :ui="{ body: 'flex flex-col gap-2' }">
+        <div class="flex items-center justify-between">
+          <span class="flex items-center gap-1.5 text-xs text-muted">
+            <UIcon v-for="i in c.icons" :key="i" :name="i" class="size-4" />{{ c.label }}
+          </span>
+          <Venn :region="c.region" />
         </div>
-        <div class="text-3xl font-bold text-highlighted tabular-nums">{{ fmt(reachable) }}</div>
-        <div class="text-xs text-muted">of {{ fmt(audience.counts.total) }} matching</div>
-      </UCard>
-      <UCard :class="{ 'opacity-40': !channels.includes('sms') }">
-        <div class="text-xs text-muted">SMS consent</div>
-        <div class="text-xl font-bold text-highlighted tabular-nums">{{ fmt(audience.counts.sms) }}</div>
-      </UCard>
-      <UCard :class="{ 'opacity-40': !channels.includes('email') }">
-        <div class="text-xs text-muted">Email consent</div>
-        <div class="text-xl font-bold text-highlighted tabular-nums">{{ fmt(audience.counts.email) }}</div>
+        <div class="font-bold text-highlighted tabular-nums" :class="c.region === 'all' ? 'text-3xl' : 'text-2xl'">{{ fmt(c.count) }}</div>
+        <UTooltip v-if="c.region === 'all'" text="Matching people who consent to at least one of the brief's channels, counted now.">
+          <span class="flex items-center gap-1 text-xs text-muted w-fit">of {{ fmt(audience.counts.total) }} matching <UIcon name="i-lucide-info" class="size-3.5" /></span>
+        </UTooltip>
       </UCard>
     </div>
 
@@ -68,7 +76,9 @@ const channelText = computed(() => (channels.value.length === 2 ? 'by SMS or ema
     <div class="grid gap-4" :class="(audience.funnels ?? []).length > 1 ? 'md:grid-cols-2' : ''">
       <UCard v-for="f in audience.funnels ?? []" :key="f.channel">
         <template #header>
-          <span class="font-semibold">{{ f.channel === 'sms' ? 'SMS' : 'Email' }}: how the audience narrows</span>
+          <UTooltip :text="`How the audience narrows on ${f.channel === 'sms' ? 'SMS' : 'email'}`">
+            <UIcon :name="f.channel === 'sms' ? 'i-lucide-message-square' : 'i-lucide-mail'" class="size-5 text-highlighted" />
+          </UTooltip>
         </template>
         <Funnel :funnel="f" :kinds="audience.kinds ?? []" />
       </UCard>

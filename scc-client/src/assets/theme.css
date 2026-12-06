@@ -1,40 +1,12 @@
 /*
- * Theme: the one place for colors, sizes and motion. The palette is Insider One's own (insiderone.com:
- * --primary #4edcce teal, plum #261a28, cream #efebe4): "insider" is the primary scale, "plum" the
- * neutral one (vite.config.ts). How states map to colors lives in theme.ts.
+ * Theme: the one place for sizes and motion. Colors are Nuxt UI's semantic ones (primary violet,
+ * neutral zinc: vite.config.ts); how states map to them lives in theme.ts. (An Insider One palette
+ * was tried on 6 Dec and dropped by the owner.)
  *
  * Responsive by default: the spacing unit and the type scale are fluid (clamp), so every gap-*,
  * p-*, w-* and text-* grows with the viewport between a phone (360px) and a wide screen (1600px)
  * instead of jumping at breakpoints. The same idea as s()/vs() in React Native, done once in CSS.
  */
-@theme static {
-  /* Insider teal: 400 is the brand's --primary. */
-  --color-insider-50: #effcfb;
-  --color-insider-100: #d6f7f4;
-  --color-insider-200: #b0efe9;
-  --color-insider-300: #7fe5dc;
-  --color-insider-400: #4edcce;
-  --color-insider-500: #2cc3b5;
-  --color-insider-600: #1f9d93;
-  --color-insider-700: #1d7d76;
-  --color-insider-800: #1c645f;
-  --color-insider-900: #1b524f;
-  --color-insider-950: #0a3231;
-
-  /* Plum neutrals, warm toward Insider's cream: 900 is the brand's dark, 100 its cream. */
-  --color-plum-50: #faf8f5;
-  --color-plum-100: #efebe4;
-  --color-plum-200: #ded8d0;
-  --color-plum-300: #c4bbb3;
-  --color-plum-400: #9b8f98;
-  --color-plum-500: #76687a;
-  --color-plum-600: #5a4b5d;
-  --color-plum-700: #463848;
-  --color-plum-800: #352838;
-  --color-plum-900: #261a28;
-  --color-plum-950: #1a111b;
-}
-
 @theme {
   /* 1 Tailwind step: 3.5px on a phone → 4.5px on a wide screen (gap-4 = 14px → 18px). */
   --spacing: clamp(0.219rem, 0.18rem + 0.08vw, 0.281rem);

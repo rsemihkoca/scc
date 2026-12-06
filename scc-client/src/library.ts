@@ -24,14 +24,14 @@ export function useLibrary() {
   }
 
   // Share: the brief's link, copied (one link opens the brief and its whole flow).
-  async function share(id: number): Promise<void> {
-    const url = `${location.origin}/briefs/${id}`
+  async function share(b: Pick<Entry, 'uid'>): Promise<void> {
+    const url = `${location.origin}/briefs/${b.uid}`
     await navigator.clipboard.writeText(url)
-    toast.add({ title: `Link to brief #${id} copied`, description: url, icon: 'i-lucide-link', color: 'success' })
+    toast.add({ title: 'Link to the brief copied', description: url, icon: 'i-lucide-link', color: 'success' })
   }
 
-  const briefMenu = (b: Pick<Entry, 'id' | 'text' | 'folder_id'>): ContextMenuItem[][] => [
-    [{ label: 'Share', icon: 'i-lucide-share', onSelect: () => share(b.id) }],
+  const briefMenu = (b: Pick<Entry, 'id' | 'uid' | 'text' | 'folder_id'>): ContextMenuItem[][] => [
+    [{ label: 'Share', icon: 'i-lucide-share', onSelect: () => share(b) }],
     [{
       label: 'Move to', icon: 'i-lucide-folder-input',
       children: [

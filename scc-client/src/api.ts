@@ -60,6 +60,7 @@ export const api = {
   overview: () => unwrap(client.GET('/api/overview')),
   briefs: () => unwrap(client.GET('/api/briefs')),
   brief: (id: number) => unwrap(client.GET('/api/briefs/{id}', { params: { path: { id } } })),
+  briefByUid: (uid: string) => unwrap(client.GET('/api/b/{uid}', { params: { path: { uid } } })),
   createBrief: (text: string) => unwrap(client.POST('/api/briefs', { body: { text } })),
   deleteBrief: (id: number) => done(client.DELETE('/api/briefs/{id}', { params: { path: { id } } })),
   moveBrief: (id: number, folderId: number) =>

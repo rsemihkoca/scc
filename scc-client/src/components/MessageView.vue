@@ -13,9 +13,9 @@ const notes = computed(() => (outcome.value.status === 'ready' ? outcome.value.f
 
 <template>
   <FlowPage :view="view">
-    <CampaignPanel v-if="outcome.status === 'ready'" :brief-id="view.brief.id" :notes="notes" />
+    <CampaignPanel v-if="outcome.status === 'ready'" :brief-id="view.brief.id" :brief-uid="view.brief.uid" :notes="notes" />
     <p v-else class="text-sm text-muted">The audience is not ready yet.
-      <ULink :to="{ name: 'brief', params: { id: view.brief.id } }" class="text-primary">Back to the brief</ULink>
+      <ULink :to="{ name: 'brief', params: { uid: view.brief.uid } }" class="text-primary">Back to the brief</ULink>
     </p>
   </FlowPage>
 </template>

@@ -8,7 +8,7 @@ export const keys = {
   overview: ['overview'] as const,
   briefs: ['briefs'] as const,
   folders: ['folders'] as const,
-  brief: (id: number) => ['brief', id] as const,
+  brief: (uid: string) => ['brief', uid] as const,
   campaign: (briefId: number) => ['campaign', briefId] as const,
   review: (campaignId: number, version: number) => ['review', campaignId, version] as const,
 }
@@ -19,6 +19,7 @@ export type CampaignState = { kind: 'none' } | { kind: 'some'; value: CampaignDe
 export function useCampaign(briefId: Ref<number>) {
   return useQuery({
     queryKey: computed(() => keys.campaign(briefId.value)),
+    enabled: computed(() => briefId.value > 0),
     queryFn: async (): Promise<CampaignState> => {
       try {
         return { kind: 'some', value: await api.briefCampaign(briefId.value) }
@@ -71,11 +72,12 @@ export function useLibraryAction() {
 
 // One brief. While a version is being planned (here, in another tab, by another marketer) it is
 // polled every 2 s; a failed poll is retried with backoff (the service may be restarting).
-export function useBrief(id: Ref<number>) {
+// uid: the brief's public id (UUID), as the URL has it; "" when none is open.
+export function useBrief(uid: Ref<string>) {
   return useQuery({
-    queryKey: computed(() => keys.brief(id.value)),
-    queryFn: () => api.brief(id.value),
-    enabled: computed(() => id.value > 0),
+    queryKey: computed(() => keys.brief(uid.value)),
+    queryFn: () => api.briefByUid(uid.value),
+    enabled: computed(() => uid.value !== ''),
     refetchInterval: (q) => (q.state.data?.plan.outcome.status === 'planning' ? 2000 : false),
     retry: 5,
     retryDelay: (n) => Math.min(1000 * 2 ** n, 15000),
@@ -89,7 +91,7 @@ export function useBriefAction() {
   return useMutation({
     mutationFn: (action: () => Promise<BriefView>) => action(),
     onSuccess: (v) => {
-      qc.setQueryData(keys.brief(v.brief.id), v)
+      qc.setQueryData(keys.brief(v.brief.uid), v)
       qc.invalidateQueries({ queryKey: keys.briefs })
     },
     onError: (e) => {
