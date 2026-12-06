@@ -51,16 +51,12 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
           </span>
         </div>
       </template>
-      <p class="whitespace-pre-wrap line-clamp-2" :title="parts.said">{{ parts.said }}</p>
-      <!-- What clarification settled, as answers to questions, not as text glued to the brief. -->
-      <ul v-if="parts.clarified.length" class="mt-2 flex flex-col gap-1 text-sm">
-        <li v-for="(c, i) in parts.clarified" :key="i" class="flex items-baseline gap-2 min-w-0">
-          <UIcon name="i-lucide-circle-check" class="size-3.5 text-primary shrink-0 self-center" />
-          <span class="text-muted truncate shrink" :title="c.question">{{ c.question }}</span>
-          <UIcon name="i-lucide-arrow-right" class="size-3 text-dimmed shrink-0 self-center" />
-          <span class="text-highlighted font-medium shrink-0 max-w-[50%] truncate" :title="c.answer">{{ c.answer }}</span>
-        </li>
-      </ul>
+      <!-- The brief as it stands now: the marketer's words, and what clarification added in purple
+           (the question it answered on hover). -->
+      <p class="whitespace-pre-wrap">
+        {{ parts.said }}<template v-for="(c, i) in parts.clarified" :key="i">
+          {{ ' ' }}<span class="text-primary font-semibold" :title="c.question">{{ c.answer }}</span></template>
+      </p>
       <p class="flex items-center gap-1.5 text-xs text-muted mt-2 min-w-0">
         <UTooltip :text="`Copy the brief id · v${view.brief.version} · ${view.plan.model} · counts as of ${when(view.plan.reference_at)}`">
           <button type="button" class="flex items-center gap-1 font-mono hover:text-primary transition-colors shrink-0" @click="copyId(view.brief.uid)">
@@ -83,11 +79,16 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
       </div>
       </Transition>
       <details v-if="view.versions.length > 1" class="mt-3 text-sm">
-        <summary class="cursor-pointer text-muted">Earlier versions ({{ view.versions.length - 1 }})</summary>
-        <div v-for="v in view.versions.slice(0, -1)" :key="v.version" class="mt-2 border-s-2 border-default ps-3">
-          <div class="text-xs text-muted">v{{ v.version }} · {{ v.source }}</div>
-          <p class="whitespace-pre-wrap">{{ briefParts(v.text).said }}</p>
-          <p v-for="(c, i) in briefParts(v.text).clarified" :key="i" class="text-xs text-muted">{{ c.question }} → {{ c.answer }}</p>
+        <summary class="cursor-pointer text-muted outline-none">Versions ({{ view.versions.length }})</summary>
+        <!-- Every version, oldest first, the current one last; what each clarification added in purple. -->
+        <div v-for="v in view.versions" :key="v.version" class="mt-2 border-s-2 ps-3"
+          :class="v.version === view.brief.version ? 'border-primary' : 'border-default'">
+          <div class="text-xs text-muted">v{{ v.version }} · {{ v.source === 'user' ? 'written' : v.source === 'clarification' ? 'clarified' : v.source }}
+            <template v-if="v.version === view.brief.version"> · current</template></div>
+          <p class="whitespace-pre-wrap">
+            {{ briefParts(v.text).said }}<template v-for="(c, i) in briefParts(v.text).clarified" :key="i">
+              {{ ' ' }}<span class="text-primary font-semibold" :title="c.question">{{ c.answer }}</span></template>
+          </p>
         </div>
       </details>
     </UCard>
