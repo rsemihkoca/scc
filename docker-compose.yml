@@ -44,7 +44,7 @@ services:
   brief-service:
     build: ./scc-backend/brief-service
     environment:
-      BRIEF_DATABASE_URL: postgres://brief:brief-local-dev@brief-db:5432/brief?sslmode=disable
+      BRIEF_DATABASE_URL: postgres://brief_app:brief-app-local-dev@brief-db:5432/brief?sslmode=disable
       CRM_DATABASE_URL: postgres://crm_reader:crm-reader-local-dev@crm-db:5432/crm?sslmode=disable
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_RECORDINGS_DIR: /ai-recordings
