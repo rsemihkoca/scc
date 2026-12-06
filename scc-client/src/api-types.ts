@@ -476,6 +476,8 @@ export interface components {
             /** @description one per targeted channel; empty when only counts were asked for */
             funnels: components["schemas"]["Funnel"][];
             hash: string;
+            /** @description what each condition filters on, same order: City, Gender, Age, Event, Sign-up, Spend… */
+            kinds: string[];
             /**
              * Format: int64
              * @description people in the audience under 18: shown as a warning, never blocked (D16)
@@ -725,6 +727,8 @@ export interface components {
             /** @description what the option counts, written by code from its rule (D22) */
             conditions: string[];
             counts: components["schemas"]["Counts"];
+            /** @description what each condition filters on, same order */
+            kinds: string[];
             label: string;
             /** @description the option's validated rule; reused when it is chosen */
             rule: unknown;
@@ -906,6 +910,8 @@ export interface components {
         Spec: {
             /** @description the characters allowed when gsm_only; empty: any */
             alphabet: string;
+            /** @description characters that take two of the limit (an SMS: € ^ { } [ ] ~ | \) */
+            counts_twice: string;
             /** @enum {string} */
             field: "sms" | "email_subject" | "email_body";
             /** @description how a character outside the alphabet is written (ş→s); the editor's Fix applies it */

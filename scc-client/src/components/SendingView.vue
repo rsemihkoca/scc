@@ -9,7 +9,7 @@ defineProps<{ view: BriefView }>()
 </script>
 
 <template>
-  <FlowPage v-slot="{ campaign }" :view="view" :title="`Sending · Brief #${view.brief.id}`">
+  <FlowPage v-slot="{ campaign }" :view="view">
     <SendPanel v-if="campaign && campaign.status !== 'draft'" :campaign-id="campaign.id" :brief-id="view.brief.id" />
     <p v-else class="text-sm text-muted">Nothing is sending yet: approve the campaign first.</p>
   </FlowPage>

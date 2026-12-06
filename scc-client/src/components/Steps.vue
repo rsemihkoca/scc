@@ -23,7 +23,7 @@ function go(i: string | number | undefined): void {
 </script>
 
 <template>
-  <div class="sticky top-0 z-20 -mx-4 px-4 py-3 bg-default/85 backdrop-blur border-b border-default">
+  <div class="sticky -top-4 sm:-top-6 z-20 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 px-4 sm:px-6 py-3 bg-default/85 backdrop-blur border-b border-default">
     <UStepper :items="items" :model-value="steps[current]?.id" size="xs" class="w-full" @update:model-value="go" />
   </div>
 </template>

@@ -181,6 +181,16 @@ func (s Service) funnels(ctx context.Context, count CountFunc, conds []rule.Cond
 	return out, nil
 }
 
+// KindsOf is the kind of each of a rule's conditions, in the order the audience lists them.
+func KindsOf(r rule.Rule) []string {
+	conds := inStageOrder(r.Conditions)
+	out := make([]string, len(conds))
+	for i, c := range conds {
+		out[i] = kindOf(c)
+	}
+	return out
+}
+
 // kindOf names what a condition filters on, as a badge shows it.
 func kindOf(c rule.Condition) string {
 	switch c := c.(type) {

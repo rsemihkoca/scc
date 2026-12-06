@@ -27,7 +27,7 @@ const undo = () => once(() => api.undo(id(), props.view.plan.id))
 </script>
 
 <template>
-  <FlowPage :view="view" :title="`Brief #${view.brief.id}`">
+  <FlowPage :view="view">
 
     <UCard>
       <p class="whitespace-pre-wrap">{{ view.brief.text }}</p>

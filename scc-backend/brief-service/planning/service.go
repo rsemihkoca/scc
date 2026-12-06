@@ -4,8 +4,10 @@ package planning
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"scc/dsl/pipeline"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -316,5 +318,28 @@ func (s *Service) view(ctx context.Context, b brief.Brief) (View, error) {
 			}
 		}
 	}
+	if p.Status == StatusReady {
+		p.Result = withKinds(p.Result)
+	}
 	return View{Brief: b, Versions: vs, Plan: p}, nil
+}
+
+// withKinds gives a plan stored before conditions had kinds its kinds, from its own rule (the
+// stored plan is not changed; a result that cannot be read is returned as it is).
+func withKinds(result json.RawMessage) json.RawMessage {
+	o, err := UnmarshalOutcome(result)
+	r, ok := o.(Ready)
+	if err != nil || !ok || len(r.Audience.Kinds) == len(r.Audience.Conditions) {
+		return result
+	}
+	parsed, err := pipeline.Decoded(r.Audience.Rule)
+	if err != nil {
+		return result
+	}
+	r.Audience.Kinds = audience.KindsOf(parsed)
+	out, err := MarshalOutcome(r)
+	if err != nil {
+		return result
+	}
+	return out
 }
